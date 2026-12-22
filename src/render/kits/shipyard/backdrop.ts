@@ -52,7 +52,8 @@ function moored(pen: Pen, l: number, h: number, number: string, rnd: () => numbe
   pen.ink('main', -0.12);
   pen.quad([to, 0, -24], [from, 0, -24], [from, h, -24], [to, h, -24]);
   pen.at(from + w * 0.5, h, -12, () => superstructure(pen, 1.15, rnd));
-  quay(pen, to - 1, l / 2 + 3, 5.5, rnd);
+  // From exactly where the flat side ends: both lie on the arena's edge, and any overlap flickers.
+  quay(pen, to, l / 2 + 3, 5.5, rnd);
 }
 
 function mountains(pen: Pen, radius: number, height: number, value: number, rnd: () => number): void {
