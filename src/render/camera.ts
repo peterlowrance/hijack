@@ -10,6 +10,15 @@ export interface LiveLook { yaw: number; pitch: number }
 
 /** Seconds the eye takes to glide to its new place when the player starts doing something else. */
 const GLIDE: Partial<Record<WorldView['player']['mode']['k'], number>> = { latched: 0.16, boarding: 0.1, titan: 0.1, ripPart: 0.25, climbout: 0.2 };
+/** Radians the view jumps for one unit of kick. */
+const KICK = 0.3;
+/** Guns that shove back: how far up and how far out the view jumps. The rest only tremble. */
+const SHOVE: Record<string, readonly [up: number, out: number]> = {
+  shotgun: [1.3, 26], handcannon: [1.5, 20], grenade: [0.8, 12], bow: [0.6, 14],
+  railgun: [2, 90], bulwark: [1.2, 50], artillery: [0.7, 24], bomber: [0.7, 24],
+};
+/** The view snaps in by this much on a kill, and by no more than so much however many fall at once. */
+const SNAP = 16, MOST_SNAP = 90;
 /** Further than this is a teleport, and gliding through walls would look broken. */
 const TELEPORT = 14;
 
@@ -36,6 +45,7 @@ export class CameraRig {
   private eye = 1.65;
   private clock = 0;
   private stride = 0;
+  private swing = 1;
   private fall = 0;
   private readonly ledge = new LedgeEase();
   private readonly dip = new Spring(15, 0.42);
@@ -77,7 +87,20 @@ export class CameraRig {
     const me = playerBody(w).id, { pilot } = w.player;
     switch (ev.t) {
       case 'fired':
-        if (ev.by === me) this.pitchKick.v += pilot.seat ? 0.1 : 0.22;
+        if (ev.by !== me) break;
+        if (ev.weapon in SHOVE) {
+          const [up, out] = SHOVE[ev.weapon];
+          this.pitchKick.v += up; this.wide.v += out;
+          if (pilot.seat) this.addTrauma(0.05 + up * 0.1);
+        } else if (ev.weapon === 'duelist') {
+          // The whole machine leans into the cut, one way and then the other.
+          this.swing = -this.swing;
+          this.yawKick.v += this.swing * 1.1; this.roll.v += this.swing * 0.5;
+        } else this.pitchKick.v += pilot.seat ? 0.02 : 0.05;
+        break;
+      case 'tracer':
+        // The braced shot leaves well after the trigger.
+        if (ev.by === me && ev.source === 'railgun.power') { this.pitchKick.v = 2.8; this.wide.v = 130; this.addTrauma(0.4); }
         break;
       case 'hit':
         if (ev.target === me && !ev.dot) {
@@ -87,11 +110,24 @@ export class CameraRig {
         break;
       case 'burst': this.shakeFrom(ev.at, 0.35 + ev.radius * 0.02, ev.radius * 3.5); break;
       case 'stomp':
-        if (ev.who === me) { this.dip.v -= 5; this.addTrauma(0.45); }
+        if (ev.who === me) { this.dip.v -= 15; this.wide.v += 60; this.addTrauma(0.5); }
         else this.shakeFrom(ev.at, 0.5, 30);
         break;
       case 'ult': this.shakeFrom(ev.at, 0.9, 90); break;
-      case 'died': if (ev.kind === 'titan' || ev.kind === 'boss') this.shakeFrom(ev.at, 0.9, 70); break;
+      case 'died':
+        if (ev.kind === 'titan' || ev.kind === 'boss') this.shakeFrom(ev.at, 0.9, 70);
+        else if (ev.by === me || ev.by === pilot.id) {
+          this.wide.v = Math.max(this.wide.v - SNAP, Math.min(this.wide.v, -MOST_SNAP));
+          if (pilot.seat) this.addTrauma(0.05);
+        }
+        break;
+      case 'mode':
+        // Boots hit the hull. From one titan straight onto the next, harder.
+        if (ev.to === 'latched') {
+          const caught = w.player.holder.chain > 0;
+          this.dip.v -= caught ? 11 : 6; this.roll.v += caught ? 1.3 : 0.6; this.addTrauma(caught ? 0.5 : 0.3);
+        }
+        break;
       case 'propBroken': this.shakeFrom(ev.at, 0.18, 14); break;
       case 'hatch':
         if (ev.stage === 'open') { this.pitchKick.v += 2.4; this.addTrauma(0.6); }
@@ -174,7 +210,7 @@ export class CameraRig {
     this.fall = ease(this.fall, mode.k === 'dead' ? 1 : 0, 4, dt);
     const lean = seat ? -side * 0.0035 : wallSide * 0.17 + (sliding ? 0.05 : 0) - side * 0.0022;
     const roll = this.roll.step(lean, dt) * this.shake + this.fall * 0.7;
-    const dip = this.dip.step(0, dt), up = this.pitchKick.step(0, dt), turn = this.yawKick.step(0, dt);
+    const dip = this.dip.step(0, dt), up = this.pitchKick.step(0, dt) * KICK * this.shake, turn = this.yawKick.step(0, dt) * KICK * this.shake;
 
     if (seat && body.grounded) {
       // A slow roll from foot to foot, driven by metres walked.
@@ -188,8 +224,8 @@ export class CameraRig {
     pos.y += dip * (seat ? 0.5 : 0.32) * (0.35 + 0.65 * this.shake) + wave(61, 43) * 0.09 * shaking;
     pos.x += wave(53, 37) * 0.09 * shaking;
     this.camera.rotation.set(
-      THREE.MathUtils.clamp(look.pitch + up * 0.06 + pull * 0.1 + wave(47, 71) * 0.035 * shaking, -1.55, 1.55),
-      look.yaw + turn * 0.06 + wave(41, 67) * 0.035 * shaking,
+      THREE.MathUtils.clamp(look.pitch + up + pull * 0.1 + wave(47, 71) * 0.035 * shaking, -1.55, 1.55),
+      look.yaw + turn + wave(41, 67) * 0.035 * shaking,
       roll + wave(33, 59) * 0.05 * shaking,
     );
 

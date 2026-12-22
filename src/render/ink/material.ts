@@ -249,3 +249,22 @@ export function inkify(
   });
   made.forEach((_, old) => old.dispose());
 }
+
+const calm = new WeakMap<THREE.Material, THREE.ShaderMaterial>();
+/**
+ * The same surface once it has come off its owner: a thin contour, no halo, and no magenta,
+ * because there is nothing left to rip. Everything else stays shared with the original.
+ */
+export function quietInk(material: THREE.ShaderMaterial): THREE.ShaderMaterial {
+  let m = calm.get(material);
+  if (m) return m;
+  calm.set(material, (m = material.clone()));
+  m.uniforms = { ...material.uniforms, uClass: { value: SurfaceClass.quiet / 255 } };
+  if ('INK_SIGNAL' in material.defines) {
+    const plain = { value: shared.ramps.hero.value[1] };
+    Object.assign(m.uniforms, { uColor: plain, uColorHot: plain });
+  }
+  calm.set(m, m);
+  material.addEventListener('dispose', () => m.dispose());
+  return m;
+}

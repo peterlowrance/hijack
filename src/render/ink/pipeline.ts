@@ -64,7 +64,7 @@ export interface InkPipeline {
 
 export function createInkPipeline(renderer: THREE.WebGLRenderer, options: InkOptions = {}): InkPipeline {
   const live = {
-    lineWidth: 1.5, dotSize: 17, misregistration: 1.6, keylineWidth: 3, halo: 0.75, antialias: true,
+    lineWidth: 1.5, dotSize: 17, misregistration: 1.6, keylineWidth: 4, halo: 0.75, antialias: true,
     ...options,
   };
   if (options.palette) setPalette(options.palette);

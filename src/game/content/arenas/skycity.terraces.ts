@@ -48,7 +48,7 @@ export default arena({
     b.block(vec(47.5, 12, -9), vec(3, 2, 3), 'platform');
     b.block(vec(54, 12, 26), vec(9, 6.5, 6), 'tower');
 
-    containers(b, [[-34, -30, 1], [-60, 6, 1, true], [-34, 14, 1, true]], 'cooler', vec(4, 2.4, 3), 60);
+    containers(b, [[-34, -30, 1], [-58, 17, 1, true], [-34, 14, 1, true]], 'cooler', vec(4, 2.4, 3), 60);
     for (const [x, y, z, yaw] of [[14, 6, -26, 0.1], [-6, 6, 18, 1.5], [44, 12, -28, 0.2], [42, 12, 22, 1.5]]) b.breakable(vec(x, y, z), vec(4, 2.4, 3), 60, 'cooler', yaw);
     for (const [x, y, z, yaw] of [[-30, 0, -8, 1.5], [-56, 0, -4, 1.4], [-34, 0, 32, 0.2], [-4, 6, -26, 1.5], [16, 6, 2, 1.5], [0, 6, 33, 0.1], [40, 12, 4, 1.5], [40, 12, -6, 1.5], [60, 12, 2, 1.5]]) b.breakable(vec(x, y, z), vec(3.4, 1.2, 0.8), 40, 'planter', yaw);
 

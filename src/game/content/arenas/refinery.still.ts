@@ -20,13 +20,18 @@ export default arena({
     }
     mirror('xz', (sx, sz) => {
       b.block(vec(sx * 32, 0, sz * 30), vec(8, 14, 8), 'column');
-      b.breakable(vec(sx * 13, 0, sz * 11), vec(4, 6.5, 4), 380, 'tank', 0.4 * sx * sz);
+      // The near pair stands wide, clear of the first look at the Distiller.
+      b.breakable(sx > 0 ? vec(15, 0, sz * 12) : vec(-6, 0, sz * 18), vec(4, 6.5, 4), 380, 'tank', 0.4 * sx * sz);
       b.block(vec(sx * 50, 0, sz * 30), vec(6, 7, 9), 'brick');
     });
 
+    // The row of tanks the Distiller is part of, until it tears itself out of it.
+    for (const z of [-6.4, 6.4]) b.breakable(vec(4.5, 0, z), vec(4.4, 10, 4.4), 300, 'tank');
+    b.breakable(vec(8.8, 0, 0), vec(5, 13.5, 5), 300, 'tank');
+
     containers(b, [[-46, -6, 1, true], [46, 8, 1, true], [-20, 36, 1], [20, -36, 1]], 'tank', vec(5, 2.8, 2.6), 60);
     for (const [x, z] of [[-24, 15], [24, -15], [-8, -34], [8, 34], [-52, 14], [52, -14]]) b.breakable(vec(x, 0, z), vec(1.9, 1.05, 1.9), 20, 'drums');
-    for (const [x, z, yaw] of [[-22, -4, 1.4], [22, 4, 1.4], [2, 17, 0.1], [-2, -17, 0.1]]) b.breakable(vec(x, 0, z), vec(3.4, 1.2, 0.8), 40, 'barrier', yaw);
+    for (const [x, z, yaw] of [[-19, -9, 1.2], [22, 4, 1.4], [2, 17, 0.1], [-2, -17, 0.1]]) b.breakable(vec(x, 0, z), vec(3.4, 1.2, 0.8), 40, 'barrier', yaw);
 
     b.prop('vines', vec(28, 14, -30), -1.57);
     b.prop('vines', vec(-28, 14, 30), 1.57);
@@ -35,9 +40,10 @@ export default arena({
     b.prop('ferns', vec(-42, 0, 36), 0);
     b.prop('ferns', vec(42, 0, -36), 2);
 
-    b.spawn('pilot', vec(-55, 0, 0));
-    // The first one is where the boss waits.
-    spawns(b, 'titan', [[8, 0], [-42, -22], [-42, 22], [44, -22], [44, 22], [0, -49], [0, 49], [-38, -8], [-38, 6], [56, -6], [54, 12]]);
+    // On the dry side of the first pool, looking straight at it.
+    b.spawn('pilot', vec(-26, 0, 0));
+    // The first one is where the boss stands.
+    spawns(b, 'titan', [[2, 0], [-42, -22], [-42, 22], [44, -22], [44, 22], [0, -49], [0, 49], [-38, -8], [-38, 6], [56, -6], [54, 12]]);
     spawns(b, 'infantry', [
       [55, -8], [55, 10], [-52, -46], [-52, 46], [50, -46], [50, 46], [-24, -50], [24, 50], [-40, 42], [40, -42],
       [-22, -42, 5], [18, -42, 5], [22, 42, 5], [-18, 42, 5],

@@ -82,6 +82,7 @@ export const mirror = (axes: 'x' | 'z' | 'xz', make: (sx: number, sz: number) =>
 export function dune(b: ArenaBuilder, at: Vec, long: number, high: number, run: number, yaw: number): void {
   const across = vec(Math.cos(yaw), 0, -Math.sin(yaw)), crest = add(at, vec(0, high, 0));
   for (const s of [1, -1]) slope(b, add(at, across, s * run), crest, long, 1);
-  // Solid inside, or soldiers would find the hollow under it.
+  // Solid inside, or soldiers would find the hollow under it. The lower step fills what is left near the foot, where nothing shows.
   b.block(at, vec(run * 0.94, high * 0.5, long - 0.4), 'dune', yaw);
+  b.block(at, vec(run * 1.48, high * 0.25, long - 0.4), 'footing', yaw);
 }

@@ -8,10 +8,12 @@ import type { Actor, PartDef } from '../core/types';
 import { sub, vec, yawOf, type Vec } from '../core/vec';
 import { BIOMES, type BiomeId, type EnemyId, type TitanId } from '../core/vocab';
 import { out, spawn, type World } from '../core/world';
+import { enterBoss } from '../boss/arrive';
 import type { RoomSpec } from '../run/state';
 import { addTitan, addTrooper, bringArrivals, callPod, landPods, specialsOf, waiting } from './arrivals';
 import { progress, type Arrival, type Fight, type Wave } from './fight';
 import { newHazards, stepHazards } from './hazards';
+import { beginOpening, lighter, stepOpening } from './opening';
 import { clearOfTitans, formation, inSight, standing } from './places';
 import { cheapest, introduced, muster, type Muster } from './squads';
 
@@ -64,18 +66,19 @@ const mix = (r: readonly [number, number], t: number): number => r[0] + (r[1] - 
 /** Fills the arena. Call once, after the player's build is in place and before the first tick. */
 export function startFight(w: World, spec: RoomSpec): Fight {
   const { pilot, holder } = w.player, authored = Content.arenas.has(w.arena.id) ? Content.arenas.get(w.arena.id).waves : [];
-  const waves = spec.boss ? [] : (authored.length ? authored : WAVES).map((v) => ({ ...v, budget: Math.round(v.budget * spec.budget) }));
+  const usual = spec.boss ? [] : (authored.length ? authored : WAVES).map((v) => ({ ...v, budget: Math.round(v.budget * spec.budget) })), waves = spec.opening ? lighter(usual) : usual;
   const f: Fight = {
     spec, stage: 'fight', startedAt: w.tick, clearedAt: null, waves, wave: 0, waveAt: w.tick, calmUntil: 0,
     purse: waves[0]?.budget ?? 0, spent: 0, owed: waves[0]?.titans ?? 0, eliteDue: spec.elite, nextSquadAt: w.tick + ticks(2), nextTitanAt: 0,
     arrivals: [], pods: [], recent: [], usedAt: w.arena.spawns.infantry.map(() => -Infinity), intensity: 0.2, quietSince: null,
-    bossId: null, bossPhase: 0, hazards: newHazards(w),
+    bossId: null, bossPhase: 0, hazards: newHazards(w), opening: null,
   };
   w.fight = f;
   resetBuild(holder);
   pilot.yaw = pilot.intent.yaw = yawOf(sub(vec(), pilot.pos));
-  if (spec.boss) f.bossId = placeBoss(w, f).id;
-  opening(w, f);
+  // Nobody else is there while a boss makes its entrance.
+  if (spec.boss) { const boss = placeBoss(w, f); f.bossId = boss.id; enterBoss(w, boss); }
+  else if (spec.opening) f.opening = beginOpening(w); else standingThere(w, f);
   out(w, { t: 'arena', stage: 'start' });
   tell(w, holder, 'arenaStart', {});
   return f;
@@ -91,14 +94,14 @@ function placeBoss(w: World, f: Fight): Actor {
 }
 
 /** Everyone already standing there when the doors shut behind you. */
-function opening(w: World, f: Fight): void {
+function standingThere(w: World, f: Fight): void {
   if (f.owed) {
     const at = titanSpot(w, 24, 60);
     if (at) { addTitan(w, f, pickTitan(w, f), at, false); f.owed--; }
   }
-  const crowd = f.bossId === null ? ceiling(f) : BESIDE_BOSS.crowd;
+  const crowd = ceiling(f);
   for (let n = 0; n < 4; n++) {
-    const squad = pickSquad(w, f, Math.min(f.bossId === null ? f.purse : BESIDE_BOSS.squad, crowd - live(w, f).cost));
+    const squad = pickSquad(w, f, Math.min(f.purse, crowd - live(w, f).cost));
     if (!squad) return;
     const spot = squadSpot(w, f, squad, 24);
     if (!spot) return;
@@ -137,6 +140,7 @@ export function stepDirector(w: World): void {
   if (f.stage === 'clear') { if (f.bossId !== null) sweep(w, f); return; }
   landPods(w, f);
   bringArrivals(w, f);
+  if (f.opening) { stepOpening(w, f); return; }
   if (w.tick % 6 || !w.player.pilot.alive) return;
 
   const boss = f.bossId === null ? null : w.actors.find((a) => a.id === f.bossId);
@@ -196,6 +200,8 @@ function titans(w: World, f: Fight, now: typeof count, wantsOne: boolean): void 
 }
 
 function besideBoss(w: World, f: Fight, boss: Actor, now: typeof count): void {
+  // The first squad and the first titan follow it in.
+  if (boss.boss.arrival) { f.nextSquadAt = f.nextTitanAt = w.tick + ticks(1); return; }
   titans(w, f, now, true);
   while (f.bossPhase < boss.boss.phase) {
     const more = Content.bosses.get(boss.def).phases[++f.bossPhase]?.reinforce ?? {};

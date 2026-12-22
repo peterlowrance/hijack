@@ -2,53 +2,79 @@ import { describe, expect, it } from 'vitest';
 import { Teacher, type Moment } from '../../src/ui/hud/teach';
 
 const calm: Moment = {
-  place: 'foot', settled: 100, fighting: true, holding: null, bucked: false, titanAhead: false, stunned: false, soldiersAhead: false, soldiersUnderfoot: false,
-  attacked: false, wall: false, healthLow: false, ammoLow: false, twoGuns: false, hullLow: false, doomed: false, typing: false, powerReady: false, arms: null,
-  parts: false, partInReach: null, doorInReach: null, doorsOpen: false,
+  place: 'foot', settled: 100, fighting: true, opening: null, holding: null, bucked: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
+  soldiers: false, soldiersAhead: false, soldiersUnderfoot: false, wall: false, healthLow: false, ammoLow: false, twoGuns: false, chain: 0, landed: false,
+  hullLow: false, doomed: false, typing: false, powerReady: false, arms: null, crew: false, boss: false,
+  parts: false, partInReach: null, doorInReach: null, doorsOpen: false, gate: false,
 };
 /** Someone who already knows how to walk, jump and slide. */
 const walker = () => new Teacher({ move: 9, jump: 9, slide: 9, shoot: 9 });
 
 describe('prompts', () => {
-  it('shows the grapple key when a titan is in reach, and stops once it has been used a few times', () => {
-    const t = walker(), m = { ...calm, titanAhead: true };
-    expect(t.pick(m, 0)).toMatchObject({ id: 'grapple', keys: ['alt'] });
-    for (let i = 0; i < 4; i++) t.learned('grapple');
-    expect(t.pick(m, 0.1)).toBeNull();
+  it('say how to bring a titan to its knees, then to grapple to it, and stop once that is known', () => {
+    const t = walker(), up = { ...calm, titan: true, titanAhead: true };
+    expect(t.pick(up, 0)).toMatchObject({ id: 'soften', keys: ['fire'] });
+    expect(t.pick({ ...calm, stunned: true, titanAhead: true }, 0.1)).toMatchObject({ id: 'stunned', keys: ['alt'], rip: true });
+    for (const id of ['soften', 'soften', 'stunned', 'stunned', 'stunned', 'stunned', 'weakspot', 'weakspot'] as const) t.learned(id);
+    expect(t.pick({ ...calm, stunned: true, titanAhead: true }, 0.2)).toBeNull();
+    expect(t.pick(up, 0.3)).toBeNull();
   });
-  it('lets a dying titan interrupt anything else at once', () => {
+  it('put what is about to hurt you before anything else you could learn', () => {
+    const t = new Teacher(), m: Moment = { ...calm, titan: true, soldiersAhead: true, opening: 'grapple', healthLow: true, soldiers: true };
+    expect(t.pick({ ...m, threats: { aim: 'The Minigun Brute', guns: '' } }, 0)).toMatchObject({ id: 'aim', keys: ['dash'], danger: true, text: 'The Minigun Brute is about to attack. Dash sideways' });
+    expect(t.pick({ ...m, threats: { circle: '', aim: 'The Minigun Brute' } }, 0.1).id).toBe('circle');
+    // Rifles are a reason to heal, not to look at the rifles.
+    expect(t.pick({ ...m, threats: { guns: '' } }, 5).id).toBe('closekill');
+  });
+  it('give advice a few times, not for ever, and remember that', () => {
+    const t = walker(), m: Moment = { ...calm, threats: { sniper: '' } };
+    let shown = 0, up = false;
+    // Aimed at for two seconds out of every ten.
+    for (let i = 0; i < 1200; i++) {
+      const on = !!t.pick(i % 100 < 20 ? m : calm, i / 10);
+      if (on && !up) shown++;
+      up = on;
+    }
+    expect(shown).toBe(4);
+    expect(new Teacher(JSON.parse(JSON.stringify(t.done))).pick(m, 0)).toBeNull();
+  });
+  it('let a dying titan interrupt anything else at once', () => {
     const t = walker(), m: Moment = { ...calm, place: 'titan', soldiersUnderfoot: true };
     expect(t.pick(m, 0).id).toBe('stomp');
-    expect(t.pick({ ...m, doomed: true }, 0.05)).toMatchObject({ id: 'code', hold: true });
+    expect(t.pick({ ...m, doomed: true, threats: { aim: 'The Bulwark' } }, 0.05)).toMatchObject({ id: 'code', hold: true });
   });
-  it('does not flicker when a moment comes and goes', () => {
-    const t = walker(), m = { ...calm, titanAhead: true };
+  it('do not flicker when a moment comes and goes', () => {
+    const t = walker(), m = { ...calm, titan: true };
     t.pick(m, 0);
-    expect(t.pick(calm, 0.3)?.id).toBe('grapple');
+    expect(t.pick(calm, 0.3)?.id).toBe('soften');
     expect(t.pick(calm, 1.5)).toBeNull();
   });
-  it('stops talking about the titan the moment you are thrown out of it', () => {
+  it('stop talking about the titan the moment you are thrown out of it', () => {
     const t = walker(), m: Moment = { ...calm, place: 'titan', typing: true };
     expect(t.pick(m, 0).id).toBe('type');
     expect(t.pick({ ...m, place: 'air', typing: false }, 0.1)).toBeNull();
   });
-  it('drops the last room\'s prompt in the next one, whose clock starts at zero again', () => {
+  it('explain the crew, the ult, staying in the air and landing the first time each comes up', () => {
+    const t = walker(), titan: Moment = { ...calm, place: 'titan', settled: 6 };
+    expect(t.pick({ ...titan, crew: true }, 0).id).toBe('crew');
+    expect(t.pick({ ...titan, settled: 12 }, 6)).toMatchObject({ id: 'code', hold: true, keys: ['code'] });
+    expect(t.pick({ ...calm, place: 'air', chain: 1 }, 12).id).toBe('stayup');
+    expect(t.pick({ ...calm, landed: true }, 18).id).toBe('landed');
+  });
+  it('drop the last room\'s prompt in the next one, whose clock starts at zero again', () => {
     const t = walker();
     expect(t.pick({ ...calm, doorsOpen: true, doorInReach: 'Healing' }, 90).id).toBe('door');
     t.enter();
     expect(t.pick(calm, 0)).toBeNull();
   });
-  it('names the part and the door in front of you, however experienced you are', () => {
+  it('name the part and the door in front of you, however experienced you are', () => {
     const t = walker();
     expect(t.pick({ ...calm, place: 'wreck', parts: true, partInReach: 'Harpoon', holding: 0.4 }, 0)).toMatchObject({ id: 'part', text: 'Tear off Harpoon', progress: 0.4, rip: true });
     expect(t.pick({ ...calm, doorsOpen: true, doorInReach: 'Healing' }, 5).text).toBe('Go through: Healing');
   });
-  it('does not offer a door to someone in a titan, but says to climb out', () => {
-    expect(walker().pick({ ...calm, place: 'titan', doorsOpen: true, doorInReach: 'Healing' }, 0).id).toBe('climbout');
-  });
-  it('remembers what was learned from the save', () => {
-    const t = walker();
-    t.learned('dash');
-    expect(new Teacher(JSON.parse(JSON.stringify(t.done))).done.dash).toBe(1);
+  it('tell someone in a titan to climb out for a door, but not for a gate it fits through', () => {
+    const m: Moment = { ...calm, place: 'titan', doorsOpen: true };
+    expect(walker().pick({ ...m, doorInReach: 'Healing' }, 0).id).toBe('climbout');
+    expect(walker().pick({ ...m, gate: true }, 0).id).toBe('gate');
   });
 });

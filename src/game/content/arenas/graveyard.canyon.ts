@@ -33,7 +33,7 @@ export default arena({
     b.wallrun(vec(-14, 9, 10), vec(4, 9, 18), 6);
 
     // Down there: wrecks in the lane. Up here: what little cover the wind has left.
-    b.block(vec(-46, 0, -4), vec(6, 6.4, 5), 'skull', 0.4);
+    b.block(vec(-52, 0, -6.6), vec(6, 6.4, 5), 'skull', 0.4);
     b.block(vec(10, 0, 6), vec(5, 6.4, 6), 'skull', -0.3);
     b.block(vec(-46, 9, -30), vec(12, 6, 9), 'torso', 0.3);
     b.block(vec(-38.6, 9, -27), vec(3.4, 3, 4), 'plate', 0.3);
@@ -50,7 +50,7 @@ export default arena({
       b.block(vec(x + (x > 60 ? -3.4 : 3.4), 0, z), vec(3.4, 6.2, 3), 'plate');
     }
 
-    containers(b, [[-20, -12, 1], [22, 4, 1, true], [48, 12, 1], [-58, 2, 1, true]], 'scrap', vec(4.5, 2.4, 3), 70);
+    containers(b, [[-20, -12, 1], [22, 4, 1, true], [48, 12, 1], [-57.8, -7.4, 1, true]], 'scrap', vec(4.5, 2.4, 3), 70);
     for (const [x, y, z, yaw] of [[-34, 0, -8, 1.4], [28, 0, 7, 1.5], [54, 0, 9, 1.5], [-56, 9, 24, 0.3], [-10, 9, 20, 0.2], [20, 9, 24, 0.4], [30, 9, -20, 1.5], [-24, 9, -34, 0.1], [58, 9, -10, 0.2], [58, 9, 32, 1.5]]) b.breakable(vec(x, y, z), vec(3.4, 1.2, 0.8), 40, 'plating', yaw);
 
     b.prop('sword', vec(-60, 9, -34), 0.6);

@@ -66,6 +66,8 @@ export interface RoomSpec {
   hull: number;
   /** Titans that may appear: unlocked ones only. */
   titans: TitanId[];
+  /** A player's very first fight: it starts gently and brings one new thing at a time. See director/opening.ts. */
+  opening?: boolean;
 }
 
 export const newCareer = (): Career =>

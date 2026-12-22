@@ -36,7 +36,7 @@ export default arena({
     b.wallrun(vec(-14, 0, 26), vec(8, 0, 26), 7);
     b.wallrun(vec(18, 0, 24), vec(18, 0, 6), 7.5);
 
-    containers(b, [[-46, -8, 2, true], [-46, 6, 1, true], [46, 2, 1, true], [46, -34, 2, true], [16, -46, 1], [-14, -45, 1], [-16, 42, 1], [22, 44, 1, true], [46, 36, 1, true]], 'tank', vec(5, 2.8, 2.6), 60);
+    containers(b, [[-46, -8, 2, true], [-46, 6, 1, true], [46, 2, 1, true], [46, -34, 2, true], [16, -46, 1], [-25, -46, 1], [-16, 42, 1], [22, 44, 1, true], [46, 36, 1, true]], 'tank', vec(5, 2.8, 2.6), 60);
     for (const [x, z] of [[-12, -22], [14, -34], [-23, -12], [10, 1], [-10, 2], [22, 34], [-24, 36], [44, 12]]) b.breakable(vec(x, 0, z), vec(1.9, 1.05, 1.9), 20, 'drums');
     for (const [x, z, yaw] of [[-40, -4, 0.3], [40, 0, 0.2], [0, -42, 1.4], [12, 40, 0.5], [-42, 34, 0.9], [0, -4, 0.1]]) b.breakable(vec(x, 0, z), vec(3.4, 1.2, 0.8), 40, 'barrier', yaw);
     b.breakable(vec(-46, 0, -44), vec(5, 3, 3.4), 90, 'cabin', 0.7);
@@ -49,7 +49,8 @@ export default arena({
     b.prop('ferns', vec(-6, 0, 42), 0);
     b.prop('valve', vec(-26, 0, 26), 0.4);
 
-    b.spawn('pilot', vec(4, 0, -49));
+    // In line with the gap between the first two tanks.
+    b.spawn('pilot', vec(-13, 0, -50));
     spawns(b, 'titan', [[-14, -36], [25, -4], [-43, 8], [43, -4], [-8, 38], [16, 38], [0, -18], [28, 50]]);
     spawns(b, 'infantry', [
       [-48, -30], [48, -20], [-24, 0], [22, 2], [-44, 26], [44, 26], [-30, 44], [34, 44], [0, 46], [12, 22], [-10, 22], [42, 46],

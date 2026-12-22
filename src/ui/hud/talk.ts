@@ -29,7 +29,7 @@ export function promptWidget(): Widget {
       caps.show(l.keys.length > 0);
       hold.show(l.hold);
       text.text(l.text);
-      root.flag('rip', l.rip).flag('holding', l.progress !== null).amount('--v', l.progress ?? 0);
+      root.flag('rip', l.rip).flag('danger', l.danger).flag('holding', l.progress !== null).amount('--v', l.progress ?? 0);
     },
   };
 }
@@ -62,14 +62,15 @@ export function subtitles() {
   };
 }
 
-/** One big line across the screen: a new place, a cleared arena. */
+/** One big line across the screen: a cleared arena, a boss that is down. A new place is named in the corner, so that you can see it. */
 export function shouts() {
   const big = h('strong.shout-big'), small = h('span.shout-small'), el = h('div.shout.off', h('div.shout-in', big, small));
   let timer = 0;
   return {
     el,
-    shout(title: string, line = '', seconds = 2.4): void {
+    shout(title: string, line = '', seconds = 2.4, corner = false): void {
       clearTimeout(timer);
+      el.classList.toggle('corner', corner);
       big.textContent = title;
       small.textContent = line;
       small.classList.toggle('off', !line);

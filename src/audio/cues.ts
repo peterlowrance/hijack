@@ -16,7 +16,7 @@ export interface AudioEvent {
   on?: boolean; weak?: boolean; dot?: boolean; frozen?: boolean;
   /** For 'code' keys: which way was typed. */
   dir?: 'up' | 'down' | 'left' | 'right';
-  def?: string; source?: string | null; aim?: Point; seconds?: number;
+  def?: string; source?: string | null; action?: string | null; aim?: Point; seconds?: number;
   lastInMag?: boolean; deflected?: boolean; strike?: number;
 }
 
@@ -87,6 +87,8 @@ const BRACE = 0.7, WALL_BURNS = 7, ULT_BURNS = 6, HOP = 1.05, METEOR = 1.5;
 const WALL_AHEAD = 16;
 /** Drones heard at once, and how long after its last movement one keeps buzzing. */
 const BUZZ = 3, BUZZ_HOLD = 0.25;
+/** Kills this many seconds apart climb the scale together, a semitone each, up to an octave. */
+const STREAK = 1.6, OCTAVE = 12;
 
 interface Drone { key: string; x: number; y: number; z: number; movedAt: number; far: number; on: boolean }
 
@@ -99,6 +101,10 @@ export class AudioCues {
   private titan = '';
   private weapon: string | undefined;
   private drawing: SfxId | null = null;
+  /** How far a boss is with its entrance. */
+  private omens = 0;
+  private lit = 0;
+  private streak = { count: 0, until: 0 };
   private was = { reloading: false, doorsOpen: false, choosing: false, paused: false };
 
   constructor(private engine: AudioEngine, private world: AudioWorld) {}
@@ -143,7 +149,10 @@ export class AudioCues {
         if (e.kind === 'titan' || e.kind === 'boss') a.play('big_explosion', { at });
         else if (e.kind === 'drone') a.play('e_die_drone', { at });
         else a.play('e_die', { at, pitch: e.kind === 'swarm' ? 1.7 : 1 });
-        if (mine(e.by)) a.play('kill');
+        if (!mine(e.by)) break;
+        a.play('kill', { pitch: this.climb() });
+        // Heard through the floor, so the hull does not muffle it.
+        if (e.action === 'stomp') a.play('crunch', { gain: e.source === 'stomp' ? 1 : 0.6, pitch: e.source === 'stomp' ? 1 : 1.3 });
         break;
       }
       case 'status':
@@ -168,7 +177,7 @@ export class AudioCues {
       case 'kneel': a.play('kneel', { at: where(e.titan) }); break;
       case 'doomed': if (mine(e.titan)) a.play('doomed'); else a.play('kneel', { at: where(e.titan) }); break;
       case 'mode':
-        if (e.to === 'latched') a.play('grapple_attach');
+        if (e.to === 'latched') { a.play('grapple_attach'); a.play('land_titan', { gain: 0.7, pitch: 1.25 }); }
         if (e.to === 'titan' && e.from === 'boarding') a.play('seated');
         if (e.to === 'dead') { a.stopAll(); this.held.clear(); this.timed.clear(); a.play('death'); }
         // The strike waits for these three to wind up.
@@ -215,7 +224,8 @@ export class AudioCues {
         const def = w.defOf(e.who!)!;
         const heavy = TITAN_SHOT[def] || SUSTAINED[def] || WARNING[def] === 'warn_boss';
         const at = mine(e.who) ? undefined : e.at;
-        if (heavy) {
+        if (def === 'colossus') a.play('stomp', { at, pitch: 0.72 });
+        else if (heavy) {
           a.play('step_titan', { at });
           if (!at) a.play('servo', { delay: 0.2 });
         } else if (!at) a.play('step_foot');
@@ -232,6 +242,7 @@ export class AudioCues {
         if (def === 'railgun' && !e.radius) a.play('t_rail_charge', { at: e.at, delay: e.seconds });
         break;
       }
+      case 'arrival': this.entrance(e, w.defOf(e.who!)!); break;
       case 'spawned':
         a.play('spawn', { at: e.at });
         if (e.def === 'drone') {
@@ -244,10 +255,47 @@ export class AudioCues {
       case 'arena':
         if (e.stage === 'clear') { a.play('arena_clear'); break; }
         // The doors shut behind you, then the fight is on.
+        this.omens = this.lit = 0;
         a.play('door_close');
         a.play('arena_start', { delay: 0.45 });
         break;
     }
+  }
+
+  /** A boss coming in. Every step of it has to pull the head round, so it is all placed in the world. */
+  private entrance(e: AudioEvent, id: string): void {
+    const a = this.engine, { at } = e, n = this.omens++;
+    if (e.stage === 'omen') {
+      if (!n) a.play('warn_boss', { at, pitch: 0.7 });
+      if (id === 'stormcaller') { a.play('t_railgun', { at, pitch: 0.6 }); a.play('explosion', { at, pitch: 0.55, delay: 0.05 }); }
+      else if (id === 'distiller') { a.play('hatch_rip', { at, pitch: 0.75 + n * 0.08 }); a.play('prop_break', { at, delay: 0.1 }); }
+      else { a.play('shatter', { at, pitch: 0.5 + n * 0.05 }); a.play('stomp', { at, pitch: 0.7 + n * 0.05, gain: 0.5 + n * 0.06 }); }
+      return;
+    }
+    if (e.stage === 'burst') {
+      if (id === 'colossus') a.play('warn_boss', { at, pitch: 0.45 });
+      else a.play('big_explosion', { at });
+      if (id === 'icebreaker') a.play('shatter', { at, pitch: 0.6 });
+      if (id === 'stormcaller') a.play('t_railgun', { at, pitch: 0.45 });
+    } else if (e.stage === 'land') { a.play('stomp', { at, pitch: 0.6 }); a.play('land_titan', { at, pitch: 0.7 }); }
+    else if (e.stage === 'name') { a.play('warn_boss', { at, pitch: 0.55 }); a.play('callout', { pitch: 0.55 }); a.duck('music', -7, 0.9); }
+    else if (e.stage === 'part') { a.play('callout', { pitch: 0.8 + 0.16 * this.lit++ }); a.play('hit_weak', { pitch: 0.6 }); }
+    else this.omens = this.lit = 0;
+  }
+
+  /** The stamp under a word on the screen. Bigger is louder and lower, and a rising count rises. */
+  cheer(size: number, count: number): void {
+    const a = this.engine;
+    a.play('callout', { gain: 0.35 + size * 0.17, pitch: (1.3 - size * 0.12) * 2 ** (Math.min(count, OCTAVE) / OCTAVE / 2) });
+    if (size >= 3) a.duck('music', -2 * size, 0.35);
+  }
+
+  /** The pitch of the next kill in a streak. */
+  private climb(): number {
+    const { currentTime: now } = this.engine.ctx, s = this.streak;
+    s.count = now < s.until ? Math.min(OCTAVE, s.count + 1) : 0;
+    s.until = now + STREAK;
+    return 2 ** (s.count / OCTAVE);
   }
 
   /** Once per rendered frame, after the events. */

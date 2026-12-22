@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { strike } from '../../src/game/core/damage';
-import { takeTitan } from '../../src/game/core/holder';
+import { leaveTitan, takeTitan } from '../../src/game/core/holder';
 import { Content } from '../../src/game/core/registry';
 import { tell } from '../../src/game/core/triggers';
+import { TUNING } from '../../src/game/core/tuning';
 import type { Actor } from '../../src/game/core/types';
 import { vec } from '../../src/game/core/vec';
 import { drain, out, spawn, type World } from '../../src/game/core/world';
@@ -14,7 +15,7 @@ import { add, scene, settle } from '../game/scene';
 
 /** A camera at the origin looking along -z, 90 degrees wide and high. */
 const VIEW = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0];
-const look = (o: Partial<Look> = {}): Look => ({ yaw: 0, pitch: 0, view: VIEW, aspect: 1, alpha: 1, door: null, doorsOpen: false, ...o });
+const look = (o: Partial<Look> = {}): Look => ({ yaw: 0, pitch: 0, view: VIEW, aspect: 1, alpha: 1, door: null, doorsOpen: false, gate: false, ...o });
 const spot = (): Spot => ({ x: 0, y: 0, edge: false, angle: 0 });
 
 function watch(w: World) {
@@ -110,6 +111,51 @@ describe('what the HUD says', () => {
     expect(markers.map((m) => [m.id, m.kind]).sort()).toEqual([[t.id, 'steal'], [rocket.id, 'attack']].sort());
     w.tick += 61;
     expect(see().markers.map((m) => m.kind)).toEqual(['steal']);
+  });
+  it('names every titan in view, and shows how close the one you face is to kneeling, exploding or getting up', () => {
+    const { w, me } = scene(), { see } = watch(w), a = spawnTitan(w, 'minigun', vec(0, 0, -20)), b = spawnTitan(w, 'bulwark', vec(14, 0, -24)), kneels = a.maxHp * TUNING.staggerShare;
+    strike(w, me, a, kneels / 2, { action: 'gun' });
+    settle(w);
+    const d = see();
+    expect(d.titans.map((t) => [t.name, t.faced])).toEqual([['Minigun Brute', true], ['Bulwark', false]]);
+    expect(d.titans[0].stun).toBeCloseTo(0.5);
+    expect(d.titans[0].hull).toBeCloseTo(1 - (kneels / 2) * TUNING.pilotVsHull / a.maxHp);
+    expect(d.goal).toBe(true);
+    strike(w, me, a, kneels, { action: 'gun' });
+    settle(w);
+    expect(see().titans[0].kneel).toBeCloseTo(1);
+    w.tick += TUNING.kneelSeconds * 30;
+    expect(see()).toMatchObject({ lesson: { id: 'stunned' }, titans: [{ kneel: 0.5 }, {}] });
+    a.kneelUntil = 0; a.doomAt = w.tick + 120;
+    expect(see().titans[0]).toMatchObject({ kneel: null, doom: 2 });
+    b.alive = false;
+    expect(see().titans).toHaveLength(1);
+  });
+  it('shows only the hull once you fight in a titan, and drops the goal for good after a steal', () => {
+    const { w } = scene(), { see } = watch(w), mine = spawnTitan(w, 'railgun', vec(0, 0, -4));
+    spawnTitan(w, 'minigun', vec(0, 0, -30));
+    takeTitan(w, mine);
+    w.player.mode = { k: 'titan', titan: mine, code: null };
+    expect(see()).toMatchObject({ goal: false, titans: [{ name: 'Minigun Brute', stun: null }] });
+    leaveTitan(w, mine);
+    w.player.mode = { k: 'foot' };
+    w.tick += 10;
+    expect(see().goal).toBe(false);
+  });
+  it('warns of what is hurting you by name: a titan taking aim, a circle, a soldier', () => {
+    const { w, pilot } = scene(), { see } = watch(w), t = spawnTitan(w, 'bulwark', vec(0, 0, 25)), later = () => { w.tick += 200; return see(); };
+    out(w, { t: 'warn', who: t.id, seconds: 1, at: vec(), aim: vec(0, 0, 1), radius: 0 });
+    expect(see().lesson).toMatchObject({ id: 'aim', text: 'The Bulwark is about to attack. Dash sideways' });
+    later();
+    w.marks.push({ id: 900, look: '', element: null, at: vec(1, 0, 0), follow: null, radius: 3, from: w.tick, until: w.tick + 60, owner: t.holder });
+    w.tick += 6;
+    expect(see().lesson.id).toBe('circle');
+    w.marks.length = 0;
+    later();
+    strike(w, spawn(w, { kind: 'trooper', def: 'grunt', team: 'enemy', at: vec(9, 0, 9), hp: 30 }).holder, pilot, 3, { action: 'gun' });
+    settle(w);
+    w.tick += 6;
+    expect(see().lesson.id).toBe('guns');
   });
   it('shows a bar for each upgrade that fills up, and none for the rest', () => {
     const { w, me } = scene('overdrive.shock', 'gun.fire'), { see } = watch(w);

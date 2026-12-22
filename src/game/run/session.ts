@@ -25,7 +25,7 @@ import { BOOST_SLOTS, boostsOf, MODES, rulesOf } from './modes';
 import { deal, dealDoors, doorText, healing, offerText, rollParts, take, type Card } from './offers';
 import { biomeOf, bossOf, isBossRoom, PER_BIOME, pickArenas, roll, ROOMS, roomSpec } from './rooms';
 import { writeSave, type Save } from './save';
-import type { Career, Door, Reward, RunState } from './state';
+import type { Career, Door, Reward, RoomSpec, RunState } from './state';
 import { newTally, Scorer, type Tally } from './tally';
 import { newlyOpen, open, type Lockable } from './unlocks';
 import { buildWorld, dropPrize, readBack, syncBuild } from './world';
@@ -75,6 +75,8 @@ export interface Start {
   seed: number;
   /** Leave these out to use what the save says. */
   mode?: number; gun?: string | null; boosts?: readonly string[];
+  /** Begin with the gentle opening of a very first run. Leave out to go by the save. */
+  opening?: boolean;
   /** Start somewhere else or with something else: scenarios and tests. */
   from?: Partial<RunState>;
 }
@@ -103,6 +105,7 @@ export class Session {
   private since = 0;
   /** The player has not touched anything in the first room yet. */
   private waiting = false;
+  private opening = false;
   /** What was going on when the player went down. */
   private before: Phase = 'fight';
   private owed: Reward[] = [];
@@ -138,6 +141,7 @@ export class Session {
     if (!run.arena) run.arena = pickArenas(run, run.room, 1, roll(run, 'first'))[0];
 
     this.run = run;
+    this.opening = o.opening ?? !career.runs;
     this.results = null;
     this.tally = newTally();
     this.news = [];
@@ -197,7 +201,7 @@ export class Session {
   }
 
   private enter(): void {
-    const { run } = this, spec = roomSpec(run, this.career);
+    const { run } = this, spec: RoomSpec = { ...roomSpec(run, this.career), opening: this.opening && run.room === 0 };
     run.seenArenas.push(run.arena);
     this.world = buildWorld(run);
     startFight(this.world, spec);

@@ -22,9 +22,10 @@ export default arena({
     for (const s of [1, -1]) {
       b.wallrun(vec(-20, 0, s * 42), vec(20, 0, s * 42), 9);
       // Swords the size of masts, planted where their owners stopped.
-      // Out of reach of the Colossus, which circles 20 m from the middle and lies down over another 21.
-      b.block(vec(s * 47, 0, 0), vec(3, 19, 5), 'blade');
-      b.block(vec(s * 47, 19, 0), vec(1.2, 6, 1.2), 'grip');
+      // Out of reach of the Colossus, which circles 20 m from the middle and lies down over another 21,
+      // and clear of the way it comes in.
+      b.block(vec(s * 64, 0, s * -24), vec(3, 19, 5), 'blade');
+      b.block(vec(s * 64, 19, s * -24), vec(1.2, 6, 1.2), 'grip');
       b.block(vec(0, 0, s * 57), vec(5, 19, 3), 'blade');
       b.block(vec(0, 19, s * 57), vec(1.2, 6, 1.2), 'grip');
       dune(b, vec(0, 0, s * 57), 60, 4, 10, Math.PI / 2);
@@ -41,7 +42,7 @@ export default arena({
     b.prop('sword', vec(-66, 0, 50), 0.6);
 
     b.spawn('pilot', vec(-70, 0, 0));
-    // The first one is where the boss waits.
+    // The first one is where the boss belongs.
     spawns(b, 'titan', [[10, 0], [-46, -12], [-46, 12], [50, -8], [50, 8], [-14, -36], [14, 37], [64, -46], [64, 46], [-30, 18], [-32, -18], [72, -22], [-20, 28]]);
     spawns(b, 'infantry', [
       [70, -26], [70, 26], [-66, -40], [-66, 40], [46, -58], [46, 60], [-46, -60], [-46, 60], [26, -36], [-26, 36], [68, 0], [-24, -48],

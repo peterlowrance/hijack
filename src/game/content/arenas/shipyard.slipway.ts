@@ -34,7 +34,7 @@ export default arena({
     b.block(vec(48, 8, 24), vec(9, 6.5, 7), 'bulkhead');
     b.block(vec(41.8, 8, -20), vec(3, 3.2, 4), 'platform');
     b.block(vec(48, 8, 18.8), vec(4, 3.2, 3), 'platform');
-    b.block(vec(-46, 0, -8), vec(6, 7, 7), 'keelblock');
+    b.block(vec(-49, 0, -16), vec(6, 7, 7), 'keelblock');
     b.block(vec(-38, 0, 30), vec(9, 7, 6), 'keelblock');
     containers(b, [[-26, 24, 2, true], [-23, 24, 1, true], [-46, 14, 1], [-50, -30, 2], [-12, 24, 1, true]]);
     for (const [x, z, yaw] of [[34, -4, 1.4], [33, 24, 0.3], [38, -30, 0.1], [54, 2, 1.5]]) b.breakable(vec(x, 8, z), vec(3.4, 1.15, 0.8), 40, 'barrier', yaw);

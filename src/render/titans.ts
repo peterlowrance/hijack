@@ -10,7 +10,7 @@ import { blueprintFor, sculpt, Titan, TITAN_RECIPES, titanMaterials, type Materi
 /** Weapons that keep going while the trigger is down, and the kick or swing of the others. */
 const SUSTAINED = new Set(['minigun', 'furnace', 'tesla', 'stormcaller']);
 const SHOT_ACTION: Record<string, TitanAction> = { duelist: 'swing' };
-const ACTIONS: ReadonlySet<string> = new Set<TitanAction>(['punch', 'swing', 'lunge', 'bash', 'salvo', 'sweep', 'leap', 'shake']);
+const ACTIONS: ReadonlySet<string> = new Set<TitanAction>(['punch', 'swing', 'lunge', 'bash', 'salvo', 'sweep', 'leap', 'shake', 'pound']);
 /** The moment both fists of a 'pound' hit the ground, as a share of the whole action. */
 const POUND_LANDS = 0.6;
 const recipeOf = (a: Body): TitanRecipe => (a.kind === 'boss' ? Looks.bosses.get(a.def).recipe : TITAN_RECIPES[a.def as keyof typeof TITAN_RECIPES]) as TitanRecipe;

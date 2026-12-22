@@ -1,0 +1,16 @@
+/* A boss makes its entrance. The name is lettering, not a panel: nothing may cover the machine. */
+.entrance { inset: 0; pointer-events: none; }
+.entrance-head { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: translate; }
+.entrance-title { position: absolute; left: 0; top: 0; translate: -50% -3rem; display: grid; justify-items: center; gap: 0.5rem; white-space: nowrap; }
+.entrance-name { order: 1; font-size: 7rem; letter-spacing: 0.02em; rotate: -2.5deg; color: var(--paper); text-shadow: 0.05em 0.045em 0 var(--coral), 0.085em 0.08em 0 var(--ink), -0.025em 0.025em 0 var(--ink), 0.025em -0.025em 0 var(--ink), -0.025em -0.025em 0 var(--ink); }
+.entrance-line { order: 2; padding: 0.45rem 1.3rem; background: var(--ink); font-size: 1.3rem; font-weight: 700; clip-path: var(--cut-a); }
+.entrance-arrow { display: none; }
+/* Out of view: a plate on the side to turn to, with the arrow in it. */
+.entrance-head.edge .entrance-arrow { display: block; position: absolute; left: -1.7rem; top: -4.9rem; font-size: 3.4rem; color: var(--coral); animation: entrance-look 0.4s infinite alternate ease-in-out; }
+.entrance-head.edge .entrance-arrow .icon { stroke: var(--ink); stroke-width: 5; paint-order: stroke; }
+.entrance-head.edge .entrance-title { translate: -50% -50%; padding: 0.5rem 1rem 0.55rem; background: var(--ink); clip-path: var(--cut-a); }
+.entrance-head.edge .entrance-name { font-size: 1.9rem; text-shadow: none; rotate: 0deg; color: var(--coral); }
+@keyframes entrance-look { from { scale: 1; } to { scale: 1.35; } }
+.entrance-tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 1.2rem 0.6rem 0.8rem; background: var(--rip); color: var(--ink); white-space: nowrap; font: 400 1.7rem/1 'HIJACK Cut'; letter-spacing: 0.03em; clip-path: var(--cut-a); transform: translate(-50%, -50%) rotate(-2deg); }
+.entrance-tag .icon { font-size: 1.9rem; }
+.entrance-wire { position: absolute; left: 0; top: 0; height: 0.36rem; margin-top: -0.18rem; transform-origin: 0 50%; background: var(--rip); outline: 0.14rem solid var(--ink); }

@@ -76,7 +76,7 @@ const FLAT_FROM = 9, FLAT_AT = 24, PARTS_UNTIL = 14;
 
 const crowdVaryings = /* glsl */ `
 flat varying vec4 vLook;
-flat varying float vSmall, vFlat, vMeek, vLoud, vDetail;
+flat varying float vSmall, vFlat, vMeek, vLoud, vDetail, vShade, vHaze;
 varying vec3 vMark;`;
 
 /** Replaces text in the ink shader and says so if the ink shader has moved on. */
@@ -118,7 +118,9 @@ export function crowdMaterials(set: PoseSet, texture: THREE.DataTexture, clock: 
   vFlat = far * (1.0 - 0.75 * heed);
   vMeek = uMeek * (1.0 - heed);
   vLoud = mix((0.75 - 0.75 * far) * (1.0 - vMeek), 1.0, heed) * (1.0 - gone);
-  vDetail = 1.0 - smoothstep(${(PARTS_UNTIL * 0.45).toFixed(1)}, ${(PARTS_UNTIL * 0.95).toFixed(1)}, vSmall * (1.0 + uMeek));
+  vShade = 0.34 * fract(iMisc.z * 7.3);
+  vHaze = vFlat * (0.24 + 0.34 * smoothstep(20.0, 60.0, vSmall));
+  vDetail = (1.0 - 0.35 * vMeek) * (1.0 - smoothstep(${(PARTS_UNTIL * 0.45).toFixed(1)}, ${(PARTS_UNTIL * 0.95).toFixed(1)}, vSmall * (1.0 + uMeek)));
   float near = step(vSmall, ${PARTS_UNTIL.toFixed(1)});
   vId = fract(sin(iMisc.z * 91.7 + inkPart * near * 34.1 + (int(rig.x + 0.5) >= POSE_HELD ? 5.3 : 0.0)) * 4375.85);
   float unusedId = fract(`],
@@ -132,18 +134,20 @@ export function crowdMaterials(set: PoseSet, texture: THREE.DataTexture, clock: 
     // Highlights go first, then the blacks, then the shade: what is left is one flat ink.
     ['inkPrint(D, toMid));', 'max(inkPrint(D, toMid), max(vMeek, vFlat)));'],
     ['uRamp[1], inkPrint(D, toShade));', 'uRamp[1], inkPrint(D, toShade) * (1.0 - vFlat));'],
-    ['black * (1.0 - clamp(fog, 0.0, 1.0))', 'black * (1.0 - vFlat)'],
+    ['black * (1.0 - clamp(fog, 0.0, 1.0))', 'black * (1.0 - max(vFlat, 0.6 * vMeek))'],
     ['lineStrength = 1.0 - fog;', 'lineStrength = (1.0 - fog) * vDetail;'],
     ['col = mix(col, uKey, max(uFlash, 1.0 - vInstance.r));', `
     if (vMark.x > 1.5) col = mix(uRamp[0], uKey, step(0.5, vMark.z));
     // A status repaints the body in two tones of its colour and leaves the blacks alone.
     float lum = dot(col, vec3(0.3, 0.59, 0.11));
-    vec3 dyed = mix(vLook.rgb * 0.62, mix(vLook.rgb, vec3(1.0), 0.65), smoothstep(0.45, 0.6, lum));
+    vec3 dyed = mix(vLook.rgb * mix(0.62, 0.82, max(vMeek, vFlat)), mix(vLook.rgb, vec3(1.0), 0.65), smoothstep(0.45, 0.6, lum));
     // Negative strength chars it: black, with the colour glowing on what faces the light.
     if (vLook.a < 0.0) dyed = mix(uRamp[0], mix(vLook.rgb, vec3(1.0, 0.95, 0.6), 0.5 + 0.5 * vLook.a), smoothstep(0.5, 0.58, lum));
     col = mix(col, dyed, (vLook.a < 0.0 ? 1.0 : vLook.a) * step(0.1, lum));
+    // One flat ink is not quite the same from body to body, so a far-off squad stays a number of people.
+    col = mix(col, uRamp[1], vFlat * vShade * (1.0 - min(abs(vLook.a) * 3.0, 1.0)));
     // Air between here and there, and vermin a little duller than soldiers at any distance.
-    col = mix(col, uFogColor, max(0.42 * vFlat, 0.3 * vMeek));
+    col = mix(col, mix(uFogColor, uKey, 0.4), max(vHaze, 0.42 * vMeek));
     // The dead print in the inks of the ground they lie on.
     if (vMark.z < 0.0) col = mix(col, lum > 0.5 ? uGround[2] : lum > 0.12 ? uGround[1] : uGround[0], -vMark.z);
     col = mix(col, uKey, vMark.y);`],

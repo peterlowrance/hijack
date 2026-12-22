@@ -1,4 +1,5 @@
 // The fight itself: crosshair, steal chain, boss, markers and where it hurts.
+import { TUNING } from '../../game/core/tuning';
 import { h, live, play, type Live } from '../dom';
 import { icon, setIcon, type IconName } from '../icons';
 import { SLOT } from '../look';
@@ -47,7 +48,7 @@ export function chainWidget(): Widget {
       shown = d.chain;
       if (d.beat.lost !== losses) {
         losses = d.beat.lost;
-        lost.text(d.lostChain > 1 ? `You landed: ×${d.lostChain} chain over` : 'You landed: chain over');
+        lost.text(`You landed: +${Math.round(d.lostChain * TUNING.chainBonus * 100)}% damage lost`);
         lost.el.animate([{ opacity: 1, transform: 'translateY(-1rem)' }, { opacity: 1, transform: 'none', offset: 0.15 }, { opacity: 1, offset: 0.8 }, { opacity: 0, transform: 'translateY(2rem)' }], { duration: 1900 });
       }
     },
@@ -121,7 +122,7 @@ export function bossWidget(): Widget {
   };
 }
 
-const WORD: Record<Marker['kind'], string> = { attack: '', steal: 'Steal', blast: 'Exploding' };
+const WORD: Record<Marker['kind'], string> = { attack: '', steal: 'Steal', blast: 'Exploding', find: '' };
 
 export function markerWidget(): Widget {
   const el = h('div.markers');
@@ -139,11 +140,12 @@ export function markerWidget(): Widget {
         const m = d.markers[i];
         p.root.show(!!m);
         if (!m) return;
-        p.root.at(m.x, m.y).flag('edge', m.edge).flag('steal', m.kind === 'steal').flag('blast', m.kind === 'blast').amount('--urgent', m.urgency);
+        p.root.at(m.x, m.y).flag('edge', m.edge).flag('steal', m.kind === 'steal' || m.kind === 'find').flag('blast', m.kind === 'blast').amount('--urgent', m.urgency);
         if (p.icon !== m.icon) { p.icon = m.icon; setIcon(p.art, m.icon); }
         const angle = Math.round((m.angle * 180) / Math.PI / 3) * 3;
         if (m.edge && p.angle !== angle) { p.angle = angle; p.arrow.style.rotate = `${angle}deg`; }
-        p.word.text(WORD[m.kind]);
+        // In view it has its name over its head already.
+        p.word.text((m.edge || m.kind === 'find') && m.name ? m.name : WORD[m.kind]);
       });
     },
   };

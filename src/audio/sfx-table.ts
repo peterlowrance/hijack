@@ -72,6 +72,7 @@ export const SFX = {
 
   hit: s(2, 3, { gap: 0.045, clear: true }), hit_weak: s(2, 3, { gap: 0.06, clear: true }),
   hit_armour: s(2, 2, { gap: 0.07, clear: true }), kill: s(2, 3, { gap: 0.04, clear: true }),
+  callout: tune(3, 2, { gap: 0.09 }), crunch: s(2, 2, { gap: 0.08, clear: true, jitter: 0.1 }),
 
   el_shock: s(1, 3, { gap: 0.07 }), el_fire: s(1, 3, { gap: 0.09 }), el_frost: s(1, 3, { gap: 0.08 }),
   el_magnet: s(1, 2, { gap: 0.1 }), el_overdrive: s(1, 2, { gap: 0.15 }), el_melt: s(1, 2, { gap: 0.15 }),

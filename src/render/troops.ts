@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { SimEvent } from '../game/core/events';
 import type { WorldView } from '../game/core/world';
 import { INFANTRY_KINDS, InfantryView, type InfantryAction, type InfantryInput, type InfantryKind, type InfantryStatus, type PoseLibrary } from './infantry';
-import { between, findBody, floorUnder, type Body, type Frame, type ViewPart } from './part';
+import { between, findBody, floorUnder, playerBody, type Body, type Frame, type ViewPart } from './part';
+import { launch, type Launch } from './throws';
 
 const ACTIONS: ReadonlySet<string> = new Set<InfantryAction>(['idle', 'run', 'aim', 'fire', 'reload', 'hit', 'frozen', 'thrown']);
 /** How long the visible shot lasts after a trigger pull, seconds. */
@@ -18,6 +19,7 @@ export class TroopsView implements ViewPart {
   private readonly up = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
   private readonly host = new THREE.Vector3();
+  private readonly flight: Launch = { from: new THREE.Vector3(), vel: new THREE.Vector3(), spin: 0 };
   private frame = 0;
 
   constructor(poses: PoseLibrary) {
@@ -35,11 +37,16 @@ export class TroopsView implements ViewPart {
       case 'hit': if (!ev.dot) this.crowd.hit(ev.target); break;
       case 'died': {
         if (ev.kind === 'titan' || ev.kind === 'boss' || ev.kind === 'pilot') break;
-        const speed = Math.hypot(ev.vel.x, ev.vel.z);
-        this.crowd.kill(ev.target, {
-          dx: ev.vel.x, dz: ev.vel.z, force: Math.min(16, 2.5 + speed * 0.8), lift: Math.min(9, 1.2 + Math.max(0, ev.vel.y)),
-          how: ev.frozen ? 'shatter' : ev.how === 'fall' ? 'shot' : ev.how, floor: floorUnder(w, ev.at.x, ev.at.y, ev.at.z),
-        });
+        const { x, y, z } = ev.at, how = ev.frozen ? 'shatter' : ev.how === 'fall' ? 'shot' : ev.how, floor = floorUnder(w, x, y, z);
+        const mine = ev.by === playerBody(w).id || ev.by === w.player.pilot.id;
+        // Whoever the player kills flies where the player can see it.
+        if (mine && launch(ev, w, this.flight)) {
+          const { from, vel, spin } = this.flight;
+          this.crowd.kill(ev.target, { dx: vel.x, dz: vel.z, force: Math.hypot(vel.x, vel.z), lift: vel.y, spin, from, how: how === 'stomp' ? 'blast' : how, floor });
+        } else {
+          const speed = Math.hypot(ev.vel.x, ev.vel.z);
+          this.crowd.kill(ev.target, { dx: ev.vel.x, dz: ev.vel.z, force: Math.min(16, 2.5 + speed * 0.8), lift: Math.min(9, 1.2 + Math.max(0, ev.vel.y)), how, floor });
+        }
         this.notes.delete(ev.target);
         break;
       }

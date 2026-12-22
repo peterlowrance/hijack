@@ -52,6 +52,10 @@ export interface Fall {
   force?: number;
   lift?: number;
   how?: 'shot' | 'blast' | 'stomp' | 'shatter';
+  /** Turns a second while it is in the air, head over heels along the push. */
+  spin?: number;
+  /** Sets off from here instead of from where it stood. */
+  from?: { x: number; y: number; z: number };
   /** Height of the ground the body lands on. Defaults to its own feet. */
   floor?: number;
 }
@@ -105,13 +109,13 @@ class Trooper implements Figure {
   turn = new THREE.Quaternion();
   // As a body
   vel = new THREE.Vector3();
-  spin = 0; tumble = 0;
+  spin = 0; tumble = 0; cartwheel = 0;
   axis = new THREE.Vector3(1, 0, 0);
   floor = 0; age = 0; deathClip = 'dead'; squash = 1;
 }
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3(), w = new THREE.Vector3();
-const STILL = new THREE.Quaternion();
+const STILL = new THREE.Quaternion(), tumbled = new THREE.Quaternion();
 const GROUPS = Object.keys(INFANTRY_CAPS) as KindDef['group'][];
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -228,7 +232,7 @@ export class InfantryView {
 
     t.flash = Math.max(i.flash ?? 0, t.flash - dt * 9);
     const striking = (i.warn || i.action === 'fire') && !frozen;
-    t.heed += ((striking ? 1 : 0) - t.heed) * Math.min(1, dt * (striking ? 24 : 7));
+    t.heed += ((striking ? 1 : 0) - t.heed) * Math.min(1, dt * (striking ? 24 : 4));
     this.dress(t, frozen ? 'ice' : i.status ?? null);
     this.crowds[i.kind].add(t);
   }
@@ -268,6 +272,8 @@ export class InfantryView {
     t.squash = fall.how === 'stomp' ? 0.12 : 1;
     t.axis.set(dz, 0, -dx);
     t.tumble = 0;
+    t.cartwheel = (fall.spin ?? 0) * Math.PI * 2;
+    if (fall.from) t.pos.set(fall.from.x, fall.from.y, fall.from.z);
   }
 
   end(): void {
@@ -408,6 +414,7 @@ export class InfantryView {
     t.pos.addScaledVector(t.vel, dt);
     if (t.pos.y <= rest) {
       t.pos.y = rest;
+      t.cartwheel = t.tumble = 0;
       t.vel.y = t.vel.y < -4 ? -t.vel.y * 0.25 : 0;
       const grip = Math.max(0, 1 - dt * 6);
       t.vel.x *= grip;
@@ -429,7 +436,8 @@ export class InfantryView {
     t.low.step(dt);
     t.top.step(dt);
     t.wind *= Math.max(0, 1 - dt * 3);
-    t.heed = Math.max(Math.min(t.heed, FRESH - t.age), 0) - Math.min(1, Math.max(0, t.age - FRESH) / PALING);
+    // Thrown high it is a thing to look at until it lands.
+    t.heed = t.cartwheel ? Math.max(0.5, t.heed - dt * 5) : t.age < FRESH ? Math.max(0, t.heed - dt * 5) : Math.max(-1, t.heed - dt / PALING);
     t.pitch *= Math.max(0, 1 - dt * 10);
     t.flash = Math.max(0, t.flash - dt * 9);
     // Burnt bodies stay charred; other colours drain away.
@@ -437,7 +445,16 @@ export class InfantryView {
     v.copy(t.pos);
     v.y -= Math.max(0, t.age - BODY_SECONDS) * 0.45;
     const flat = 1 + (t.squash - 1) * Math.min(1, t.age * 14);
-    t.matrix.compose(v, t.turn, s.set(1 + (1 - flat) * 0.35, flat, 1 + (1 - flat) * 0.35));
+    q.copy(t.turn);
+    if (t.cartwheel) {
+      // Around its middle, not around its feet.
+      t.tumble += t.cartwheel * dt;
+      const middle = def.group === 'trooper' ? 0.95 : 0.3;
+      q.premultiply(tumbled.setFromAxisAngle(t.axis, t.tumble));
+      v.y += middle;
+      v.sub(w.set(0, middle, 0).applyQuaternion(q));
+    }
+    t.matrix.compose(v, q, s.set(1 + (1 - flat) * 0.35, flat, 1 + (1 - flat) * 0.35));
     this.crowds[t.kind].add(t);
     return true;
   }

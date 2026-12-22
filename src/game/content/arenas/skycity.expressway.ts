@@ -43,7 +43,7 @@ export default arena({
       b.block(vec(x + 2.7, 0, 11), vec(2.6, 6.2, 2.6), 'platform');
     }
     // Piers down the middle, as wide as a titan and no wider.
-    for (const x of [-60, -8, 10, 60]) b.block(vec(x, 0, x < 0 ? 2 : -2), vec(5, 7.5, 3.4), 'tower');
+    for (const [x, z] of [[-42, -3], [-8, 2], [10, -2], [60, -2]]) b.block(vec(x, 0, z), vec(5, 7.5, 3.4), 'tower');
     b.block(vec(-24, 0, -31), vec(7, 7, 6), 'tower');
     b.block(vec(24, 0, 31), vec(7, 7, 6), 'tower');
 

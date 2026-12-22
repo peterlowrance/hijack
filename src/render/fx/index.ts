@@ -204,6 +204,20 @@ export class Fx {
     }
   }
 
+  /**
+   * A wall of dust that rolls outwards over the ground, from `radius` metres to about `reach`.
+   * `towards` is a heading and `arc` how far to each side of it, in radians; half a turn is the whole ring.
+   */
+  dustWall(at: Vec, radius: number, reach: number, size: number, count: number, towards = 0, arc = Math.PI): void {
+    const drag = 2.4;
+    for (let i = 0; i < count; i++) {
+      const a = towards + (((i + this.random() * 0.8) / count) * 2 - 1) * arc, v = (reach - radius) * drag * (0.85 + this.random() * 0.3), k = size * (0.75 + this.random() * 0.5);
+      this.set(this.q, at.x - Math.sin(a) * radius, at.y + k * 0.5, at.z - Math.cos(a) * radius);
+      this.set(this.s, -Math.sin(a) * v, k * 0.9, -Math.cos(a) * v);
+      this.sprite(BRIEF, Sprite.smoke, this.q, this.s, 0.85 + this.random() * 0.4, k * 0.6, 1.9, GROUND, 0, drag);
+    }
+  }
+
   /** Rubble that flies, bounces once and lies still. `floor` is the ground height under it. */
   debris(at: Vec, dir: Vec, count = 8, size = 0.2, speed = 7, floor = 0, color: number = SCENERY): void {
     for (let i = 0; i < count; i++) {
@@ -467,6 +481,16 @@ export class Fx {
       if (element === 'fire') this.sprite(BRIEF, Sprite.lick, this.q, this.s, life, 0.3 + this.random() * 0.3, 1, color);
       else if (element === 'frost') this.sprite(BRIEF, Sprite.crystal, this.q, this.s, life, 0.2 + this.random() * 0.2, 1, color, (this.random() - 0.5) * 6);
       else if (i % 2 === 0) this.sprite(BRIEF, Sprite.ring, this.d, STILL, life, 0.55, 1, color);
+    }
+  }
+
+  /** Long splinters of ice thrown up in a fountain. `size` is the length of one in metres. */
+  splinters(at: Vec, count: number, size: number, speed: number, floor = 0): void {
+    for (let i = 0; i < count; i++) {
+      this.cone(UP, 0.6);
+      const v = speed * (0.5 + this.random() * 0.6), k = size * (0.5 + this.random());
+      this.set(this.s, this.d.x * v, this.d.y * v, this.d.z * v);
+      this.solid(BRIEF, Solid.shard, at, this.s, 1 + this.random() * 0.8, k, k * 0.24, ELEMENT_COLORS.frost, 0, 0.3, 22, floor);
     }
   }
 

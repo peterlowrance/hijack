@@ -33,6 +33,17 @@ export function toScreen(m: ViewMatrix, at: Vec, aspect: number, out: Spot): Spo
   return out;
 }
 
+/** Where a name tag over someone's head goes: kept on the screen for the one being looked at, otherwise only where it falls. False when there is none to draw. */
+export function overhead(m: ViewMatrix, at: Vec, keep: boolean, out: { x: number; y: number }): boolean {
+  const { x, y, z } = at, w = m[3] * x + m[7] * y + m[11] * z + m[15];
+  if (w <= 0.5) return false;
+  const sx = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w / 2 + 0.5, sy = 0.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w / 2;
+  if (!keep && (sx < 0.04 || sx > 0.96 || sy < 0.1 || sy > 0.8)) return false;
+  // Clear of the goal, the boss and the countdown at the top, and of the prompt below.
+  out.x = keep ? Math.min(0.86, Math.max(0.14, sx)) : sx; out.y = keep ? Math.min(0.54, Math.max(0.27, sy)) : sy;
+  return true;
+}
+
 /** Which side something is on, clockwise from straight ahead, for a viewer looking along `yaw`. */
 export function sideOf(from: Vec, yaw: number, at: Vec): number {
   const dx = at.x - from.x, dz = at.z - from.z, s = Math.sin(yaw), c = Math.cos(yaw);

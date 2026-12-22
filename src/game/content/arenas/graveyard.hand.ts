@@ -31,8 +31,8 @@ export default arena({
     b.wallrun(vec(-46, 0, -20), vec(-46, 0, -38), 7.5);
 
     // What it was holding, and what was thrown away around it.
-    b.block(vec(-24, 5, 9), vec(7, 6, 7), 'skull', 0.4);
-    b.block(vec(-19, 5, 5), vec(3, 2.8, 3), 'plate', 0.4);
+    b.block(vec(-27, 5, 14.5), vec(7, 6, 7), 'skull', 0.4);
+    b.block(vec(-22, 5, 10.5), vec(3, 2.8, 3), 'plate', 0.4);
     b.block(vec(48, 0, -36), vec(10, 8, 9), 'torso', 0.4);
     b.block(vec(46, 0, 36), vec(9, 8, 11), 'torso', -0.3);
     b.block(vec(39.6, 0, -32), vec(3.6, 4.6, 5), 'plate', 0.4);
@@ -44,15 +44,16 @@ export default arena({
     dune(b, vec(8, 0, 46), 30, 3, 8, Math.PI / 2);
 
     containers(b, [[10, 0, 1, true], [16, -22, 1], [16, 24, 1], [44, -14, 1, true], [44, 16, 1, true], [-50, 20, 1, true]], 'scrap', vec(4.5, 2.4, 3), 70);
-    for (const [x, y, z, yaw] of [[-30, 5, 2, 1.5], [-14, 5, -13, 0.3], [24, 0, -10, 0.4], [24, 0, 10, 2.8], [50, 0, 4, 1.5], [50, 0, -6, 1.5], [-54, 0, 12, 1.4], [-56, 0, -14, 1.6], [4, 0, -34, 0.2]]) b.breakable(vec(x, y, z), vec(3.4, 1.2, 0.8), 40, 'plating', yaw);
+    for (const [x, y, z, yaw] of [[-31, 5, 8, 1.2], [-14, 5, -13, 0.3], [24, 0, -10, 0.4], [24, 0, 10, 2.8], [50, 0, 4, 1.5], [50, 0, -6, 1.5], [-54, 0, 12, 1.4], [-56, 0, -14, 1.6], [4, 0, -34, 0.2]]) b.breakable(vec(x, y, z), vec(3.4, 1.2, 0.8), 40, 'plating', yaw);
 
     b.prop('bones', vec(-52, 0, 44), 0.5);
     b.prop('bones', vec(20, 0, -46), 2);
     b.prop('sword', vec(54, 0, 50), 0.6);
-    b.prop('banner', vec(-24, 11, 9), 0);
+    b.prop('banner', vec(-27, 11, 14.5), 0);
     b.prop('cables', vec(-35, 5, 14), 0.4);
 
-    b.spawn('pilot', vec(-59, 0, 4));
+    // On the heel of the palm: the fingers and the trenches between them are the first thing you see.
+    b.spawn('pilot', vec(-34, 5, 0));
     spawns(b, 'titan', [[-22, -4, 5], [8, -19], [8, 19], [42, 2], [14, -45], [-4, 31], [-44, -44], [-46, 34], [28, -14], [56, 6], [62, 20]]);
     spawns(b, 'infantry', [
       [54, -20], [54, 20], [30, 0], [36, -48], [34, 48], [-14, -34], [-14, 32], [56, -48], [56, 50], [-52, -28], [8, 0], [22, -28], [22, 28],

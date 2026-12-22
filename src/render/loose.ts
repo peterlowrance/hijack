@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WorldView } from '../game/core/world';
+import { quietInk } from './ink/material';
 import { floorUnder, type Frame, type ViewPart } from './part';
 import type { DetachedPart } from './titan';
 
@@ -22,6 +23,7 @@ export class LooseParts implements ViewPart {
     if (!part) return;
     if (this.pieces.length >= MOST) this.drop(0);
     this.group.add(part.object);
+    part.object.traverse((o) => { const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; if (mesh.isMesh) mesh.material = quietInk(mesh.material); });
     const axis = new THREE.Vector3(vel.z, 0.3, -vel.x);
     if (axis.lengthSq() < 0.2) axis.set(1, 0.3, 0);
     this.pieces.push({ part, vel: new THREE.Vector3(vel.x, vel.y, vel.z), spin: axis.normalize(), rate: spin, age: 0, still: false });

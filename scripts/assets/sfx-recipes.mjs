@@ -390,6 +390,10 @@ export const SOUNDS = {
   hit_weak: [-18, () => mix([ring(0.16, [2640, 3960], 0.045), 1], [click(139, 5000), 0.5])],
   hit_armour: [-21, () => mix([ring(0.14, [890, 1430, 2310], 0.025), 1], [click(140, 1500, 2), 0.6])],
   kill: [-18, () => mix([thump(0.1, 141, 3500, 300, 0.018), 1], [sub(0.14, 250, 70, 0.035), 0.9], [note(0.12, 1318.5, 'sine', 0.035), 0.35, 0.03])],
+  // A word slammed onto the page: a stamp, and a bright tail that can be pitched up as the count climbs.
+  callout: [-14, () => reverb(mix([drive(thump(0.16, 170, 4200, 180, 0.03), 2), 1], [sub(0.26, 210, 48, 0.07), 1], [ring(0.3, [587.3, 880, 1318.5], 0.09), 0.4, 0.02], [note(0.22, 1174.7, 'saw', 0.06), 0.14, 0.02]), { size: 0.8, wet: 0.2, tail: 0.25 })],
+  // Bodies under a titan's foot: armour folding.
+  crunch: [-13, () => mix([sample('explosionCrunch_000', { rate: 0.75, dur: 0.5, fadeOut: 0.25 }), 0.9], [drive(ring(0.4, [97, 158, 266, 411], 0.12), 2), 0.8], [ring(0.3, [131, 219, 347], 0.08), 0.6, 0.11], [grains(0.5, 171, 16, 200, 1100, 0.02, 0.25), 0.7, 0.03], [sub(0.2, 150, 42, 0.06), 0.8])],
 
   // --- elements ------------------------------------------------------------
   el_shock: [-17, () => mix([drive(shape(tone(0.3, jitter(142, 120, 90, 240), { wave: 'saw', amp: ad(0.001, 0.09) }), jitter(143, 75, 0, 1)), 2), 0.8], [grains(0.3, 144, 30, 3000, 9000, 0.0015, 0.12), 0.8])],

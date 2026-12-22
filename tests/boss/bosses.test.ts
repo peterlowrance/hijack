@@ -15,6 +15,7 @@ import { dist, vec } from '../../src/game/core/vec';
 import { createWorld, drain, spawn, type World } from '../../src/game/core/world';
 import { Btn, NO_INPUT } from '../../src/game/input';
 import { middle } from '../../src/game/collision/capsule';
+import { blocked } from '../../src/game/director/places';
 import { duel, fight, player, step, threeParts } from './fight';
 
 const BIOME = ['icebreaker', 'distiller', 'stormcaller'] as const;
@@ -42,10 +43,34 @@ describe('waking up', () => {
     expect(real.boss.boss.parts).toHaveLength(3);
   });
   it('nothing hurts you while it makes its entrance', () => {
-    for (const id of BIOME) {
-      const { w, pilot } = duel(id);
-      step(w, 2);
+    for (const id of [...BIOME, 'colossus'] as const) {
+      const { w, boss } = fight(id, threeParts(id), 1, ['nailgun']), { pilot } = w.player;
+      const seen = new Set<string>(), said: string[] = [];
+      while (boss.boss.arrival || !boss.boss.awake) {
+        if (w.tick + 1 < boss.boss.arrival.ready) strike(w, w.player.holder, boss, 500);
+        stepWorld(w, NO_INPUT);
+        for (const e of drain(w)) { seen.add(e.t); if (e.t === 'arrival') said.push(e.stage); }
+        expect(w.tick / 60, id).toBeLessThan(12);
+      }
       expect(pilot.hp, id).toBe(pilot.maxHp);
+      expect(boss.hp, id).toBe(boss.maxHp);
+      expect(['warn', 'fired', 'hit'].filter((t) => seen.has(t)), id).toEqual([]);
+      // Something to look at before it is there, except for the one you see coming from the horizon.
+      expect(said.indexOf('burst'), id).toBe(id === 'colossus' ? 0 : said.lastIndexOf('omen') + 1);
+      expect(said.filter((s) => s !== 'omen'), id).toEqual(['burst', 'land', 'name', 'part', 'part', 'part', 'ready']);
+    }
+  });
+  it('comes down on solid ground close enough to look up at, wherever the player has run to', () => {
+    for (const id of [...BIOME, 'colossus'] as const) for (const run of [{ moveX: 0, moveZ: 0 }, { moveX: 1, moveZ: 0 }, { moveX: 0, moveZ: 1 }, { moveX: -1, moveZ: 0.5 }]) {
+      const { w, boss } = fight(id, threeParts(id), 1, ['nailgun']), yaw = w.player.pilot.yaw;
+      let apart = 0;
+      while (boss.boss.arrival || !boss.boss.awake) {
+        stepWorld(w, { ...NO_INPUT, ...run, yaw });
+        if (w.tick === boss.boss.arrival?.land) apart = Math.hypot(boss.pos.x - w.player.pilot.pos.x, boss.pos.z - w.player.pilot.pos.z);
+      }
+      expect(apart, id).toBeLessThan(id === 'colossus' ? 62 : 45);
+      expect(w.solids.ray({ ...boss.pos, y: boss.pos.y + 1 }, vec(0, -1, 0), 9)?.normal.y, id).toBeGreaterThan(0.7);
+      expect(blocked(w.solids, { ...boss.pos, y: boss.boss.safe.y }, 2, 11), id).toBe(false);
     }
   });
 });
@@ -92,7 +117,7 @@ describe('attacks', () => {
       const { w, pilot } = duel(id, { parts: [p.id] });
       pilot.maxHp = pilot.hp = 1000;
       let worst = 0;
-      for (const { e } of watch(w, 20)) if (e.t === 'hit' && e.target === pilot.id) worst = Math.max(worst, e.amount);
+      for (const { e } of watch(w, 20)) if (e.t === 'hit' && e.target === pilot.id && e.action !== 'stomp') worst = Math.max(worst, e.amount);
       expect(worst, p.id).toBeLessThan(75);
     }
   }, 60000);

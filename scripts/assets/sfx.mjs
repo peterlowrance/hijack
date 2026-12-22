@@ -1,17 +1,20 @@
 // Builds the sound bank into public/audio/sfx. Run from the repo root:
-//   node scripts/assets/sfx.mjs
+//   node scripts/assets/sfx.mjs              everything
+//   node scripts/assets/sfx.mjs kill hit     only these, the rest stays
 // One-shots are Ogg Vorbis; loops are WAV so the seam survives encoding.
-import { mkdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { db, decodeFile, gain, len, master, peakOf, write } from './sfx-dsp.mjs';
 import { SOUNDS } from './sfx-recipes.mjs';
 
 const OUT = 'public/audio/sfx';
-rmSync(OUT, { recursive: true, force: true });
+const only = process.argv.slice(2);
+if (!only.length) rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
-const bank = {};
+const bank = only.length ? JSON.parse(readFileSync(`${OUT}/bank.json`, 'utf8')) : {};
 let bytes = 0;
 for (const [id, [target, make, kind]] of Object.entries(SOUNDS)) {
+  if (only.length && !only.includes(id)) continue;
   // Vorbis overshoots by up to 2 dB, so one-shots are limited lower than loops.
   let x = master(make(), target, kind ? db(-1.5) : db(-3.3));
   if (!x.every(Number.isFinite)) throw new Error(`${id}: non-finite samples`);

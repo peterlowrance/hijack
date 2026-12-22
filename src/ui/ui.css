@@ -159,6 +159,24 @@
 .marker.edge .marker-word { top: 2.5rem; }
 .marker.steal { --tone: var(--rip); } .marker.blast { --tone: var(--fire); }
 
+/* Over enemy titans: names on all, bars on the one you look at. Magenta fills up to "you can steal it now". */
+.tags { inset: 0; isolation: isolate; }
+.tag { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: translate; }
+.tag-in { position: absolute; bottom: 0; translate: -50% 0; display: grid; justify-items: center; gap: 0.25rem; width: max-content; }
+.tag-name { font-size: 1.15rem; color: var(--paper); text-shadow: 0.09em 0.09em 0 var(--ink), 0 0 0.3em var(--ink), 0 0 0.3em var(--ink); }
+.tag.faced .tag-in { padding: 0.5rem 0.9rem 0.6rem; background: var(--ink); clip-path: polygon(0.5rem 0, 100% 0.15rem, calc(100% - 0.5rem) 100%, 0 calc(100% - 0.15rem)); }
+.tag.faced { z-index: 1; } .tag.faced .tag-name { font-size: 1.5rem; text-shadow: none; }
+.tag-row { display: grid; grid-template-columns: 5.2rem 12rem; align-items: center; font: 400 1.05rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
+.tag-stun { color: var(--rip); } .tag-stun .bar { height: 0.95rem; --bar: var(--rip); }
+.tag-hull { color: #cfc4e8; font-size: 0.9rem; } .tag-hull .bar { height: 0.45rem; --bar: var(--paper); }
+.tag-doom { padding: 0.25rem 0.7rem; background: var(--fire); color: var(--ink); font: 400 1.15rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
+.tag.down .tag-stun { font-size: 1.2rem; }
+
+/* What the game is about, until it has been done once. */
+.goal { top: 1rem; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 0.9rem; padding: 0.6rem 1.6rem 0.7rem 1.2rem; --plate: var(--rip); white-space: nowrap; }
+.goal > div { display: grid; gap: 0.25rem; } .goal strong { font-size: 1.5rem; } .goal span { font-size: 1.15rem; font-weight: 700; }
+.goal-icon { font-size: 2.3rem; color: var(--rip); }
+
 .hurts { inset: 0; }
 .hurt { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 .hurt i { position: absolute; left: -6rem; top: -13.5rem; width: 12rem; height: 3.4rem; background: var(--coral); clip-path: polygon(0 88%, 10% 40%, 30% 10%, 50% 0, 70% 10%, 90% 40%, 100% 88%, 88% 78%, 84% 100%, 72% 60%, 62% 82%, 50% 52%, 38% 82%, 28% 60%, 16% 100%, 12% 78%); }
@@ -171,10 +189,12 @@
 .prompt-keys { display: flex; gap: 0.35rem; font-size: 1.15rem; }
 .prompt-keys.four { display: grid; grid-template: auto auto / repeat(3, auto); gap: 0.45rem 0.35rem; font-size: 0.85rem; }
 .prompt-keys.four .key:first-child { grid-area: 1 / 2; } .prompt-keys.four .key:nth-child(2) { grid-area: 2 / 1; } .prompt-keys.four .key:nth-child(3) { grid-area: 2 / 2; } .prompt-keys.four .key:nth-child(4) { grid-area: 2 / 3; }
-.prompt.rip { --plate: var(--rip); }
+.prompt.rip { --plate: var(--rip); } .prompt.danger { --plate: var(--coral); }
 .prompt > i { display: none; position: absolute; left: 0.6rem; right: 0.8rem; bottom: 0; height: 0.45rem; background: var(--rip); transform-origin: 0 50%; transform: scaleX(var(--v)); }
 .prompt.holding > i { display: block; } .prompt.holding { padding-bottom: 1.1rem; }
 .in-titan .prompt { top: auto; bottom: 0.2rem; padding: 0.35rem 1.2rem 0.45rem 0.9rem; font-size: 1.15rem; }
+/* A warning cannot wait until you look down at the dash. */
+.in-titan .prompt.danger { bottom: auto; top: 62%; }
 .in-titan .prompt-keys.four { display: flex; } .in-titan .prompt.holding { padding-bottom: 0.9rem; }
 .reading .prompt { top: 54%; }
 
@@ -191,6 +211,18 @@
 .shout-big { font-size: 5.2rem; rotate: -2deg; color: var(--paper); text-shadow: 0.05em 0.045em 0 var(--coral), 0.085em 0.08em 0 var(--ink), -0.025em 0.025em 0 var(--ink), 0.025em -0.025em 0 var(--ink); }
 .shout-small { padding: 0.45rem 1.3rem; background: var(--ink); font-size: 1.3rem; font-weight: 700; clip-path: var(--cut-a); }
 .has-boss .shout { top: 34%; }
+.shout.corner { top: 1.6rem; left: 1.8rem; right: auto; } .shout.corner .shout-in { justify-items: start; gap: 0.4rem; } .shout.corner .shout-big { font-size: 2.5rem; } .shout.corner .shout-small { font-size: 1.15rem; }
+
+/* What you just did. On foot beside the fight, from the seat over the window: never on the aim point. */
+.callouts { inset: 0; }
+.callout { position: absolute; top: 34%; left: 2.6rem; height: 0; display: grid; place-items: center start; }
+.in-titan .callout { top: 13%; left: 0; right: 0; place-items: center; }
+.callout-in { display: flex; align-items: baseline; gap: 0.25em; font-size: calc(4.9rem * var(--size, 1)); white-space: nowrap; opacity: 0; will-change: transform; transform-origin: 20% 50%; color: var(--paper); --shade: var(--coral); -webkit-text-stroke: 0.13em var(--ink); paint-order: stroke fill; text-shadow: 0.06em 0.06em 0 var(--shade), 0.11em 0.11em 0 var(--ink), 0.14em 0.08em 0 var(--ink); }
+.callout-count { font-style: normal; font-size: 1.45em; color: var(--coral); --shade: var(--paper); text-shadow: 0.05em 0.05em 0 var(--shade), 0.09em 0.09em 0 var(--ink); }
+.callout.rip .callout-in { --shade: var(--rip); }
+.has-boss.in-titan .callout, .busy .callout { top: 30%; }
+.gift { position: absolute; left: -1rem; top: -1rem; font-size: 2rem; color: var(--mint); opacity: 0; will-change: transform; filter: drop-shadow(0 0 0.1rem var(--ink)) drop-shadow(0.1rem 0.1rem 0 var(--ink)); }
+.gift-sum { position: absolute; left: 13.5rem; bottom: 6.3rem; font-size: 2.6rem; color: var(--mint); opacity: 0; text-shadow: 0.06em 0.06em 0 var(--ink), -0.04em 0.04em 0 var(--ink), 0.04em -0.04em 0 var(--ink), -0.04em -0.04em 0 var(--ink); }
 
 .signs { inset: 0; position: absolute; }
 .sign { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: translate; }

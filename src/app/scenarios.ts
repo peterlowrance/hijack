@@ -16,14 +16,14 @@ import { biomeOf } from '../game/run/rooms';
 import type { Session, Start } from '../game/run/session';
 import type { RunState } from '../game/run/state';
 
-export const SCENARIOS = ['title', 'arena', 'titan', 'cockpit', 'boss', 'clear', 'stress'] as const;
+export const SCENARIOS = ['title', 'first', 'arena', 'titan', 'cockpit', 'boss', 'clear', 'stress'] as const;
 export type ScenarioId = (typeof SCENARIOS)[number];
 export const isScenario = (id: string | null): id is ScenarioId => (SCENARIOS as readonly string[]).includes(id);
 
 /**
  * What the address asks for. `clear` wins every fight by itself a moment after it starts,
  * to get at what comes after: cards, doors, a boss's wreck (room=3) or the end of a run (room=15).
- *   scenario  one of SCENARIOS
+ *   scenario  one of SCENARIOS. `first` is the start of a player's very first run
  *   seed      number
  *   arena     arena id, e.g. shipyard.drydock
  *   room      0 to 15. 3, 7, 11 and 15 are the bosses
@@ -64,7 +64,7 @@ export function startOf(ask: Ask, seed: number): Start {
   }
   if (ask.gun) from.guns = ask.gun.split(',').slice(0, 2).map((g) => Content.weapons.get(g).id);
   if (ask.give) from.upgrades = ask.give.split(',').map((u) => { const [id, level] = u.split(':'); return { id: Content.upgrades.get(id).id, level: Math.max(1, Number(level) || 1) }; });
-  return { seed, from };
+  return { seed, from, opening: ask.scenario === 'first' || (isShow(ask) || Object.keys(from).length ? false : undefined) };
 }
 
 /** Changes a freshly entered room into the situation. Returns what has to happen every tick, if anything. */

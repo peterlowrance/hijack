@@ -19,7 +19,7 @@ import type { Solid, SolidDef } from '../collision/solids';
 import { teleport } from '../collision/capsule';
 import { addTrooper } from '../director/arrivals';
 import { idle, interrupt, setAct, stepAttacks, warn, wrap } from './brain';
-import type { Fortress, WeakPoint } from './rig';
+import type { Arrival, Fortress, WeakPoint } from './rig';
 import { DECK, DROP, styleOf } from './style';
 import { dress, isUp, mend, stepWeak, worldOf } from './weak';
 
@@ -50,7 +50,7 @@ const near: Solid[] = [];
 
 export function startFortress(w: World, a: Actor, guns: WeakPoint[]): void {
   const { size } = w.arena ?? { size: vec(90, 40, 90) }, reach = Math.min(20, Math.max(8, Math.min(size.x, size.z) * 0.15));
-  const home = w.arena ? vec(0, a.pos.y, 0) : copy(a.pos), out_ = sub(a.pos, home);
+  const home = w.arena ? vec(0, a.boss.arrival?.home.y ?? a.pos.y, 0) : copy(a.pos), out_ = sub(a.pos, home);
   const spots = (part: HitVolume['part']): HitVolume[] => Content.bosses.get(a.def).volumes.filter((v) => v.weak && v.part === part);
   const point = (kind: WeakPoint['kind'], at: HitVolume[], share: number): WeakPoint =>
     ({ kind, part: null, slot: kind === 'leg' ? 'legs' : 'core', at, hp: a.maxHp * share, maxHp: a.maxHp * share, brokenUntil: 0, open: kind === 'leg' });
@@ -64,7 +64,7 @@ export function startFortress(w: World, a: Actor, guns: WeakPoint[]): void {
   a.boss.fortress = {
     stage: 'march', since: w.tick, until: Infinity, yaw: a.yaw,
     feet: FEET.map((f) => { const at = worldOf(a, f); return { at, from: copy(at), to: copy(at), lifts: 0, lands: 0, dead: false }; }),
-    nextFoot: 0, nextStepAt: a.boss.move.until, home, reach, round: Math.atan2(out_.z, out_.x),
+    nextFoot: 0, nextStepAt: a.boss.arrival ? w.tick : a.boss.move.until, home, reach, round: Math.atan2(out_.z, out_.x),
     hull: [], ventAt: 0, vent: 0, ringAt: 0, rings: [],
   };
 }
@@ -114,6 +114,42 @@ function shaken(w: World, a: Actor, f: Fortress, broke: readonly WeakPoint[], le
   // A battery takes its share of the bar with it, whoever's bonuses are in force. The floor above catches what is too much.
   const mark = a.maxHp * LEFT[batteries(a)];
   if (left > batteries(a) && a.hp > mark) strike(w, w.player.holder, a, a.hp - mark, { proc: 0 });
+}
+
+// ---------- coming in ----------
+
+/** Seconds a pair of feet is in the air on the way in, and between one pair and the other. */
+const STRIDE = { air: 0.46, every: 0.52 };
+
+/** Over the horizon, through the wall and on until it towers over the player. It walks round nobody, but its feet hurt nobody yet. */
+export function strideIn(w: World, a: Actor, go: Arrival): void {
+  const f = a.boss.fortress, now = w.tick, t = Math.min(1, (now - go.began) / Math.max(1, go.land - go.began));
+  // Far away it covers the ground faster than anybody can tell, and slows down as it gets here.
+  const at = (u: number): number => 1 - (1 - Math.min(1, u)) ** 1.7, k = at(t);
+  f.yaw = yawOf(sub(go.to, go.from));
+  holdStill(w, a, f);
+  a.pos.x = go.from.x + (go.to.x - go.from.x) * k;
+  a.pos.z = go.from.z + (go.to.z - go.from.z) * k;
+  // Up from behind the horizon, on level ground well before the wall.
+  a.pos.y = go.from.y + (go.to.y - go.from.y) * Math.min(1, k * 4);
+  for (const foot of f.feet) if (foot.lands && now >= foot.lands) {
+    foot.lands = 0;
+    foot.at = copy(foot.to);
+    out(w, { t: 'footstep', who: a.id, at: copy(foot.at), weight: 4 });
+    flatten(w, foot.at, COLOSSUS.foot);
+  }
+  if (now % 6 === 0) flatten(w, a.pos, 5);
+  if (now < f.nextStepAt || now >= go.land) return;
+  f.nextStepAt = now + ticks(STRIDE.every);
+  const pair = f.nextFoot;
+  f.nextFoot = (pair + 2) % FEET.length;
+  // Where the hull will be halfway through their stand.
+  const later = at((now + ticks(STRIDE.air + STRIDE.every / 2) - go.began) / (go.land - go.began)), x = go.from.x + (go.to.x - go.from.x) * later - a.pos.x, z = go.from.z + (go.to.z - go.from.z) * later - a.pos.z;
+  for (const n of [pair, pair + 1]) {
+    const foot = f.feet[n], to = add(worldOf(a, FEET[n]), vec(x, 0, z));
+    foot.from = copy(foot.at); foot.to = to;
+    foot.lifts = now; foot.lands = now + ticks(STRIDE.air);
+  }
 }
 
 // ---------- march ----------
@@ -270,8 +306,8 @@ function vents(w: World, a: Actor, f: Fortress): void {
   warn(w, a, 0.9, copy(at), DOWN, COLOSSUS.vent);
   act.after(0.9, () => act.burst(at, COLOSSUS.vent, COLOSSUS.ventDamage, { push: 5 }));
 }
-/** Just above the roof of the keep, metres. */
-const LOOKOUT = 25;
+/** High enough over the roof of the keep to see the ground on every side of the hull, metres. */
+const LOOKOUT = 29;
 const VENTS = [vec(-3.6, DECK, -6), vec(3.6, DECK, -6), vec(-3.8, DECK, 0), vec(3.8, DECK, 0), vec(-3.6, DECK, 6), vec(3.6, DECK, 6), vec(0, DECK, -8.5), vec(0, DECK, 8.5)];
 
 function standUp(w: World, a: Actor, f: Fortress): void {

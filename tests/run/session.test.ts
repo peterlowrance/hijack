@@ -54,11 +54,11 @@ function play(kind: BotKind, seed: number, most = 150): { g: Session; hash: numb
 }
 
 describe('a run', () => {
-  it('leaves a newcomer alone in the first room until they touch something, and then it starts', () => {
-    const g = open(), hp = () => g.world.player.pilot.hp;
+  it('leaves the player alone in the first room until they touch something, and then it starts', () => {
+    const g = open({ opening: false }), hp = () => g.world.player.pilot.hp;
     step(g, 60 * 18);
     expect(hp()).toBe(100);
-    const h = open();
+    const h = open({ opening: false });
     step(h, 1, { ...NO_INPUT, moveZ: 1 });
     step(h, 60 * 18);
     expect(h.world.player.pilot.hp).toBeLessThan(100);

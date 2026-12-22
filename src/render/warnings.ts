@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { SimEvent } from '../game/core/events';
 import type { WorldView } from '../game/core/world';
 import { FX_COLORS, type Fx } from './fx';
+import { flareShape } from './fx/rounds';
 import { ELEMENT_COLORS, inkMaterial } from './ink';
 import { between, clamp01, findBody, floorUnder, type Barrel, type Body, type Frame, type ViewPart } from './part';
 
@@ -41,7 +42,7 @@ export class WarningsView implements ViewPart {
     };
     const flat = inkMaterial('glow', { color: 0xffffff, core: 1, side: THREE.DoubleSide });
     this.rings = make(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), flat, MOST * 2, true);
-    this.glints = make(new THREE.OctahedronGeometry(1, 0), inkMaterial('glow', { color: 0xff5a2a, core: 0.45 }), MOST, false);
+    this.glints = make(flareShape(), inkMaterial('armour', { ramp: 'enemy', flat: true, colors: [0x3a0c06, 0xe0381c, 0xff7a2a, 0xfff0c8] }), MOST, false);
     const hull = [[0, 0], [0.7, 0.15], [1, 0.8], [0.95, 2.4], [0.5, 3], [0, 3.1]].map(([x, y]) => new THREE.Vector2(x, y));
     this.pods = make(new THREE.LatheGeometry(hull, 9), inkMaterial('armour', { ramp: 'enemy', flat: true }), 8, false);
     this.pods.castShadow = true;

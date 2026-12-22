@@ -86,10 +86,14 @@ export class Sound {
     for (const ev of events) {
       if (ev.t === 'spawned') this.names.set(ev.who, ev.def);
       // Titans thump when the picture puts a foot down. See `footfall`.
-      if (ev.t === 'footstep' && this.heavy(ev.who)) continue;
+      if (ev.t === 'footstep' && this.heavy(ev.who) && this.names.get(ev.who) !== 'colossus') continue;
       if (ev.t === 'code') { this.cues.event({ ...ev, dir: this.letter(ev.typed) } as AudioEvent); continue; }
       this.cues.event(ev as AudioEvent);
     }
+  }
+  /** A word comes up on the screen for what the player just did: `size` 1 to 4, `count` how many it was. */
+  cheer(size: number, count: number): void {
+    this.cues.cheer(size, count);
   }
   private heavy(id: number): boolean {
     const def = this.names.get(id);

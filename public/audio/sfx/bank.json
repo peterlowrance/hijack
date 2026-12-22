@@ -563,5 +563,15 @@
   "file": "fire_ground.wav",
   "loop": true,
   "seconds": 2
+ },
+ "callout": {
+  "file": "callout.ogg",
+  "loop": false,
+  "seconds": 0.492
+ },
+ "crunch": {
+  "file": "crunch.ogg",
+  "loop": false,
+  "seconds": 0.513
  }
 }

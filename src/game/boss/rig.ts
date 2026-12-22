@@ -55,6 +55,19 @@ export interface Fortress {
   rings: Zone[];
 }
 
+/** Its way in, before the fight. Ticks, in the order they come. See boss/arrive.ts. */
+export interface Arrival {
+  /** Where it belongs, where it comes from, and where it ends up. `to` may still move until just before `burst`. */
+  home: Vec; from: Vec; to: Vec;
+  began: number;
+  /** When there is something to see of it before it is there: ice cracking, a pipe tearing off, a bolt of lightning. */
+  omens: number[];
+  burst: number; land: number; name: number;
+  /** When each of its parts lights up. */
+  parts: number[];
+  ready: number;
+}
+
 export interface WreckPart { part: string; slot: PartSlot; at: Vec }
 
 /** What only bosses have. */
@@ -64,6 +77,8 @@ export interface BossRig {
   /** Set once it lies still: the parts glowing on the wreck, for the player to rip. Null until then. The Colossus has none to give. */
   wreck: WreckPart[] | null;
 
+  /** While it comes in. Null once it fights. */
+  arrival: Arrival | null;
   /** False on a bare dummy, which does nothing. See `wakeBoss`. */
   awake: boolean;
   /** Every part it carries. `actor.fitted` leaves out cores and legs while they are knocked out. */
@@ -88,7 +103,7 @@ export interface BossRig {
 }
 
 export const newBossRig = (): BossRig => ({
-  phase: 0, ultReadyAt: 0, wreck: null, awake: false, parts: [], weak: [], armour: [],
+  phase: 0, ultReadyAt: 0, wreck: null, arrival: null, awake: false, parts: [], weak: [], armour: [],
   move: { k: 'rest', stage: 'rest', since: 0, until: 0, at: { x: 0, y: 0, z: 0 }, arms: 0, fire: false, part: null },
   readyAt: {}, usedAt: {}, seenAt: 0, go: { x: 0, y: 0, z: 0 }, side: 1, turnAt: 0,
   was: { x: 0, y: 0, z: 0 }, wasAt: 0, floor: 0, sinkUntil: 0, safe: { x: 0, y: 0, z: 0 }, fortress: null,

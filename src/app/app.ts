@@ -13,7 +13,7 @@ import { View } from '../render/view';
 import { Voice, type Speaker } from '../voice';
 import { Clock } from './clock';
 import { Controls } from './controls';
-import { freezeFor } from './feel';
+import { FeatReader, freezeFor } from './feel';
 import { Listener } from './mouse';
 import { isShow, stage, startOf, type Ask } from './scenarios';
 import { Shell } from './shell';
@@ -43,6 +43,7 @@ export class App {
   private readonly clock = new Clock();
   private readonly shell: Shell;
   private events: SimEvent[] = [];
+  private readonly feats = new FeatReader();
   /** The world the view was last built for. */
   private shown: World | null = null;
   private everyTick: ((w: World) => void) | null = null;
@@ -238,10 +239,10 @@ export class App {
     const events = this.seen = this.game.step(this.controls.sample());
     for (const ev of events) {
       this.events.push(ev);
-      const stop = freezeFor(ev, w);
-      if (stop) this.clock.freeze(stop);
       if (ev.t === 'mode') this.turnFor(ev.to, w);
     }
+    const stop = freezeFor(events, w);
+    if (stop) this.clock.freeze(stop);
     this.everyTick?.(w);
     if (this.game.world === w) this.view.scenery.doorsOpen = this.game.phase === 'doors';
   }
@@ -262,9 +263,11 @@ export class App {
     const w = this.shown;
     // Behind the title there is nothing to move, so one picture is enough.
     if (w && (this.game.world || !this.frames)) {
+      const feats = this.feats.read(this.events, w);
       if (this.events.length) {
         this.view.hear(this.events, w);
         this.sound.hear(this.events, w);
+        for (const c of feats.calls) this.sound.cheer(c.size, c.count ?? 1);
       }
       const still = this.paused || !this.game.running;
       this.view.sync(w, this.alpha, still ? 0 : dt, this.controls.look);
@@ -272,7 +275,7 @@ export class App {
       this.sound.frame(w, position, { x: -Math.sin(rotation.y) * c, y: Math.sin(rotation.x), z: -Math.cos(rotation.y) * c }, this.game.phase, still);
       // News first: a sign it puts up or takes down belongs to this very frame.
       this.readNews();
-      this.shell.frame(w, this.events, this.alpha);
+      this.shell.frame(w, this.events, this.alpha, feats);
       this.radio(dt, w);
       this.events = [];
       this.view.draw(this.seconds);

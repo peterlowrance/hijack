@@ -13,6 +13,7 @@ import {
   Teacher, titleScreen, unlocksScreen, wreckLabels, type CrewLine, type Held, type Look, type Settings,
 } from '../ui';
 import type { App } from './app';
+import type { Feats } from './feel';
 
 /** Seconds the curtain takes to close or open. The style sheet in index.html has the same number. */
 const CURTAIN = 160;
@@ -35,7 +36,7 @@ export class Shell {
   private readonly screens: ReturnType<typeof createScreens>;
   private readonly curtainEl = document.createElement('div');
   private readonly loader = loadingScreen('Warming up the printing press', 'Steal a titan by grappling to it and ripping off its glowing hatch.');
-  private readonly look: Look = { yaw: 0, pitch: 0, view: [], aspect: 1, alpha: 0, door: null, doorsOpen: false };
+  private readonly look: Look = { yaw: 0, pitch: 0, view: [], aspect: 1, alpha: 0, door: null, doorsOpen: false, gate: false };
 
   constructor(root: HTMLElement, private readonly app: App) {
     this.taught = (app.save.settings.taught as Teacher['done']) ?? {};
@@ -125,7 +126,7 @@ export class Shell {
 
   // ---------- during play ----------
 
-  say(line: CrewLine): void { this.hud.say(line); }
+  say(line: CrewLine): void { this.hud.say(line); this.reader.crew(line.seconds); }
   hush(): void { this.hud.hush(); }
 
   hear(news: readonly News[]): void {
@@ -134,29 +135,30 @@ export class Shell {
       if (n.t === 'room') {
         const boss = n.boss && Content.bosses.has(n.boss) ? Content.bosses.get(n.boss).name : null;
         this.hud.signs([]);
-        if (boss) this.hud.shout(boss, 'Kill it, then tear off one of its parts to keep');
-        else this.hud.shout(placeName(n.biome), n.elite ? 'An elite titan is in here: harder to steal, better armed' : Content.arenas.get(game.run.arena).name);
+        // A boss is announced by its entrance.
+        if (!n.boss) this.hud.shout(placeName(n.biome), n.elite ? 'An elite titan is in here: harder to steal, better armed' : Content.arenas.get(game.run.arena).name, 3.2, true);
       } else if (n.t === 'doors') {
         const { doors } = game.world.arena;
         this.hud.signs(game.doors.slice(0, doors.length).map((d, i) => doorSign(d, game.doorText(i), i, add(doors[i].at, vec(0, SIGN)))));
-        this.hud.shout('Clear', 'The doors are open');
+        this.hud.shout('Clear', game.gate ? 'The gate is open' : 'The doors are open');
       } else if (n.t === 'wreck') this.hud.shout('It is down');
       else if (n.t === 'revived') this.hud.shout('Back on your feet', n.left ? `You can do that ${n.left} more ${n.left === 1 ? 'time' : 'times'}` : 'That was the last time');
     }
   }
 
   /** Once per drawn frame, with everything that happened since the last. */
-  frame(w: World, events: readonly SimEvent[], alpha: number): void {
+  frame(w: World, events: readonly SimEvent[], alpha: number, feats: Feats): void {
     const { game, view } = this.app, { look } = this, { camera } = view.rig;
     if (events.length) this.reader.hear(w, events);
     const door = game.phase === 'doors' ? game.nearDoor : -1;
     look.yaw = camera.rotation.y; look.pitch = camera.rotation.x;
     look.view = view.matrix(); look.aspect = camera.aspect; look.alpha = alpha;
     look.door = door >= 0 ? game.doorText(door).title : null;
-    look.doorsOpen = game.phase === 'doors';
+    look.doorsOpen = game.phase === 'doors'; look.gate = game.gate;
     // Both hands on one part: the choice is made, so the signs get out of the picture.
     if (game.phase === 'wreck') this.hud.signs(w.player.mode.k === 'ripPart' ? [] : wreckLabels(w).map((l) => partSign(l.id, l.at)));
     this.hud.update(this.reader.read(w, look), look);
+    if (feats.calls.length || feats.gifts.length) this.hud.cheer(feats.calls, feats.gifts, look);
   }
 
   /** Closes, does the slow work unseen, and opens again. */

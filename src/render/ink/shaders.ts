@@ -472,6 +472,8 @@ uniform float uPixel, uLine, uKeyWidth, uMisregister, uHalo, uContrast;
 uniform vec3 uLineColor, uLineOnInk, uKey;
 varying vec2 vUv;
 
+// Without a mip level to work out, the compiler can really skip a branch.
+#define tap(map, p) textureLod(map, p, 0.0)
 vec3 unOct(vec2 e) {
   e = e * 2.0 - 1.0;
   vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
@@ -481,21 +483,26 @@ vec3 unOct(vec2 e) {
 }
 float invZ(vec2 p) {
   const float SPLIT = ${FRONT_DEPTH.toFixed(3)};
-  float d = texture2D(tDepth, p).r;
+  float d = tap(tDepth, p).r;
   return d < SPLIT ? uInvZFront.x - uInvZFront.y * d / SPLIT : uInvZ.x - uInvZ.y * (d - SPLIT) / (1.0 - SPLIT);
 }
 // 1 where p is in front of depth z, giving way over the last \`ease\` metres.
 // The foreground is in front of the world whatever its distance.
 float isNearer(vec2 p, float z, float ease, bool front) {
-  bool f = texture2D(tDepth, p).r < ${FRONT_DEPTH.toFixed(3)};
+  bool f = tap(tDepth, p).r < ${FRONT_DEPTH.toFixed(3)};
   return f != front ? float(f) : clamp((z - 1.0 / invZ(p)) / ease, 0.0, 1.0);
 }
 bool isGlass(float c) { return c > 0.06 && c < 0.18; }
 bool isSubject(float c) { return c > 0.4 && c < 0.9; } // enemy, hero, signal
 float loudness(float c) { return clamp((c * 255.0 - ${SurfaceClass.quiet.toFixed(1)}) / ${(SurfaceClass.enemy - SurfaceClass.quiet).toFixed(1)}, 0.0, 1.0); }
 
+// How much the body at p, of class c, is in front of a pixel at depth z.
+float inFront(vec2 p, float c, float z, bool onBody, float mine, bool front) {
+  return onBody ? isNearer(p, z - 0.4 - 2.6 * min(mine, loudness(c)), 0.4, front) : isNearer(p, z + 0.4, 1e-3, front);
+}
+
 void main() {
-  vec4 info = texture2D(tInfo, vUv);
+  vec4 info = tap(tInfo, vUv);
   vec4 mid = texture2D(tColor, vUv);
   float w0 = invZ(vUv);
   float z0 = 1.0 / w0;
@@ -516,10 +523,10 @@ void main() {
   // Lines between an enemy's own parts drop out before they fill it in.
   float detail = subject ? smoothstep(42.0, 20.0, z0) : 1.0;
   bool besideGlass = isGlass(info.a);
-  bool besideGlow = false, besidePure = pure;
+  bool besideGlow = false, besidePure = pure, besideBody = false;
   for (int i = 0; i < 4; i++) {
     vec2 o = (i == 0 ? vec2(1, 0) : i == 1 ? vec2(0, 1) : i == 2 ? vec2(0.7, 0.7) : vec2(0.7, -0.7)) * r * uTexel;
-    vec4 a = texture2D(tInfo, vUv + o), b = texture2D(tInfo, vUv - o);
+    vec4 a = tap(tInfo, vUv + o), b = tap(tInfo, vUv - o);
     // 1/z is linear across any plane on screen, so this is zero on flat ground.
     float wa = invZ(vUv + o), wb = invZ(vUv - o);
     float bend = abs(wa + wb - 2.0 * w0) / w0;
@@ -530,6 +537,7 @@ void main() {
     if (a.a > 0.9 || b.a > 0.9) besideGlow = true;
     if (isGlass(a.a) || isGlass(b.a)) besideGlass = true;
     if (a.a > 0.75 || b.a > 0.75) besidePure = true;
+    if (foreign) besideBody = true;
     // An enemy's contour is printed outside it, so thin limbs keep their colour.
     if (foreign && subject) edge = 0.0;
     outline = max(outline, edge);
@@ -542,19 +550,25 @@ void main() {
   // a grey contour and no paper. A body in front of another one gets both as well, or a crowd
   // of the same colour runs together; a titan's own limbs are too close to its chest for that.
   float near = 0.0, halo = 0.0;
-  bool front = texture2D(tDepth, vUv).r < ${FRONT_DEPTH.toFixed(3)};
+  bool front = tap(tDepth, vUv).r < ${FRONT_DEPTH.toFixed(3)};
   if (!glow && !(subject && (front || pure)) && uContrast > 0.0) {
     float mine = loudness(info.a);
-    for (int i = 0; i < 20; i++) {
-      bool inner = i < 8;
-      float a = inner ? float(i) * 0.7853982 : float(i) * 0.5235988;
-      vec2 p = vUv + vec2(cos(a), sin(a)) * uPixel * uTexel * (uLine * 1.5 + (inner ? 0.0 : uKeyWidth));
-      float c = texture2D(tInfo, p).a;
-      if (!isSubject(c)) continue;
-      float loud = loudness(c);
-      float over = subject ? isNearer(p, z0 - 0.4 - 2.6 * min(mine, loud), 0.4, front) : isNearer(p, z0 + 0.4, 1e-3, front);
-      if (inner) near = max(near, over * (0.4 + 0.6 * smoothstep(0.0, 0.6, loud)));
-      else halo = max(halo, over * smoothstep(0.3, 0.9, loud));
+    // The wide ring first: most of the picture has no body near it and is done after that.
+    bool beside = false;
+    for (int i = 0; i < 12; i++) {
+      float a = float(i) * 0.5235988;
+      vec2 p = vUv + vec2(cos(a), sin(a)) * uPixel * uTexel * (uLine * 1.5 + uKeyWidth);
+      vec4 there = tap(tInfo, p);
+      if (!isSubject(there.a) || (subject && abs(there.b - info.b) < 0.003)) continue;
+      float over = inFront(p, there.a, z0, subject, mine, front);
+      halo = max(halo, over * smoothstep(0.3, 0.9, loudness(there.a)));
+      if (over > 0.0) beside = true;
+    }
+    if (beside || (besideBody && !subject)) for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.7853982;
+      vec2 p = vUv + vec2(cos(a), sin(a)) * uPixel * uTexel * uLine * 1.5;
+      float c = tap(tInfo, p).a;
+      if (isSubject(c)) near = max(near, inFront(p, c, z0, subject, mine, front) * (0.4 + 0.6 * smoothstep(0.0, 0.6, loudness(c))));
     }
   }
 

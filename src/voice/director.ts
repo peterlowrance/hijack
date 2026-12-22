@@ -153,7 +153,7 @@ export class VoiceDirector {
     for (const a of w.actors) {
       if (!a.alive) continue;
       if (a.troop) { if (seat && a.troop.clingTo === seat.id) climbing++; continue; }
-      if (a.boss) this.watchBoss(a.def, a.hp / a.maxHp, w.tick, now);
+      if (a.boss && !a.boss.arrival) this.watchBoss(a.def, a.hp / a.maxHp, w.tick, now);
       else if (a.kind === 'titan' && a.fitted.length && a.team === 'enemy' && !this.met.has(a.id)) {
         this.met.add(a.id);
         this.offer(now, 'elite-titan');

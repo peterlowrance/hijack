@@ -43,6 +43,8 @@ export type SimEvent =
   | { t: 'partRipped'; part: string; slot: PartSlot }
   /** A weak point of a live boss went dark, or came back. `seconds` until it does, Infinity for never. `part` is null on the Colossus's own. */
   | { t: 'bossPart'; boss: number; part: string | null; kind: WeakPoint['kind']; stage: 'broken' | 'back'; at: Vec; seconds: number }
+  /** A boss coming in, before it fights: see boss/arrive.ts. Every 'omen' is nearer than the last. `part` is the one of its parts that lights up now. */
+  | { t: 'arrival'; who: number; stage: 'omen' | 'burst' | 'land' | 'name' | 'part' | 'ready'; at: Vec; part: string | null }
   // On foot.
   | { t: 'reload'; who: number; weapon: string; seconds: number }
   | { t: 'swap'; weapon: string }

@@ -162,6 +162,30 @@ describe('the Colossus', () => {
       expect(hit).toBe(!jumps);
     }
   });
+  it('with its heart open it never fires into its own deck', () => {
+    const { w, boss, f, pilot } = start();
+    for (let round = 0; round < 2; round++) {
+      breakOne(w, boss, 'leg'); breakOne(w, boss, 'leg');
+      until(w, f, 'down');
+      breakOne(w, boss, 'battery'); breakOne(w, boss, 'battery');
+      until(w, f, round ? 'heart' : 'march');
+    }
+    let fired = 0;
+    // On the ground on all four sides, and on the deck in the shadow of the keep.
+    for (const spot of [vec(24, 0, 5), vec(0, 0, 26), vec(0, 0, -26), vec(-22, 0, -6), vec(-3.4, DECK, 6), vec(0, DECK, 8)]) {
+      const seen = new Map<object, number>();
+      for (let i = 0; i < 60 * 12; i++) {
+        const on = turn(spot, f.yaw);
+        pilot.pos = { x: boss.pos.x + on.x, y: spot.y, z: boss.pos.z + on.z }; pilot.vel = vec();
+        boss.hp = boss.maxHp;
+        stepWorld(w, NO_INPUT);
+        w.events.length = 0;
+        for (const s of w.shots) if (s.owner.body === boss && !seen.has(s)) seen.set(s, w.tick);
+        for (const [s, since] of seen) if (!w.shots.includes(s as never)) { fired++; seen.delete(s); expect(w.tick - since, `${spot.x},${spot.y},${spot.z}`).toBeGreaterThan(6); }
+      }
+    }
+    expect(fired).toBeGreaterThan(40);
+  }, 60000);
   it('flattens cover under its feet and never leaves its patch', () => {
     const { w, boss } = fight('colossus', [], 1, ['nailgun']);
     w.player.pilot.maxHp = w.player.pilot.hp = 1e7;

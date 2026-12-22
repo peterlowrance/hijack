@@ -30,6 +30,8 @@ export const GRAVEYARD: Kit = {
   solids: {
     floor, mesa, dune, ramp: slope, wallrun: sunk(wallrun, 0.5), walkway: deck(DESERT, true),
     block: sunk(block), palm: sunk(palm, 1.2), hand: sunk(hand), limb: sunk(limb), torso: sunk(torso, 1.1), skull: sunk(skull, 1), spine: sunk(spine, 0.6),
+    // Fills the foot of a dune. The sand over it is all there is to see.
+    footing: () => {},
     plate: sunk(plate, 0.5), rib: sunk(rib, 0.8), blade: sunk(blade, 0.8), grip,
   },
   breakables: {

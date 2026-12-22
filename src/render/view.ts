@@ -76,6 +76,7 @@ export class View {
     this.scene.add(this.scenery.group, this.titans.group, this.bosses.group, shots.group, warnings.group, this.fx.group);
     this.parts = [this.scenery, this.titans, this.bosses, shots, warnings, this.effects];
     this.frame = { w: null, alpha: 0, dt: 0, gameDt: 0, time: 0, camera: this.rig.camera };
+    this.bosses.quake = (at, amount, reach) => this.rig.shakeFrom(at, amount, reach);
     this.titans.steps = {
       footfall: (who, at, strength) => {
         const mine = this.world && playerBody(this.world).id === who;

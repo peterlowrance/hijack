@@ -2,7 +2,7 @@
 // a drop pod that shows where it lands before it does.
 import { newWeapon } from '../core/firing';
 import { Content } from '../core/registry';
-import { ticks } from '../core/tuning';
+import { ticks, TUNING } from '../core/tuning';
 import type { Actor, UpgradeDef } from '../core/types';
 import { copy, sub, vec, yawOf, type Vec } from '../core/vec';
 import { Verbs } from '../core/verbs';
@@ -10,6 +10,7 @@ import type { EnemyId, TitanId } from '../core/vocab';
 import { hasRoom, out, spawn, type World } from '../core/world';
 import { spawnTitan } from '../titan/spawn';
 import type { Arrival, Fight, Pod } from './fight';
+import { OPENING } from './opening';
 
 export const PODS = {
   titan: { seconds: 2.4, radius: 4, damage: 40, push: 9 },
@@ -56,6 +57,7 @@ export function landPods(w: World, f: Fight): void {
       by = addTitan(w, f, pod.titan.def, pod.at, pod.titan.elite);
       if (by) {
         by.kneelUntil = w.tick + ticks(LANDING_KNEEL);
+        if (f.opening) by.stagger = by.maxHp * TUNING.staggerShare * OPENING.shaken;
         by.act = { id: 'drop', at: w.tick, ticks: ticks(LANDING_KNEEL) };
       }
     } else for (const who of pod.squad) by = addTrooper(w, who) ?? by;

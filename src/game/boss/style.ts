@@ -6,9 +6,6 @@ import { vec, type Vec } from '../core/vec';
 import type { BossId } from '../core/vocab';
 import type { SpawnOptions } from '../core/world';
 
-/** It roars and cannot be hurt while it arrives. */
-export const ARRIVE_SECONDS = 2.4;
-
 /** The Colossus lying down: how high its deck is, and how far the hull dropped to get there. */
 export const DECK = 7, DROP = 6.5;
 

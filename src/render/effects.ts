@@ -5,6 +5,7 @@ import type { WorldView } from '../game/core/world';
 import { createSeededRandom } from '../game/random';
 import { FX_COLORS, type Fx } from './fx';
 import { ELEMENT_COLORS } from './ink';
+import { lookOut } from './throws';
 import { between, findBody, floorUnder, playerBody, type Barrel, type Body, type Frame, type ViewPart } from './part';
 
 /** Which element's marks a status floats over a body. Acid borrows fire's licks. */
@@ -99,9 +100,23 @@ export class EffectsView implements ViewPart {
       case 'doomed': if (this.chest(ev.titan, p)) fx.explosion(p, 1.6, FX_COLORS.explosion, floorUnder(w, p.x, p.y, p.z)); break;
       case 'propBroken': fx.dust(this.ground(ev.at, w), 1.3, 8); break;
       case 'hatch':
+        if (ev.stage === 'thrown') fx.screen.burst(0.7);
         if (ev.stage === 'open' && this.chest(ev.titan, p)) { fx.sparks(p, UP, 24, 0xff1fc7, 14); fx.screen.impact(0xff1fc7, 0.13); }
         break;
       case 'stolen': fx.screen.burst(0.8); break;
+      case 'mode': {
+        // Both boots on the hull. Coming straight off another titan it rings.
+        if (ev.to !== 'latched') break;
+        const { pilot, holder, mode } = w.player, caught = holder.chain > 0;
+        d.set(pilot.pos.x, 0, pilot.pos.z);
+        if ('titan' in mode) d.sub(r.set(mode.titan.pos.x, 0, mode.titan.pos.z));
+        d.normalize();
+        p.set(pilot.pos.x - d.x * 0.9, pilot.pos.y + 0.6, pilot.pos.z - d.z * 0.9);
+        fx.sparks(p, d.setY(0.4).normalize(), caught ? 22 : 10, FX_COLORS.gun, caught ? 9 : 6);
+        fx.debris(p, d, caught ? 7 : 3, 0.09, 6, p.y - 4);
+        if (caught) fx.screen.burst(1);
+        break;
+      }
       case 'bossPart':
         if (ev.stage === 'broken') { fx.explosion(ev.at, 2.4, FX_COLORS.explosion, floorUnder(w, ev.at.x, ev.at.y, ev.at.z)); fx.sparks(p.set(ev.at.x, ev.at.y, ev.at.z), UP, 26, 0xff1fc7, 15); }
         break;
@@ -135,6 +150,7 @@ export class EffectsView implements ViewPart {
         fx.groundCrack(p, ev.radius * 0.65, 7);
         fx.dust(p, 2.4, 12);
         fx.debris(p, UP, 9, 0.3, 9, p.y);
+        if (ev.who === me.id) this.quake(me, w);
         break;
     }
   }
@@ -167,12 +183,40 @@ export class EffectsView implements ViewPart {
     }
   }
 
+  /** Your own stomp. The feet are far below the window, so the ground has to come up into it: rubble in front, and a wall of dust rolling away. */
+  private quake(me: Body, w: WorldView): void {
+    const { fx } = this, free = lookOut(w, 24), sx = -Math.sin(me.yaw), sz = -Math.cos(me.yaw), near = Math.max(4, Math.min(8, free - 3));
+    r.set(me.pos.x, p.y, me.pos.z);
+    fx.dustWall(r, near, Math.max(near + 2, Math.min(24, free)), 2.3, 22, me.yaw, 1.9);
+    for (const at of [-1, 1]) {
+      r.set(me.pos.x + sx * near + sz * at * 4, p.y + 0.3, me.pos.z + sz * near - sx * at * 4);
+      fx.debris(r, d.set(sx * 0.35 + sz * at * 0.12, 1, sz * 0.35 - sx * at * 0.12), 9, 0.42, 17, p.y);
+    }
+  }
+
+  /** Somebody the player killed: a burst where it was hit and ink along the way it flies. The heavier the weapon, the more. */
+  private kill(ev: Extract<SimEvent, { t: 'died' }>, me: Body, w: WorldView): void {
+    const { fx } = this, seated = w.player.pilot.seat !== null, high = ev.kind === 'swarm' ? 0.5 : ev.kind === 'drone' ? 0 : 1.2;
+    p.set(ev.at.x, ev.at.y + high, ev.at.z);
+    d.set(p.x - me.pos.x, 0, p.z - me.pos.z).normalize();
+    if (ev.action === 'stomp' && seated) return;
+    const blade = ev.source?.startsWith('duelist'), fire = ev.element === 'fire' || ev.source?.startsWith('furnace');
+    if (blade) {
+      // Two strokes across the body, one for each half.
+      for (const s of [-1, 1]) fx.beam(r.set(p.x - d.z * 1.8, p.y + 0.9 * s, p.z + d.x * 1.8), { x: p.x + d.z * 1.8, y: p.y - 0.9 * s, z: p.z - d.x * 1.8 }, 0.16, 0xfff2dc, 0.22);
+    } else if (fire) fx.element('fire', this.ground(ev.at, w), 1.3, 0.5);
+    else if (BEAMS.has(ev.source)) fx.shockwave(p, 1.9, 0xfff2dc, 0.35, d);
+    p.set(ev.at.x, ev.at.y + high, ev.at.z);
+    fx.impact(p, r.copy(d).negate(), seated ? 1.5 : 0.95, 0xfff2dc);
+    fx.sparks(p, d.setY(0.55).normalize(), seated ? 7 : 10, 0x101014, seated ? 15 : 11);
+  }
+
   private died(ev: Extract<SimEvent, { t: 'died' }>, w: WorldView): void {
-    const { fx } = this, floor = floorUnder(w, ev.at.x, ev.at.y, ev.at.z);
+    const { fx } = this, floor = floorUnder(w, ev.at.x, ev.at.y, ev.at.z), me = playerBody(w);
+    if ((ev.by === me.id || ev.by === w.player.pilot.id) && (ev.kind === 'trooper' || ev.kind === 'swarm' || ev.kind === 'drone')) this.kill(ev, me, w);
     if (ev.kind === 'titan' || ev.kind === 'boss') {
       p.set(ev.at.x, ev.at.y + (ev.kind === 'boss' ? 6 : 3.4), ev.at.z);
       fx.titanExplosion(p, ev.kind === 'boss' ? 1.6 : 1, FX_COLORS.explosion, floor);
-      const me = playerBody(w);
       if (Math.hypot(me.pos.x - ev.at.x, me.pos.z - ev.at.z) < 22) fx.screen.impact(0xffb63a, 0.16);
     } else if (ev.kind === 'drone') fx.explosion(ev.at, 0.9, FX_COLORS.explosion, floor);
     else if (ev.kind !== 'pilot') {

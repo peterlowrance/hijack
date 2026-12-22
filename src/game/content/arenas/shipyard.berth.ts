@@ -25,7 +25,7 @@ export default arena({
       b.wallrun(vec(-22, 0, s * 33), vec(22, 0, s * 33), 9);
       containers(b, [[s * -27, s * 46, 1, true]]);
     }
-    for (const [x, z, yaw] of [[-8, 14, 0.2], [9, -14, 0.1], [-34, 2, 1.5], [34, -2, 1.5]]) b.breakable(vec(x, 0, z), vec(3.4, 1.15, 0.8), 40, 'barrier', yaw);
+    for (const [x, z, yaw] of [[-8, 14, 0.2], [9, -14, 0.1], [-34, 8, 1.2], [34, -2, 1.5]]) b.breakable(vec(x, 0, z), vec(3.4, 1.15, 0.8), 40, 'barrier', yaw);
 
     b.prop('propeller', vec(-56, 0, -40), 0.6);
     b.prop('anchor', vec(-54, 0, 40), 0.8);
@@ -33,8 +33,9 @@ export default arena({
     b.block(vec(-57, 0, -28), vec(0.9, 10, 0.9), 'floodlight', 1);
     b.block(vec(54, 0, 28), vec(0.9, 10, 0.9), 'floodlight', -2);
 
-    b.spawn('pilot', vec(-56, 0, 0));
-    // The first one is where the boss waits.
+    // Past the last walls, with nothing between you and the ice it comes out of.
+    b.spawn('pilot', vec(-41, 0, 0));
+    // The first one is where the boss starts from.
     spawns(b, 'titan', [[14, 0], [-46, -36], [-46, 37], [48, -36], [48, 36], [0, -26], [0, 26], [33, 16], [33, -16], [-33, 16], [-33, -16], [-54, -20], [-54, 20], [56, -22], [56, 20]]);
     spawns(b, 'infantry', [
       [0, -47], [0, 47], [54, 8], [54, -12], [-52, -46], [-52, 46], [46, -46], [46, 46],

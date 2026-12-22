@@ -244,7 +244,8 @@ function choose(w: World, a: Actor, def: BossDef, target: Actor): void {
     const used = rig.usedAt[id] ?? -1000 * (id === 'weapon' ? 1 : 2) - w.rng.ai.next() * 100;
     if (used < oldest) { oldest = used; best = id; ai = how; index = n; }
   };
-  if (blind < ticks(0.6) || blind > BLIND) {
+  // Your cover is worth shooting at. Its own deck, once it lies down, is not: there is steam for whoever hides on it.
+  if (blind < ticks(0.6) || (blind > BLIND && !rig.fortress?.hull.length)) {
     offer('weapon', def.ai, -1);
     list.forEach((up, n) => { if (!broken(a, up.def.id)) offer(up.def.id, (up.def as PartDef).ai, n); });
   }
@@ -339,7 +340,8 @@ function travel(w: World, a: Actor, def: BossDef, style: Style, target: Actor): 
 function steer(w: World, a: Actor, def: BossDef, style: Style, target: Actor): void {
   const rig = a.boss, d = flat(a.pos, target.pos) || 1, x = (target.pos.x - a.pos.x) / d, z = (target.pos.z - a.pos.z) / d;
   // With its ult ready it comes in close enough to land it.
-  const ready = w.tick >= rig.ultReadyAt, far = ready ? Math.min(style.prefer[1], def.ult.radius * 0.7) : style.prefer[1], close = ready ? 0 : style.prefer[0];
+  const ready = w.tick >= rig.ultReadyAt, shy = unshown(a);
+  const far = Math.min(style.prefer[1], ready ? def.ult.radius * 0.7 : Infinity, shy * 0.8), close = ready || shy < style.prefer[0] ? 0 : style.prefer[0];
   if (w.tick - rig.wasAt > 120) {
     // Going nowhere, or simply due for a change.
     if (flat(a.pos, rig.was) < 2 || w.rng.ai.next() < 0.35) rig.side = -rig.side;
@@ -360,6 +362,12 @@ function steer(w: World, a: Actor, def: BossDef, style: Style, target: Actor): v
     return;
   }
   go.x = go.z = 0;
+}
+/** You have to have seen a part before you choose it: how close it must come for an arm it has not used yet. */
+function unshown(a: Actor): number {
+  let reach = Infinity;
+  for (const { def } of arms(a)) if (a.boss.usedAt[def.id] === undefined && !broken(a, def.id)) reach = Math.min(reach, (def as PartDef).ai.range[1]);
+  return reach;
 }
 const TRY = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4];
 

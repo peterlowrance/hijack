@@ -39,7 +39,7 @@ export default arena({
     b.wallrun(vec(-30, 0, 12), vec(-14, 0, 22), 7);
 
     // Bergs: big enough to hide a titan, until something hits them hard enough.
-    for (const [x, z, w, h, d, yaw] of [[18, -8, 6, 7, 4, 0.4], [22, 10, 5, 6.5, 5, 1.1], [-26, -2, 5, 6.5, 4, 0.2], [4, 17, 6, 7, 4, 2.2], [36, 0, 5, 7, 5, 0.8], [-46, 6, 5, 6.5, 6, 0.6]]) {
+    for (const [x, z, w, h, d, yaw] of [[18, -8, 6, 7, 4, 0.4], [22, 10, 5, 6.5, 5, 1.1], [-26, -2, 5, 6.5, 4, 0.2], [4, 17, 6, 7, 4, 2.2], [36, 0, 5, 7, 5, 0.8], [-45, 17, 5, 6.5, 6, 0.6]]) {
       b.breakable(vec(x, 0, z), vec(w, h, d), 260, 'ice', yaw);
     }
     for (const [x, z, yaw] of [[-2, 10, 0.4], [12, -16, 1], [-40, -14, 0.3], [30, -12, 1.5], [30, 15, 0.2], [-18, -9, 0.9]]) b.breakable(vec(x, 0, z), vec(2.6, 1.8, 2.2), 60, 'ice', yaw);

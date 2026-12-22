@@ -4,6 +4,7 @@ import type { Vec } from '../core/vec';
 import type { EnemyId, TitanId } from '../core/vocab';
 import type { RoomSpec } from '../run/state';
 import type { Hazards } from './hazards';
+import type { Opening } from './opening';
 
 export interface Wave { budget: number; titans: number; when: 'start' | 'half' | 'clear' }
 
@@ -49,6 +50,8 @@ export interface Fight {
   /** Id of the boss, and the last phase its reinforcements were sent for. */
   bossId: number | null; bossPhase: number;
   readonly hazards: Hazards;
+  /** The lesson a player's very first fight begins with. Null once it is over, and in every other fight. */
+  opening: Opening | null;
 }
 
 /** How much of the infantry has been sent, 0..1. Pressure rises with it. */

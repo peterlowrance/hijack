@@ -15,7 +15,8 @@ attribute vec3 iRound;
 attribute float along; // 0 = head, else share of the trail
 uniform float uPixel;
 flat varying vec3 vColor;
-flat varying float vLoud, vPainted, vHollow, vFar;
+flat varying float vLoud, vPainted, vFar;
+flat varying float vHollow; // radius of the hole in it, pixels
 flat varying vec2 vCentre;
 varying vec3 vView;
 varying vec2 vTrail; // along 0..1, across -1..1
@@ -32,11 +33,14 @@ void main() {
   vPainted = iRound.z;
   vFar = far;
   vLoud = iRound.y * (1.0 - 0.75 * smoothstep(10.0, 32.0, far));
-  vHollow = step(0.0, middle.w) * smoothstep(7.0, 13.0, far) * (1.0 - smoothstep(26.0, 62.0, length(screen * half_)));
 
   // Never thinner than a line, and never a wall in front of your face.
   float tall = length(toView[1].xyz), upp = far / (projectionMatrix[1][1] * 540.0);
-  float size = clamp(1.0, 2.6 * upp / tall, max(0.085 * far / tall, 2.6 * upp / tall));
+  float size = clamp(1.0, 3.4 * upp / tall, max(0.085 * far / tall, 3.4 * upp / tall));
+  // Seen from the front, near the aim point, it opens up into a ring.
+  float headOn = abs(dot(normalize(toView[2].xyz), mid.xyz / far));
+  vHollow = tall * size / upp * uPixel * 0.7 * smoothstep(0.8, 0.96, headOn) * smoothstep(3.5, 7.0, far)
+    * step(0.0, middle.w) * (1.0 - smoothstep(80.0, 170.0, length(screen * half_)));
   vec4 v;
   vTrail = vec2(along, position.y);
   if (along > 0.0) {
@@ -58,7 +62,8 @@ layout(location = 1) out highp vec4 gInfo;
 uniform vec3 uRamp[4];
 uniform float uPixel, uDotSize;
 flat varying vec3 vColor;
-flat varying float vLoud, vPainted, vHollow, vFar;
+flat varying float vLoud, vPainted, vFar;
+flat varying float vHollow; // radius of the hole in it, pixels
 flat varying vec2 vCentre;
 varying vec3 vView;
 varying vec2 vTrail;
@@ -67,13 +72,10 @@ bool dots(float coverage) {
   vec2 p = mat2(0.7071, -0.7071, 0.7071, 0.7071) * (gl_FragCoord.xy - vCentre) / (uDotSize * uPixel * 0.6);
   return length(fract(p) - 0.5) < sqrt(max(coverage, 0.0)) * 0.72;
 }
-void put(vec3 col, float loud, vec2 n) {
-  gColor = vec4(col, 1.0);
-  gInfo = vec4(n, 0.5, mix(${(SurfaceClass.quiet / 255).toFixed(4)}, ${(SurfaceClass.enemy / 255).toFixed(4)}, loud));
-}
 void main() {
   // The last metres before it hits: it thins out instead of blinding you.
   if (vFar < 2.4 && !dots(smoothstep(0.6, 2.4, vFar) * 1.25)) discard;
+  if (length(gl_FragCoord.xy - vCentre) < vHollow) discard;
   vec3 light = vPainted > 0.5 ? uRamp[3] : mix(vColor, vec3(1.0, 0.98, 0.86), 0.72);
   vec3 body = vPainted > 0.5 ? uRamp[2] : vColor;
   vec3 shade = vPainted > 0.5 ? uRamp[1] : vColor * vec3(0.55, 0.42, 0.42);
@@ -81,20 +83,22 @@ void main() {
   if (vTrail.x > 0.0) {
     // Three tapering strokes that break up towards the end.
     float u = vTrail.x, lane = vTrail.y * 1.5, stroke = abs(fract(lane) - 0.5) * 2.0, id = floor(lane);
-    if (vHollow > 0.4 && length(gl_FragCoord.xy - vCentre) < 14.0 * uPixel) discard;
     float reach = id == 0.0 || id == -1.0 ? 1.0 : 0.6;
     if (u > reach || stroke > 1.0 - 0.75 * u / reach) discard;
     if (fract(u * 5.0 + id * 0.37) > 1.15 - u * 0.6) discard;
-    put(u < 0.35 ? body : shade, vLoud * 0.35 * (1.0 - u), vec2(0.5));
+    // The strokes are bare colour: a contour would fill them in.
+    gColor = vec4(u < 0.3 ? mix(body, light, 0.5) : body, 0.0);
+    gInfo = vec4(0.5, 0.5, 0.5, vFar < 25.0 && vHollow < 1.0 ? 1.0 : ${(SurfaceClass.glass / 255).toFixed(4)});
     return;
   }
-  if (!gl_FrontFacing) discard;
+  if (!gl_FrontFacing) discard; // nothing shows through the hole but the world
   vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
-  if (dot(n, normalize(-vView)) > mix(1.1, 0.62, vHollow)) discard;
   float l = dot(n, vec3(-0.3, 0.86, 0.42));
-  vec3 col = l > 0.62 ? light : l > 0.3 ? (dots((l - 0.3) / 0.32) ? light : body) : l > -0.05 ? body : l > -0.4 ? (dots((-0.05 - l) / 0.35) ? shade : body) : shade;
+  vec3 col = l > 0.8 ? light : l > 0.55 ? (dots((l - 0.55) / 0.25) ? light : body) : l > -0.05 ? body : l > -0.4 ? (dots((-0.05 - l) / 0.35) ? shade : body) : shade;
   n /= abs(n.x) + abs(n.y) + abs(n.z);
-  put(col, vLoud, n.xy * 0.5 + 0.5);
+  // No lines on it, only the contour the pipeline prints around it: it is too small to hold both.
+  gColor = vec4(col, 0.0);
+  gInfo = vec4(n.xy * 0.5 + 0.5, 0.5, mix(${(SurfaceClass.quiet / 255).toFixed(4)}, ${(SurfaceClass.enemy / 255).toFixed(4)}, vLoud));
 }`;
 
 const outline = (...points: [number, number][]): THREE.Vector2[] => points.map(([r, z]) => new THREE.Vector2(r, z));
@@ -156,4 +160,15 @@ export class Rounds extends THREE.InstancedMesh {
       a.needsUpdate = true;
     }
   }
+}
+
+/** A six-pointed spark, one unit from the middle to each tip: the flare on a weapon that is about to go off. */
+export function flareShape(): THREE.BufferGeometry {
+  const g = new THREE.OctahedronGeometry(1, 1), at = g.getAttribute('position'), v = new THREE.Vector3();
+  for (let i = 0; i < at.count; i++) {
+    v.fromBufferAttribute(at, i);
+    // The six corners of the octahedron stay, everything between them is drawn in.
+    if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 0.99) at.setXYZ(i, v.x * 0.36, v.y * 0.36, v.z * 0.36);
+  }
+  return g;
 }

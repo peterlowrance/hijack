@@ -72,7 +72,7 @@ export function play(job: Job, clock: () => number = () => 0): Report {
   const game = new Session(save), bot = new Bot(job.bot, job.seed), keys = new Keyboard();
   const from = job.kind === 'build' ? randomBuild(job.seed, save.career) : {};
   if (job.room !== undefined) Object.assign(from, { room: job.room });
-  game.begin({ seed: job.seed, mode: job.mode, from });
+  game.begin({ seed: job.seed, mode: job.mode, opening: false, from });
 
   const watch = new Watch(game), rows: Report['rows'] = [];
   let events: readonly SimEvent[] = [], world: World | null = null, ticks = 0, seated = 0, spent = 0, worst = 0, peak = 0, muted = 0, ms = 0, hash = 0, stuck = false, lastRoom = 0;

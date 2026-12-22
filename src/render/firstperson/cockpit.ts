@@ -35,6 +35,8 @@ export interface CockpitInput {
 type P = [number, number];
 /** The console between the sticks, tilted up at the player: all of its screen shows, whatever the pilot looks at. */
 const PAD = { at: [0, -2.98, -7.3] as V3, tilt: -0.62, w: 2.96, h: 1.12 };
+/** Decimetres. */
+const SINKS = 0.1;
 const Z = -9; // the windscreen
 const SIDE_TURN = 0.92; // how far the side panels fold back, radians
 const LAMPS: { at: V3; size: number }[] = [
@@ -387,7 +389,12 @@ export class Cockpit {
     this.jolt.v += 0.9 * strength;
   }
 
-  /** Shoves the whole cockpit: a footstep (about 0.3), a hit (1) or a stomp landing (2). */
+  /** The floor hits the ground and the pilot sinks into the seat, so the dash comes up: a landing (1.4) or a stomp (2). */
+  drop(strength: number): void {
+    this.jolt.v += 9 * strength;
+  }
+
+  /** Shoves the whole cockpit: a footstep (about 0.3) or a hit (1). */
   knock(strength: number, sideways = 0): void {
     this.jolt.v -= 5 * strength;
     this.side.v += 4 * sideways * strength;
@@ -427,6 +434,9 @@ export class Cockpit {
     const ax = 0.09 * Math.tanh(this.lagX / 0.2), ay = 0.06 * Math.tanh(this.lagY / 0.2);
     this.frame.position.set(side * 0.6 + Math.sin(this.time * 67) * rattle, jolt * 0.7 + Math.sin(this.time * 53) * rattle, 0);
     this.frame.rotation.set(ay + jolt * 0.012, ax, -ax * 0.25 + side * 0.05, 'YXZ');
+    // The hull bar at the foot of the dash has words right under it: whatever shakes, it sinks no further than this.
+    const sunk = -(this.frame.position.y - this.frame.rotation.x * PAD.at[2]);
+    if (sunk > 0) this.frame.position.y += sunk - SINKS * Math.tanh(sunk / SINKS);
     now.arms.L?.update(dt, ax * 1.9, ay * 1.9 + jolt * 0.02);
     now.arms.R?.update(dt, ax * 1.9, ay * 1.9 + jolt * 0.02);
     now.outside.position.copy(this.frame.position);

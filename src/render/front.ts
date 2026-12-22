@@ -44,8 +44,9 @@ export class FrontView {
       case 'hit':
         if (ev.target === me.id && seated && !ev.dot) cockpit.knock(Math.min(1.4, 0.2 + ev.amount / 90), ev.amount % 2 > 1 ? 1 : -1);
         break;
-      case 'stomp': if (ev.who === me.id) cockpit.knock(2); break;
-      case 'move': if (ev.who === me.id && ev.what === 'land') { if (seated) cockpit.knock(1.4); else hands.land(clamp01(Math.abs(ev.speed) / 20)); } break;
+      case 'stomp': if (ev.who === me.id) cockpit.drop(2); break;
+      case 'mode': if (ev.to === 'latched') hands.land(1); break;
+      case 'move': if (ev.who === me.id && ev.what === 'land') { if (seated) cockpit.drop(1.4); else hands.land(clamp01(Math.abs(ev.speed) / 20)); } break;
     }
   }
 

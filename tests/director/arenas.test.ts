@@ -43,6 +43,26 @@ describe.each(arenas)('$def.id', ({ def, a, boss }) => {
     expect(bad).toEqual([]);
   });
 
+  it('opens on a view: nothing tall in your face as you come in', () => {
+    const [p] = a.spawns.pilot, ahead = Math.atan2(-p.z, -p.x), eye = vec(p.x, p.y + 1.65, p.z);
+    for (const off of [-0.12, -0.06, 0, 0.06, 0.12]) {
+      const hit = g.ray(eye, vec(Math.cos(ahead + off), 0.03, Math.sin(ahead + off)), 60);
+      expect(hit?.dist ?? 60, `${off}`).toBeGreaterThan(16);
+    }
+  });
+
+  it('has no hollow under a dune that somebody could stand in', () => {
+    for (const [i, s] of a.solids.entries()) {
+      if (a.looks[i] !== 'dune') continue;
+      const yaw = s.yaw ?? 0;
+      for (const end of [1, -1]) for (let across = -s.h.x * 2; across <= s.h.x * 2; across += 0.4) {
+        const along = end * (s.h.z - 0.5), at = vec(s.c.x + Math.cos(yaw) * across + Math.sin(yaw) * along, 0, s.c.z - Math.sin(yaw) * across + Math.cos(yaw) * along);
+        const roof = g.ray({ ...at, y: 0.05 }, vec(0, 1, 0), 8), inside = blocked(g, at, 0.35, 1);
+        expect(!roof || inside, `${at.x.toFixed(1)},${at.z.toFixed(1)}`).toBe(true);
+      }
+    }
+  });
+
   it('leaves the sky open above every titan, so an eject never hits a ceiling', () => {
     for (const t of a.spawns.titan) expect(g.ray(vec(t.x, t.y + 6, t.z), vec(0, 1, 0), 24), `${t.x},${t.z}`).toBeNull();
   });
