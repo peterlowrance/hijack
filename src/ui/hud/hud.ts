@@ -1,0 +1,54 @@
+// Puts the widgets on the page. The app calls `update` once per drawn frame
+// with what the HudReader read; nothing is written unless it changed.
+import { h, live } from '../dom';
+import type { Settings } from '../settings';
+import { mountTheme } from '../theme';
+import type { HudData, Look } from './data';
+import { doomWidget, readyWidget } from './cockpit';
+import { bossWidget, chainWidget, crosshair, hurtWidget, markerWidget, meterWidget } from './fight';
+import { gunWidget, healthWidget, movesWidget, type Widget } from './pilot';
+import { promptWidget, shouts, signs, subtitles, type CrewLine, type Sign } from './talk';
+
+export interface Hud {
+  el: HTMLElement;
+  update(d: HudData, look: Pick<Look, 'view' | 'aspect'>): void;
+  /** Subtitles. Nothing is shown when they are switched off. */
+  say(line: CrewLine): void;
+  hush(): void;
+  shout(title: string, line?: string, seconds?: number): void;
+  /** Signs over doors or boss parts. Pass the full set, or an empty list. */
+  signs(list: readonly Sign[]): void;
+  /** Hide it behind menus. */
+  show(on: boolean): void;
+  settings(s: Settings): void;
+  remove(): void;
+}
+
+export function createHud(parent: HTMLElement, settings: Settings): Hud {
+  mountTheme();
+  let set = settings;
+  const sub = subtitles(), loud = shouts(), hung = signs();
+  const widgets: Widget[] = [
+    hurtWidget(), markerWidget(), crosshair(), healthWidget(), movesWidget(), gunWidget(), readyWidget(),
+    chainWidget(), meterWidget(), bossWidget(), doomWidget(), promptWidget(),
+  ];
+  const el = h('div.hud', hung.el, ...widgets.map((w) => w.el), loud.el, sub.el), root = live(el);
+  const apply = (): void => { root.flag('calm', set.flashes === 'reduced'); if (!set.subtitles) sub.hush(); };
+  parent.append(el);
+  apply();
+  return {
+    el,
+    update(d, look) {
+      for (const w of widgets) w.update(d, set.keys);
+      root.flag('in-titan', d.place === 'titan').flag('has-boss', !!d.boss).flag('busy', !!d.titan && (d.titan.pad || d.titan.doom !== null));
+      root.flag('reading', hung.place(look.view, look.aspect));
+    },
+    say: (line) => { if (set.subtitles) sub.say(line); },
+    hush: sub.hush,
+    shout: loud.shout,
+    signs: hung.set,
+    show: (on) => { root.show(on); },
+    settings(s) { set = s; apply(); },
+    remove: () => el.remove(),
+  };
+}

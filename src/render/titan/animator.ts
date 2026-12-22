@@ -32,6 +32,8 @@ class Spring {
   }
 }
 
+interface BonePose { at: THREE.Vector3; turn: THREE.Quaternion }
+
 interface LegState {
   def: LegDef;
   /** Where the sole is, in world space. Does not move while planted. */
@@ -149,6 +151,8 @@ export class TitanAnimator {
   /** 0..1, how fast the barrels turn. Fire once it passes about 0.8. */
   spin = 0;
 
+  /** Metres of world to one of its own: a boss drawn larger lifts its feet higher and takes its time. */
+  private size = 1;
   private readonly legs: LegState[];
   private readonly arms: ArmState[];
   private readonly quad: boolean;
@@ -198,6 +202,8 @@ export class TitanAnimator {
   private keyFrom: Key | null = null;
   private keyTo: Key | null = null;
   private keyMix = 0;
+
+  private limp: { from: BonePose[]; to: BonePose[] } | null = null;
 
   private readonly pilotHome = new THREE.Vector3();
   private readonly pilotStart = new THREE.Vector3();
@@ -364,6 +370,36 @@ export class TitanAnimator {
     if (this.current === 'throwPilot') this.posePilotThrow();
   }
 
+  /**
+   * For a body that is tipped over whole, instead of `update`: eases it, as `k` goes from 0 to 1, out of
+   * whatever it was doing and into its standing rest. A wreck then always lies the same way, and boxes
+   * measured once fit it. Leaves the root alone.
+   */
+  lay(k: number): void {
+    const { titan } = this, { root } = titan, bones = [...titan.nodes.values()];
+    if (!this.limp) {
+      const pose = () => bones.map((b) => ({ at: b.position.clone(), turn: b.quaternion.clone() }));
+      const from = pose(), at = root.position.clone(), turn = root.quaternion.clone(), scale = root.scale.clone(), parent = root.parent;
+      root.removeFromParent();
+      root.position.set(0, 0, 0);
+      root.quaternion.identity();
+      root.scale.setScalar(1);
+      // An animator that has never done anything knows how this body stands.
+      const calm = new TitanAnimator(titan);
+      for (let i = 0; i < 60; i++) calm.update(1 / 60);
+      this.limp = { from, to: pose() };
+      parent?.add(root);
+      root.position.copy(at);
+      root.quaternion.copy(turn);
+      root.scale.copy(scale);
+    }
+    const { from, to } = this.limp, t = smooth(clamp(k, 0, 1));
+    bones.forEach((b, i) => {
+      b.position.lerpVectors(from[i].at, to[i].at, t);
+      b.quaternion.slerpQuaternions(from[i].turn, to[i].turn, t);
+    });
+  }
+
   /** Put every foot at rest under the body; call after teleporting the root. */
   settle(): void {
     this.titan.root.updateWorldMatrix(true, false);
@@ -389,6 +425,7 @@ export class TitanAnimator {
   }
 
   private readRoot(dt: number): void {
+    this.size = this.titan.root.scale.y;
     const p = v0.setFromMatrixPosition(this.titan.root.matrixWorld);
     const v = v1.copy(p).sub(this.lastPos).divideScalar(dt).setY(0);
     this.velocity.lerp(v, damp(12, dt));
@@ -532,7 +569,7 @@ export class TitanAnimator {
       // Feet hang tucked under the body until it comes down.
       for (const l of this.legs) {
         this.home(l, v0);
-        v0.y = this.lastPos.y + (this.quad ? 0.5 : l.def.rest[0] > 0 ? 0.95 : 0.35);
+        v0.y = this.lastPos.y + (l.def.hang ?? (this.quad ? 0.5 : l.def.rest[0] > 0 ? 0.95 : 0.35)) * this.size;
         l.foot.lerp(v0, damp(9 + this.airborne * 20, dt));
         l.foot.y = Math.max(l.foot.y, v0.y * this.airborne);
         l.yaw = this.lastYaw + l.def.yaw;
@@ -541,9 +578,10 @@ export class TitanAnimator {
       }
       return;
     }
-    const speed = this.velocity.length();
+    const { size } = this;
+    const speed = this.velocity.length() / size;
     const crawl = this.quad && speed < 2.6;
-    const stepTime = this.quad ? clamp((crawl ? 0.34 : 0.4) - speed * 0.032, 0.17, 0.34) : clamp(0.66 - speed * 0.062, 0.24, 0.62);
+    const stepTime = this.quad ? clamp((crawl ? 0.34 : 0.4) - speed * 0.032, 0.17, 0.34) : clamp(0.66 - speed * 0.062, 0.24, 0.62) * Math.sqrt(size);
     const rest = crawl ? 0.03 : clamp(0.16 - speed * 0.02, 0.05, 0.16);
 
     for (const l of this.legs) {
@@ -570,9 +608,9 @@ export class TitanAnimator {
         const fwd = v1.set(Math.sin(this.lastYaw), 0, Math.cos(this.lastYaw));
         const up = ramp(s, 0, STOMP_RAISE * 0.8);
         const slam = clamp((s - STOMP_RAISE) / STOMP_SLAM, 0, 1);
-        home.addScaledVector(fwd, this.quad ? 0.8 : 0.55);
+        home.addScaledVector(fwd, (this.quad ? 0.8 : 0.55) * size);
         l.foot.lerpVectors(l.from, home, up);
-        l.foot.y = this.ground(home.x, home.z) + (this.quad ? 2.1 : 1.35) * up * (1 - slam * slam);
+        l.foot.y = this.ground(home.x, home.z) + (this.quad ? 2.1 : 1.35) * size * up * (1 - slam * slam);
         l.pitch = -0.28 * up * (1 - slam);
       }
       l.yaw = l.fromYaw + wrap(targetYaw - l.fromYaw) * smooth(l.t);
@@ -626,12 +664,12 @@ export class TitanAnimator {
     else if ((this.lastGroup ? drift1 : drift0) > (moving ? 1.1 : 0.3)) pick = this.lastGroup;
     if (pick < 0) return;
     this.lastGroup = pick;
-    for (const l of this.legs) if (l.def.group === pick && l.mode === 'planted') this.lift(l, stepTime, clamp(0.32 + speed * 0.07, 0.32, 0.7));
+    for (const l of this.legs) if (l.def.group === pick && l.mode === 'planted') this.lift(l, stepTime, clamp(0.32 + speed * 0.07, 0.32, 0.7) * size);
   }
 
   private drift(l: LegState): number {
     const home = this.home(l, v0);
-    return Math.hypot(l.foot.x - home.x, l.foot.z - home.z) + Math.abs(wrap(l.yaw - this.lastYaw - l.def.yaw)) * 0.8;
+    return Math.hypot(l.foot.x - home.x, l.foot.z - home.z) / this.size + Math.abs(wrap(l.yaw - this.lastYaw - l.def.yaw)) * 0.8;
   }
 
   private lift(l: LegState, seconds: number, height: number): void {
@@ -650,7 +688,7 @@ export class TitanAnimator {
     const { lean } = this.titan.recipe.stance;
     const act = this.actW;
     rootInv.copy(this.titan.root.matrixWorld).invert();
-    const speed = this.velocity.length();
+    const speed = this.velocity.length() / this.size;
     const localVel = v4.copy(this.velocity).transformDirection(rootInv).multiplyScalar(speed);
     const velX = localVel.x;
     const velZ = localVel.z;

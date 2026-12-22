@@ -17,6 +17,9 @@ export function hashWorld(w: World): number {
     for (const s of a.status.values()) { n(s.until); n(s.stacks); }
   }
   for (const s of w.shots) { n(s.id); n(s.pos.x); n(s.pos.y); n(s.pos.z); }
-  n(w.zones.length); n(w.timers.length); n(w.player.holder.chain); n(w.player.holder.lostChain); n(w.player.holder.buffs.length);
+  for (const z of w.zones) { n(z.id); n(z.at.x); n(z.at.z); n(z.radius); }
+  const f = w.fight;
+  if (f) { n(f.wave); n(f.purse); n(f.spent); n(f.owed); n(f.nextSquadAt); n(f.nextTitanAt); n(f.arrivals.length); n(f.pods.length); n(f.stage === 'clear' ? 1 : 0); }
+  n(w.timers.length); n(w.player.holder.chain); n(w.player.holder.lostChain); n(w.player.holder.buffs.length);
   return h >>> 0;
 }

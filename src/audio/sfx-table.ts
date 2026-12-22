@@ -43,7 +43,7 @@ export const SFX = {
 
   e_rifle: s(1, 4, { gap: 0.05, ref: 8, jitter: 0.1 }), e_rocket: s(1, 3, { ref: 12 }),
   e_shot_generic: s(1, 3, { gap: 0.06, ref: 8 }), e_die: s(1, 4, { gap: 0.04, jitter: 0.18 }),
-  e_die_drone: s(1, 3, { jitter: 0.1 }), shield_block: s(1, 3, { gap: 0.06 }),
+  e_die_drone: s(1, 3, { jitter: 0.1 }), shield_block: s(2, 3, { gap: 0.06, ref: 16, clear: true }),
 
   warn_sniper: warn(2), warn_rocket: warn(2), warn_drone: warn(2), warn_titan: warn(2),
   warn_boss: warn(1), warn_swarm: warn(2, { ref: 6, gap: 0.3 }),

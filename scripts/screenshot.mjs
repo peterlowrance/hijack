@@ -7,6 +7,10 @@
 //   --click x,y      click a viewport coordinate
 //   --hold <code>    hold a key down for the whole --wait window (e.g. KeyW)
 //   --seed <n>       deterministic run: seeds the game (window.seed) and Math.random
+//   --scenario a,b   open the game in these situations, one after another: title, arena,
+//                    titan, cockpit, boss, stress. Several write shots/name-<scenario>.png.
+//                    A scenario may carry more of the address: "boss&boss=icebreaker"
+//   --ticks <n>      run exactly n ticks of the game (60 = 1 s) before the picture
 //   --fps            measure average FPS over 2s and print it
 //   --out <path>     screenshot path (default shots/latest.png)
 //   --preview        serve the production build instead of the dev server
@@ -20,7 +24,6 @@
 // never attach to an unrelated dev server that happens to be running.
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
-import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 
 // Browsers live inside node_modules (installed with PLAYWRIGHT_BROWSERS_PATH=0)
@@ -42,6 +45,8 @@ const keys = opt('keys', '');
 const hold = opt('hold', '');
 const click = opt('click', '');
 const seed = opt('seed', '');
+const ticks = parseInt(opt('ticks', '0'), 10);
+const scenarios = opt('scenario', '').split(',');
 mkdirSync(dirname(out), { recursive: true });
 
 // Ask the OS for a free port so we can never collide with another dev server.
@@ -55,10 +60,12 @@ const freePort = await new Promise((res, rej) => {
 });
 const url = `http://localhost:${freePort}/`;
 
-const cmd = has('preview')
-  ? ['vite', 'preview', '--port', String(freePort), '--strictPort']
-  : ['vite', '--port', String(freePort), '--strictPort'];
-const server = spawn('npx', cmd, { stdio: 'ignore' });
+// No reloading: a page being looked at must not restart because someone saved a file.
+const vite = await import('vite');
+const where = { port: freePort, strictPort: true };
+const server = has('preview')
+  ? await vite.preview({ preview: where, logLevel: 'error' })
+  : await vite.createServer({ server: { ...where, hmr: false, watch: null }, logLevel: 'error' }).then((s) => s.listen());
 
 let html = null;
 for (let i = 0; i < 60; i++) {
@@ -70,13 +77,13 @@ for (let i = 0; i < 60; i++) {
 }
 if (html === null) {
   console.error(`FAIL: dev server never came up on ${url}`);
-  server.kill();
+  await server.close();
   process.exit(1);
 }
 if (!html.includes(APP_ID)) {
   console.error(`FAIL: ${url} is not this project (missing x-app-id="${APP_ID}").`);
   console.error('Refusing to screenshot an unrelated app.');
-  server.kill();
+  await server.close();
   process.exit(1);
 }
 
@@ -92,7 +99,7 @@ const seedScript = (n) => `(() => {
   window.__TEST_MODE__ = true;
 })()`;
 
-const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const problems = [];
 page.on('console', (m) => {
@@ -105,99 +112,103 @@ const toKey = (c) =>
   c.startsWith('Key') ? c.slice(3).toLowerCase() : c.startsWith('Digit') ? c.slice(5) : c;
 
 try {
+  let bad = 0;
   if (seed) await page.addInitScript(seedScript(parseInt(seed, 10)));
-  await page.goto(url, { waitUntil: 'load', timeout: 20000 });
-  await page
-    .waitForFunction(() => window.__gameReady === true, null, { timeout: 15000 })
-    .catch(() => problems.push('warning: window.__gameReady never became true (set it after first render)'));
-  if (seed) await page.evaluate((n) => window.seed?.(n), parseInt(seed, 10));
+  for (const scenario of scenarios) {
+    problems.length = 0;
+    if (scenarios.length > 1) console.log(`\n=== ${scenario} ===`);
+    const file = scenarios.length > 1 ? out.replace(/(\.png)?$/, `-${scenario.split('&')[0]}.png`) : out;
+    await page.goto(scenario ? `${url}?scenario=${scenario}` : url, { waitUntil: 'load', timeout: 60000 });
+    await page
+      .waitForFunction(() => window.__gameReady === true, null, { timeout: 90000 })
+      .catch(() => problems.push('warning: window.__gameReady never became true (set it after first render)'));
+    if (seed) await page.evaluate((n) => window.seed?.(n), parseInt(seed, 10));
 
-  for (const code of keys.split(',').filter(Boolean)) {
-    await page.keyboard.down(toKey(code));
-    await page.waitForTimeout(120);
-    await page.keyboard.up(toKey(code));
-    await page.waitForTimeout(80);
-  }
-  if (click) {
-    const [x, y] = click.split(',').map(Number);
-    await page.mouse.click(x, y);
-  }
+    for (const code of keys.split(',').filter(Boolean)) {
+      await page.keyboard.down(toKey(code));
+      await page.waitForTimeout(120);
+      await page.keyboard.up(toKey(code));
+      await page.waitForTimeout(80);
+    }
+    if (click) {
+      const [x, y] = click.split(',').map(Number);
+      await page.mouse.click(x, y);
+    }
 
-  if (hold) await page.keyboard.down(toKey(hold));
-  await page.waitForTimeout(waitMs);
-  if (hold) await page.keyboard.up(toKey(hold));
+    if (ticks) await page.evaluate((ms) => window.advanceTime(ms), (ticks * 1000) / 60);
+    if (hold) await page.keyboard.down(toKey(hold));
+    await page.waitForTimeout(waitMs);
+    if (hold) await page.keyboard.up(toKey(hold));
 
-  if (has('fps')) {
-    const fps = await page.evaluate(
-      () =>
-        new Promise((res) => {
-          let frames = 0;
-          const t0 = performance.now();
-          const step = () => {
-            frames++;
-            if (performance.now() - t0 < 2000) requestAnimationFrame(step);
-            else res(Math.round((frames / (performance.now() - t0)) * 1000));
-          };
-          requestAnimationFrame(step);
-        }),
-    );
-    // Headless renders via SwiftShader (software). Treat this as "does the loop
-    // run at all", NOT as a performance measurement. Use the drawCalls /
-    // triangles in gameState for real perf signal. See .claude/skills/verification/SKILL.md
-    console.log(`fps: ${fps} (software rasteriser — smoke test only, not a perf number)`);
-  }
+    if (has('fps')) {
+      const fps = await page.evaluate(
+        () =>
+          new Promise((res) => {
+            let frames = 0;
+            const t0 = performance.now();
+            const step = () => {
+              frames++;
+              if (performance.now() - t0 < 2000) requestAnimationFrame(step);
+              else res(Math.round((frames / (performance.now() - t0)) * 1000));
+            };
+            requestAnimationFrame(step);
+          }),
+      );
+      // Headless renders via SwiftShader (software). Treat this as "does the loop
+      // run at all", NOT as a performance measurement. Use the drawCalls /
+      // triangles in gameState for real perf signal. See .claude/skills/verification/SKILL.md
+      console.log(`fps: ${fps} (software rasteriser — smoke test only, not a perf number)`);
+    }
 
-  await page.screenshot({ path: out });
-  const state = await page.evaluate(() => (window.__gameState ? window.__gameState() : null));
-  console.log(`screenshot: ${out}`);
-  console.log(`gameState: ${JSON.stringify(state, null, 2)}`);
-  if (problems.length) {
-    console.log('--- page problems ---');
-    for (const p of problems) console.log(p);
-  }
+    await page.screenshot({ path: file });
+    const state = await page.evaluate(() => (window.__gameState ? window.__gameState() : null));
+    console.log(`screenshot: ${file}`);
+    console.log(`gameState: ${JSON.stringify(state, null, 2)}`);
+    if (problems.length) {
+      console.log('--- page problems ---');
+      for (const p of problems) console.log(p);
+    }
 
-  if (has('check')) {
-    // Console errors fail. High render counts only warn: they say where to look
-    // when `npm run fps` fails. Whether the game is any good is the critic's job.
-    const GUIDES = [
-      ['drawCalls', 500],
-      ['triangles', 1_500_000],
-      ['lights', 16],
-      ['shadowLights', 4],
-    ];
-    const r = state?.render ?? {};
-    let bad = 0;
+    if (has('check')) {
+      // Console errors fail. High render counts only warn: they say where to look
+      // when `npm run fps` fails. Whether the game is any good is the critic's job.
+      const GUIDES = [
+        ['drawCalls', 500],
+        ['triangles', 1_500_000],
+        ['lights', 16],
+        ['shadowLights', 4],
+      ];
+      const r = state?.render ?? {};
 
-    console.log('--- check ---');
-    for (const [key, guide] of GUIDES) {
-      const v = r[key];
-      if (typeof v !== 'number') {
-        // A silently absent counter is worse than no check: the output reads as
-        // covered while nothing is being measured. Missing means failing.
-        console.log(`  FAIL ${key}: not reported by __gameState().render — add it`);
-        bad++;
-        continue;
+      console.log('--- check ---');
+      for (const [key, guide] of GUIDES) {
+        const v = r[key];
+        if (typeof v !== 'number') {
+          // A silently absent counter is worse than no check: the output reads as
+          // covered while nothing is being measured. Missing means failing.
+          console.log(`  FAIL ${key}: not reported by __gameState().render — add it`);
+          bad++;
+          continue;
+        }
+        if (v > guide) console.log(`  warn ${key}: ${v}, above the ${guide} guide. Run npm run fps`);
+        else console.log(`  ok   ${key}: ${v} (guide ${guide})`);
       }
-      if (v > guide) console.log(`  warn ${key}: ${v}, above the ${guide} guide. Run npm run fps`);
-      else console.log(`  ok   ${key}: ${v} (guide ${guide})`);
-    }
 
-    // Warnings are noise; errors are not. Only errors fail.
-    const errors = problems.filter((p) => !p.startsWith('console.warning'));
-    if (errors.length) {
-      console.log(`  FAIL console: ${errors.length} error(s)`);
-      bad++;
-    } else console.log('  ok   console: no errors');
-
-    if (bad) {
-      console.log('\ncheck FAILED');
-      await browser.close();
-      server.kill();
-      process.exit(1);
+      // Warnings are noise; errors are not. Only errors fail.
+      const errors = problems.filter((p) => !p.startsWith('console.warning'));
+      if (errors.length) {
+        console.log(`  FAIL console: ${errors.length} error(s)`);
+        bad++;
+      } else console.log('  ok   console: no errors');
     }
-    console.log('\ncheck clean');
   }
+  if (bad) {
+    console.log('\ncheck FAILED');
+    process.exitCode = 1;
+  } else if (has('check')) console.log('\ncheck clean');
 } finally {
   await browser.close();
-  server.kill();
+  await server.close();
 }
+// Vite keeps a few handles open; nothing is left to wait for.
+process.exit();

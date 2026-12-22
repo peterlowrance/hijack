@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { readAsk, SCENARIOS, stage, startOf } from '../../src/app/scenarios';
+import { CAPS } from '../../src/game/core/tuning';
+import type { Kind } from '../../src/game/core/types';
+import { NO_INPUT } from '../../src/game/input';
+import { newSave } from '../../src/game/run/save';
+import { Session } from '../../src/game/run/session';
+
+function open(query: string, ticks = 0) {
+  const ask = readAsk(query), game = new Session(newSave());
+  game.begin(startOf(ask, ask.seed ?? 1));
+  const every = stage(ask, game);
+  const input = { ...NO_INPUT, yaw: game.world.player.pilot.yaw };
+  for (let i = 0; i < ticks; i++) { game.step(input); every?.(game.world); }
+  return { game, w: game.world, count: (kind: Kind) => game.world.actors.filter((a) => a.alive && a.kind === kind).length };
+}
+
+describe('scenarios', () => {
+  it.each(SCENARIOS.filter((s) => s !== 'title'))('%s starts and keeps running', (s) => {
+    const { w, game } = open(`?scenario=${s}`, 120);
+    expect(w.tick).toBe(120);
+    expect(game.phase).toBe('fight');
+  });
+
+  it('opens the arena, room, guns and upgrades the address asks for', () => {
+    const { game } = open('?arena=shipyard.drydock&gun=nailgun&give=gun.shock:3,gun.fire&seed=9');
+    expect(game.run).toMatchObject({ arena: 'shipyard.drydock', guns: ['nailgun'], seed: 9 });
+    expect(game.run.upgrades).toEqual([{ id: 'gun.shock', level: 3 }, { id: 'gun.fire', level: 1 }]);
+    expect(game.world.player.holder.owned.find((o) => o.def.id === 'gun.shock').level).toBe(3);
+  });
+
+  it('puts you in the seat of the titan you asked for', () => {
+    const { w } = open('?scenario=cockpit&titan=minigun', 5);
+    expect(w.player.mode.k).toBe('titan');
+    expect(w.player.pilot.seat.def).toBe('minigun');
+  });
+
+  it('fills every cap in the stress scene, and keeps it full', () => {
+    const { count } = open('?scenario=stress', 240);
+    for (const kind of ['trooper', 'swarm', 'drone', 'titan', 'boss'] as const) expect(count(kind), kind).toBeGreaterThan(CAPS[kind] * 0.8);
+  });
+
+  it('says what is wrong with an id that does not exist', () => {
+    expect(() => open('?arena=shipyard.nowhere')).toThrow('shipyard.nowhere');
+  });
+});

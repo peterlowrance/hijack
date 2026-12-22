@@ -1,0 +1,284 @@
+{
+ "clips": {
+  "first-steal-redline": {
+   "text": "First titan of the run, and it's yours! Now hit the gas!",
+   "seconds": 5,
+   "bytes": 176413
+  },
+  "steal-static": {
+   "text": "You're in! They never changed the default password. Go wreck something!",
+   "seconds": 5.2,
+   "bytes": 143920
+  },
+  "steal-cinder": {
+   "text": "You tore the hatch right off, dear! Much quicker than guessing the password.",
+   "seconds": 4.93,
+   "bytes": 101221
+  },
+  "steal-furnace-static": {
+   "text": "You're in! That's a flamethrower titan. Go burn something!",
+   "seconds": 5.1,
+   "bytes": 142096
+  },
+  "steal-minigun-lodestone": {
+   "text": "A titan with a giant machine gun, and we paid nothing for it!",
+   "seconds": 5.1,
+   "bytes": 107251
+  },
+  "first-steal-cinder": {
+   "text": "Your first titan today, dear! Go and stomp on some soldiers.",
+   "seconds": 5,
+   "bytes": 104809
+  },
+  "steal-railgun-whiteout": {
+   "text": "You stole the sniper titan. One huge shot at a time. Try aiming.",
+   "seconds": 5.2,
+   "bytes": 109016
+  },
+  "steal-artillery-whiteout": {
+   "text": "You stole the titan covered in missiles. Very subtle.",
+   "seconds": 5.2,
+   "bytes": 108358
+  },
+  "steal-duelist-cinder": {
+   "text": "That titan has a giant sword, dear. Carve them like a roast!",
+   "seconds": 5.1,
+   "bytes": 107451
+  },
+  "steal-bulwark-lodestone": {
+   "text": "This titan has a shield and a shotgun. I'll take both, thank you!",
+   "seconds": 5.1,
+   "bytes": 105811
+  },
+  "steal-tesla-static": {
+   "text": "You stole the lightning titan! Zap everyone! Oh, I love this one!",
+   "seconds": 5.2,
+   "bytes": 145561
+  },
+  "steal-bomber-redline": {
+   "text": "This titan jumps and drops bombs! Get up there and flatten somebody!",
+   "seconds": 5.1,
+   "bytes": 177088
+  },
+  "steal-second-whiteout": {
+   "text": "Two titans, never touched the ground. That's called lateral movement.",
+   "seconds": 5.2,
+   "bytes": 111398
+  },
+  "steal-second-lodestone": {
+   "text": "You stole another titan before you even landed! Steal one, get one free!",
+   "seconds": 5.2,
+   "bytes": 110460
+  },
+  "steal-second-redline": {
+   "text": "You changed titans in mid-air! Now that's a pit stop!",
+   "seconds": 5.1,
+   "bytes": 172455
+  },
+  "steal-chain-whiteout": {
+   "text": "Every titan you steal without landing makes you hit harder. So don't land.",
+   "seconds": 5.2,
+   "bytes": 108401
+  },
+  "steal-chain-lodestone": {
+   "text": "Titan after titan, and you never landed! I want the complete collection!",
+   "seconds": 5.2,
+   "bytes": 109782
+  },
+  "titan-low-redline": {
+   "text": "Your titan's falling apart! So what? Drive it harder!",
+   "seconds": 5,
+   "bytes": 179959
+  },
+  "titan-low-lodestone": {
+   "text": "Your titan's nearly wrecked! Start shopping for the next one.",
+   "seconds": 5.2,
+   "bytes": 104359
+  },
+  "titan-doomed-whiteout": {
+   "text": "Your titan is about to explode. Enter the code. Or don't.",
+   "seconds": 5.2,
+   "bytes": 107787
+  },
+  "titan-doomed-static": {
+   "text": "Your titan's about to blow! Enter the code to go out with a bang!",
+   "seconds": 5.2,
+   "bytes": 152953
+  },
+  "titan-doomed-redline": {
+   "text": "It's about to explode! Punch in the code! Quick, quick, quick!",
+   "seconds": 5.2,
+   "bytes": 186766
+  },
+  "ult-first-cinder": {
+   "text": "It's supposed to explode, dear. That's not a bug, it's a feature!",
+   "seconds": 5,
+   "bytes": 112996
+  },
+  "ult-static": {
+   "text": "Code accepted! Your titan just blew itself up in one giant attack!",
+   "seconds": 5.2,
+   "bytes": 148348
+  },
+  "ult-whiteout": {
+   "text": "That was your titan's biggest attack. It destroys the titan too. Worth it.",
+   "seconds": 5.2,
+   "bytes": 112674
+  },
+  "eject-redline": {
+   "text": "You're out, and you're flying! Pick your next titan before you land!",
+   "seconds": 5.2,
+   "bytes": 184191
+  },
+  "eject-whiteout": {
+   "text": "You're out. Your titan blew up. I hope you saved your work.",
+   "seconds": 5.2,
+   "bytes": 108555
+  },
+  "thrown-out-redline": {
+   "text": "Too slow with the code! The titan blew up and kicked you out!",
+   "seconds": 5.1,
+   "bytes": 178319
+  },
+  "thrown-out-lodestone": {
+   "text": "You never entered the code! That titan blew up for nothing. Such waste!",
+   "seconds": 5.2,
+   "bytes": 112788
+  },
+  "foot-low-cinder": {
+   "text": "You're badly hurt, dear. Kill someone up close to heal.",
+   "seconds": 5.1,
+   "bytes": 108607
+  },
+  "foot-low-static": {
+   "text": "You're almost dead, and that's bad for ratings! Kill somebody close to heal!",
+   "seconds": 5.2,
+   "bytes": 152209
+  },
+  "revive-static": {
+   "text": "You died, so we turned you off and on again. Welcome back!",
+   "seconds": 5.2,
+   "bytes": 149732
+  },
+  "close-kill-save-lodestone": {
+   "text": "That close kill gave you health! Their loss, our profit!",
+   "seconds": 5.1,
+   "bytes": 109736
+  },
+  "close-kill-save-cinder": {
+   "text": "That close kill patched you right up, dear. Better than soup!",
+   "seconds": 5.1,
+   "bytes": 111189
+  },
+  "sniper-aim-whiteout": {
+   "text": "That laser is a sniper aiming at you. Get behind something.",
+   "seconds": 5.2,
+   "bytes": 105805
+  },
+  "sniper-aim-redline": {
+   "text": "A sniper's laser is on you! Get behind something, move!",
+   "seconds": 5,
+   "bytes": 180615
+  },
+  "rocket-troopers-cinder": {
+   "text": "Those soldiers have rockets, dear. Get them before they break your titan.",
+   "seconds": 5.1,
+   "bytes": 108811
+  },
+  "rocket-troopers-lodestone": {
+   "text": "Rocket soldiers! They're shooting at our titan. Kill them first!",
+   "seconds": 5.13,
+   "bytes": 107121
+  },
+  "climbers-static": {
+   "text": "Uninvited guests! Robots are climbing your titan, so shake them off!",
+   "seconds": 5.2,
+   "bytes": 150579
+  },
+  "climbers-whiteout": {
+   "text": "Robots are climbing your titan. Think of them as bugs. Shake them off.",
+   "seconds": 5.2,
+   "bytes": 111210
+  },
+  "elite-titan-lodestone": {
+   "text": "That titan is harder to steal and better armed. I want it!",
+   "seconds": 5.2,
+   "bytes": 111853
+  },
+  "elite-titan-static": {
+   "text": "That titan's much harder to steal! This one actually has a good password!",
+   "seconds": 5.2,
+   "bytes": 152333
+  },
+  "enter-shipyard-whiteout": {
+   "text": "This is the Frozen Shipyard. Ice everywhere, giant war machines. Cosy.",
+   "seconds": 5.2,
+   "bytes": 119297
+  },
+  "enter-refinery-cinder": {
+   "text": "The Overgrown Refinery, dear! Rusty pipes and weeds. Smells just like home.",
+   "seconds": 5.2,
+   "bytes": 114567
+  },
+  "enter-skycity-redline": {
+   "text": "Sky City, way up in the clouds! Snipers live here, so keep moving!",
+   "seconds": 5,
+   "bytes": 177512
+  },
+  "enter-graveyard-lodestone": {
+   "text": "The Titan Graveyard! Dead war machines everywhere. Look at all that scrap!",
+   "seconds": 5.2,
+   "bytes": 110555
+  },
+  "icebreaker-appears-static": {
+   "text": "That giant is the Icebreaker! Shoot anything on it that's bright pink!",
+   "seconds": 5.2,
+   "bytes": 146543
+  },
+  "icebreaker-half-whiteout": {
+   "text": "The Icebreaker is half dead. Keep shooting. You occasionally hit it.",
+   "seconds": 5.2,
+   "bytes": 113012
+  },
+  "icebreaker-beaten-cinder": {
+   "text": "The Icebreaker's dead, dear! Go and pull off a piece to keep.",
+   "seconds": 5.1,
+   "bytes": 107461
+  },
+  "distiller-appears-cinder": {
+   "text": "That giant's the Distiller, dear. It boils over, just like my old kettle!",
+   "seconds": 5.1,
+   "bytes": 108685
+  },
+  "distiller-half-lodestone": {
+   "text": "The Distiller's half dead! I'm already pricing the spare parts!",
+   "seconds": 5.1,
+   "bytes": 107889
+  },
+  "distiller-beaten-static": {
+   "text": "The Distiller is down, folks, and this one won't be restarting!",
+   "seconds": 5.2,
+   "bytes": 146988
+  },
+  "stormcaller-appears-static": {
+   "text": "That's the Stormcaller, and it throws lightning! It's stealing my whole act!",
+   "seconds": 5.2,
+   "bytes": 145165
+  },
+  "stormcaller-half-redline": {
+   "text": "The Stormcaller's half dead! Don't slow down now, finish it!",
+   "seconds": 5.1,
+   "bytes": 174178
+  },
+  "stormcaller-beaten-whiteout": {
+   "text": "The Stormcaller is dead. Skies are clear. Take a piece of it.",
+   "seconds": 5.2,
+   "bytes": 110858
+  },
+  "colossus-appears-redline": {
+   "text": "That walking fortress is the Colossus! Last boss! Full speed at it!",
+   "seconds": 5.2,
+   "bytes": 185775
+  }
+ }
+}

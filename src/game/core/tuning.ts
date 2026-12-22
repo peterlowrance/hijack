@@ -18,6 +18,7 @@ export const LIMITS = {
   answers: 300,
   shots: 256,
   zones: 64,
+  marks: 64,
   arcJumps: 10,
   ultStrikes: 4,
   /** Most bodies one burst, arc or search may touch. */
@@ -27,6 +28,8 @@ export const LIMITS = {
 // Starting numbers. Expected to change once the game is played.
 export const TUNING = {
   chainBonus: 0.1,
+  /** Seconds after a landing in which a steal may still win the lost chain back. */
+  chainRestore: 4,
   weakPoint: 2,
   /** Damage a titan takes while its driver is typing a code. */
   braced: 0.5,

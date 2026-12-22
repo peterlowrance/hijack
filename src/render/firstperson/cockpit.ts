@@ -33,11 +33,13 @@ export interface CockpitInput {
 }
 
 type P = [number, number];
+/** The console between the sticks, tilted up at the player: all of its screen shows, whatever the pilot looks at. */
+const PAD = { at: [0, -2.98, -7.3] as V3, tilt: -0.62, w: 2.96, h: 1.12 };
 const Z = -9; // the windscreen
 const SIDE_TURN = 0.92; // how far the side panels fold back, radians
 const LAMPS: { at: V3; size: number }[] = [
   { at: [4.55, -3.0, -7.5], size: 1.55 }, // the big beacon
-  { at: [3.35, -3.42, -7.35], size: 0.72 }, { at: [-2.3, -3.62, -6.9], size: 0.62 }, { at: [2.35, -3.62, -6.9], size: 0.62 },
+  { at: [3.35, -3.42, -7.35], size: 0.72 }, { at: [-2.5, -3.05, -8.0], size: 0.62 }, { at: [2.5, -3.05, -8.0], size: 0.62 },
   { at: [-6.3, -3.2, -7.5], size: 0.9 },
 ];
 const DIALS: V3[] = [[5.75, -3.45, -7.0], [6.6, -2.75, -7.1], [-6.95, -2.6, -7.2]];
@@ -128,11 +130,11 @@ function drawCockpit(s: Sketch, style: CockpitStyle): void {
     // Dash: a sloping deck with a raised console in the middle
     p.sidePrism('frame', [[Z + 0.05, w.y0 - 0.25], [-8.3, w.y0 - 0.35], [-6.5, w.y0 - 1.75], [-5.5, -7], [Z, -7]], -9, 9, 0.12);
     p.box('armourDark', w.bottom * 2.3, 0.3, 0.5, [0, w.y0 - 0.32, -8.55], [0.2, 0, 0], 0.08);
-    p.at([0, -3.75, -7.3], [-0.62, 0, 0], () => {
+    p.at(PAD.at, [PAD.tilt, 0, 0], () => {
       p.prism('armourDark', roundedPoly([[2.35, -1.4], [2.05, 0.95], [-2.05, 0.95], [-2.35, -1.4]], 0.2, 1), -1.2, 0.2, 0.12);
       p.prism('armour', roundedPoly([[2.0, -1.2], [1.85, 0.72], [-1.85, 0.72], [-2.0, -1.2]], 0.16, 1), 0.12, 0.34, 0.07);
-      p.frame('frame', rect(3.3, 1.12, 0.12, 0, 0), rect(2.96, 0.8, 0.06, 0, 0), 0.2, 0.52, 0.05);
-      p.at([0, 0, 0.34], [0, 0, 0], () => { p.both(() => { p.bolt(1.72, 0.5, 0.09); p.bolt(1.78, -0.85, 0.09); }); p.ticks(-1.5, -0.98, 7, 0.24, 0.12, 0.08, 0.04); });
+      p.frame('frame', rect(PAD.w + 0.34, PAD.h + 0.3, 0.12, 0, 0), rect(PAD.w, PAD.h, 0.06, 0, 0), 0.2, 0.52, 0.05);
+      p.at([0, 0, 0.34], [0, 0, 0], () => { p.both(() => { p.bolt(1.76, 0.5, 0.08); p.bolt(1.82, -0.95, 0.08); }); p.ticks(-1.5, -1.04, 7, 0.24, 0.1, 0.08, 0.04); });
     });
     // Television for the crew, on a bracket by the left stick
     p.at([-4.75, -2.42, -7.35], [-0.14, 0.42, 0.03], () => {
@@ -171,7 +173,9 @@ function drawCockpit(s: Sketch, style: CockpitStyle): void {
   DIALS.forEach((_, i) => s.on(`needle${i}`, (p) => { p.decal('glow', [[-0.035, -0.1], [0.035, -0.1], [0.012, 0.38], [-0.012, 0.38]], 0.09); p.at([0, 0, 0.06], [Math.PI / 2, 0, 0], () => p.cyl('armourDark', 0.07, 0, 0.06, 8, 0.01)); }));
 }
 
-/** Draws the ult code as arrows. Brightness is all that counts; the screen shader adds the colour. */
+/** Blocks in the hull bar, and the share of it under which the bar blinks. */
+const BLOCKS = 12, LOW = 0.35;
+/** Draws the ult code as arrows, and under it what is left of the hull. Brightness is all that counts; the screen shader adds the colour. */
 class CodePad {
   readonly texture: THREE.CanvasTexture;
   private readonly ctx: CanvasRenderingContext2D;
@@ -180,20 +184,28 @@ class CodePad {
   constructor() {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
-    canvas.height = 138;
+    canvas.height = 194;
     this.ctx = canvas.getContext('2d');
     this.texture = new THREE.CanvasTexture(canvas);
     this.texture.generateMipmaps = false;
     this.texture.minFilter = THREE.LinearFilter;
   }
 
-  show(code: string, typed: number, wrong: boolean): void {
-    const key = `${code}/${typed}/${wrong}`;
+  show(code: string, typed: number, wrong: boolean, hull: number, blink: boolean): void {
+    const full = Math.ceil(hull * BLOCKS), dim = hull < LOW && blink, key = `${code}/${typed}/${wrong}/${full}/${dim}`;
     if (key === this.drawn) return;
     this.drawn = key;
-    const { ctx } = this, W = 512, H = 138, typing = typed >= 0;
-    ctx.fillStyle = wrong ? '#b0b0b0' : '#000';
-    ctx.fillRect(0, 0, W, H);
+    const { ctx } = this, W = 512, H = 134, typing = typed >= 0;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, 194);
+    ctx.fillStyle = dim ? '#606060' : '#e0e0e0';
+    ctx.font = "30px 'HIJACK Cut', sans-serif";
+    ctx.fillText('HULL', 14, 176);
+    for (let i = 0, x = 88, w = (W - x - 14) / BLOCKS; i < BLOCKS; i++) {
+      ctx.fillStyle = i < full ? (dim ? '#606060' : '#e0e0e0') : '#303030';
+      ctx.fillRect(x + i * w, 150, w - 5, 30);
+    }
+    if (wrong) { ctx.fillStyle = '#b0b0b0'; ctx.fillRect(0, 0, W, H); }
     const cell = Math.min(118, (W - 24) / Math.max(1, code.length)), left = (W - cell * code.length) / 2;
     for (let i = 0; i < code.length; i++) {
       const x = left + cell * (i + 0.5), done = i < typed, next = typing && i === typed;
@@ -241,9 +253,9 @@ class Interior {
     }
     this.glass = new THREE.Mesh(crackGeometry(panes), this.crack);
     this.glass.frustumCulled = false;
-    this.code = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.82), inkScreenMaterial({ map: codePad, color: style.display, lines: 20 }));
-    this.code.position.set(0, -3.75, -7.3);
-    this.code.rotation.x = -0.62;
+    this.code = new THREE.Mesh(new THREE.PlaneGeometry(PAD.w + 0.04, PAD.h + 0.02), inkScreenMaterial({ map: codePad, color: style.display, lines: 28 }));
+    this.code.position.set(...PAD.at);
+    this.code.rotation.x = PAD.tilt;
     this.code.translateZ(0.42);
     this.root.add(this.rig.root, this.glass, this.code);
     for (const [side, at] of [['R', style.right], ['L', style.left]] as const) {
@@ -442,7 +454,7 @@ export class Cockpit {
     // Screens
     this.signal += ((this.live ? 1 : 0) - this.signal) * (1 - Math.exp(-dt * 7));
     this.tv.material.uniforms.uSignal.value = this.live && (!i.doomed || !blink(3, 0.25)) ? this.signal : this.signal * 0.4;
-    this.pad.show(i.code, i.typed, i.wrong);
+    this.pad.show(i.code, i.typed, i.wrong, i.hull, blink(2.5));
     now.code.material.uniforms.uSignal.value = i.doomed && blink(4, 0.2) ? 0.6 : 1;
 
     this.muzzle(this.flash.root.position);

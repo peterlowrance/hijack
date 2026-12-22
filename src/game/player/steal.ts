@@ -1,0 +1,208 @@
+// Hanging on to a titan, tearing its hatch off, throwing the pilot out and
+// climbing in. And the same rip on a dead boss, to take one of its parts.
+import { middle } from '../collision/capsule';
+import { takeTitan } from '../core/holder';
+import { Content } from '../core/registry';
+import { stat } from '../core/stats';
+import { give } from '../core/triggers';
+import { ticks } from '../core/tuning';
+import type { Actor } from '../core/types';
+import { add, copy, dist, lerp, scale, set, sub, turn, vec, type Vec } from '../core/vec';
+import { out, type World } from '../core/world';
+import { Btn, type InputFrame } from '../input';
+import { callOff } from '../titan/body';
+import { isElite } from '../titan/spawn';
+import { jumped, refill, setMode, show, toFoot } from './mode';
+import { forget, pressed, take } from './press';
+import { PILOT as P } from './tuning';
+
+const defOf = (t: Actor) => Content.titans.get(t.def);
+/** World position of a titan's hatch. */
+export const hatchOf = (t: Actor): Vec => add(t.pos, turn(defOf(t).hatch, t.yaw));
+const seatOf = (t: Actor): Vec => add(t.pos, turn(defOf(t).seat, t.yaw));
+/** Straight out from the hatch, level. */
+function outward(t: Actor): Vec {
+  const { hatch } = defOf(t), l = Math.hypot(hatch.x, hatch.z) || 1;
+  return turn(vec(hatch.x / l, 0, hatch.z / l), t.yaw);
+}
+/** Where the pilot's feet are while hanging on the hatch. */
+export const grip = (t: Actor): Vec => add(add(hatchOf(t), outward(t), P.gripOut), vec(0, -P.gripDown));
+
+/** Ticks of holding E to tear this hatch off. A kneeling titan cannot stop you, so it is instant. */
+export const ripNeed = (w: World, t: Actor): number =>
+  w.tick < t.kneelUntil ? 0 : ticks((isElite(t) ? P.ripElite : P.rip) * stat(w.player.holder, 'rip.time'));
+
+const canGrab = (w: World, t: Actor): boolean => {
+  const { pilot, own } = w.player;
+  return t.kind === 'titan' && t.alive && t.team !== pilot.team && !pilot.tow && !(own.avoid === t && w.tick < own.avoidUntil);
+};
+
+/** Falling onto the upper half of a titan grabs it, no grapple needed. */
+export function bumpTitan(w: World, t: Actor): boolean {
+  const { pilot: b } = w.player;
+  if (b.grounded || b.vel.y > t.vel.y || b.pos.y < t.pos.y + t.height * 0.4 || !canGrab(w, t)) return false;
+  latch(w, t);
+  return true;
+}
+
+export function latch(w: World, titan: Actor): void {
+  const { player: p } = w;
+  p.own.slack = sub(p.pilot.pos, grip(titan));
+  p.own.bucked = false;
+  p.buckUntil = 0;
+  p.jumps = 0; p.dashes = 0;
+  forget(w, Btn.jump);                                 // jumping off takes a new press
+  setMode(w, { k: 'latched', titan, rip: 0, need: ripNeed(w, titan) });
+}
+
+/** What E would do on foot: climb on, or start on a boss part. */
+export type Reach = { titan: Actor } | { boss: Actor; part: string; at: Vec };
+export function inReach(w: World): Reach | null {
+  const { pilot } = w.player, me = middle(pilot);
+  for (const a of w.actors) {
+    if (a.boss?.wreck) for (const { part, at } of a.boss.wreck) if (dist(me, at) <= P.partReach) return { boss: a, part, at };
+    if (!canGrab(w, a)) continue;
+    // A kneeling titan can be climbed from the ground.
+    const beside = w.tick < a.kneelUntil && Math.hypot(a.pos.x - me.x, a.pos.z - me.z) <= a.radius + 2.6 && Math.abs(a.pos.y - pilot.pos.y) < a.height;
+    if (beside || dist(me, hatchOf(a)) <= P.reach) return { titan: a };
+  }
+  return null;
+}
+
+/** On foot: E next to something that can be ripped. Leaves the press alone when there is nothing, so a door or a gun can have it. */
+export function startRip(w: World): boolean {
+  if (!pressed(w, Btn.use, P.buffer) || w.player.pilot.status.has('frozen')) return false;
+  const to = inReach(w);
+  if (!to) return false;
+  if ('titan' in to) latch(w, to.titan);               // the press stays, and starts the rip next tick
+  else grabPart(w, to);
+  return true;
+}
+type Part = Extract<Reach, { boss: Actor }>;
+function grabPart(w: World, to: Part): void {
+  forget(w, Btn.use);
+  setMode(w, { k: 'ripPart', boss: to.boss, part: to.part, at: copy(to.at), rip: 0, need: ticks(P.ripPart * stat(w.player.holder, 'rip.time')) });
+}
+/** The grapple pulled us to a boss part: hang on to it, so it can be ripped however high it is. */
+export function hangOnPart(w: World): boolean {
+  const to = inReach(w);
+  if (!to || !('boss' in to)) return false;
+  grabPart(w, to);
+  return true;
+}
+
+export function stepLatched(w: World, f: InputFrame): void {
+  const { player: p } = w, { pilot: b, own } = p, m = p.mode;
+  if (m.k !== 'latched') return;
+  const t = m.titan;
+  b.tow = null;                                        // both hands are on the titan
+  if (!t.alive || t.team === b.team) { b.vel = add(t.vel, vec(0, P.climbHop)); offTheWall(w, t); return toFoot(w); }
+  own.slack = scale(own.slack, 0.7);
+  set(b.pos, add(grip(t), own.slack));
+  set(b.vel, t.vel);
+  if (take(w, Btn.jump, P.buffer)) return kickClear(w, t);
+
+  m.need = ripNeed(w, t);
+  if (w.tick < p.buckUntil) {
+    // An elite's one real go at throwing you off: keep holding E and you stay on.
+    if (!(f.held & Btn.use) && w.tick > p.buckUntil - P.buckTicks + P.buckGrace) kickClear(w, t);
+    return;
+  }
+  const tapped = take(w, Btn.use, P.jumpBuffer);
+  if (!tapped && !(f.held & Btn.use)) return;          // letting go only pauses it
+  if (m.rip === 0) {
+    t.titan.hatch = 'ripping';
+    out(w, { t: 'hatch', titan: t.id, stage: 'ripping' });
+    show(w, 'rip', m.need);
+  }
+  if (++m.rip < m.need) {
+    if (isElite(t) && !own.bucked && m.rip >= m.need / 2) {
+      own.bucked = true;
+      p.buckUntil = w.tick + P.buckTicks;
+      show(w, 'buck', P.buckTicks);
+    }
+    return;
+  }
+  board(w, t);
+}
+
+/**
+ * With its face against a wall, a titan holds you inside that wall, and letting
+ * go there could leave you on the far side. This puts you back above it, or
+ * inside its outline under a low roof. True if it had to.
+ */
+export function offTheWall(w: World, t: Actor): boolean {
+  const { pilot: b } = w.player, chest = add(t.pos, vec(0, t.height * 0.7)), top = add(t.pos, vec(0, t.height + 0.1));
+  if (w.solids.clear(chest, middle(b)) && w.solids.clear(chest, b.pos)) return false;
+  set(b.pos, w.solids.clear(chest, add(top, vec(0, P.tall))) ? top : chest);
+  return true;
+}
+
+/** Jump off a titan, away from the hatch, or back over its shoulders when there is a wall there. */
+function kickClear(w: World, t: Actor): void {
+  const { player: p } = w, { pilot: b, own } = p;
+  b.vel = add(add(t.vel, outward(t), offTheWall(w, t) ? -6 : 6), vec(0, P.jump));
+  t.titan.hatch = 'closed';
+  own.avoid = t; own.avoidUntil = w.tick + P.regrip;
+  jumped(w, 'jump');
+  toFoot(w);
+}
+
+function board(w: World, t: Actor): void {
+  const { player: p } = w, { pilot, own } = p;
+  t.titan.hatch = 'open';
+  out(w, { t: 'hatch', titan: t.id, stage: 'open' });
+  takeTitan(w, t);
+  callOff(t);
+  // What was asked of the last titan says nothing about this one.
+  own.asked = {}; own.early.length = 0; own.spaceDown = false;
+  t.safeUntil = Math.max(t.safeUntil, w.tick + P.boardTicks);
+  if (t.doomAt !== null) t.doomAt = Math.max(t.doomAt, w.tick + P.boardTicks + ticks(P.lastLegs));
+  pilot.tow = null;
+  refill(w);
+  own.slack = sub(pilot.pos, seatOf(t));
+  show(w, 'board', P.boardTicks);
+  setMode(w, { k: 'boarding', titan: t, since: w.tick });
+}
+
+export function stepBoarding(w: World): void {
+  const { player: p } = w, m = p.mode;
+  if (m.k !== 'boarding') return;
+  const age = w.tick - m.since, t = m.titan;
+  if (age === P.throwAt) out(w, { t: 'hatch', titan: t.id, stage: 'thrown' });
+  sit(w, t, 1 - age / P.boardTicks);
+  if (age < P.boardTicks) return;
+  t.titan.hatch = 'closed';
+  setMode(w, { k: 'titan', titan: t, code: null });
+}
+
+/** The pilot goes wherever the seat goes. `slack` is how much of the climb in is left. */
+export function sit(w: World, t: Actor, slack = 0): void {
+  const { pilot, own } = w.player;
+  set(pilot.pos, slack > 0 ? add(seatOf(t), own.slack, slack) : seatOf(t));
+  set(pilot.vel, t.vel);
+}
+
+export function stepRipPart(w: World, f: InputFrame): void {
+  const { player: p } = w, { pilot: b } = p, m = p.mode;
+  if (m.k !== 'ripPart') return;
+  const away = sub(middle(b), m.at), l = Math.hypot(away.x, away.z) || 1;
+  // Pull in to arm's length and hang there.
+  const hold = vec(m.at.x + (away.x / l) * 1.1, m.at.y - 1.1, m.at.z + (away.z / l) * 1.1);
+  if (w.solids.clear(middle(b), add(hold, vec(0, 0.9)))) set(b.pos, lerp(b.pos, hold, 0.2));
+  b.vel = vec();
+  if (take(w, Btn.jump, P.buffer) || !m.boss.boss.wreck.length) return hopOff(w, away, l);
+  if (!(f.held & Btn.use) && m.need > 0) return;
+  if (m.rip === 0) show(w, 'rip', m.need);
+  if (++m.rip < m.need) return;
+  const def = Content.parts.get(m.part);
+  give(p.holder, def);
+  // One piece only: the others go dark.
+  m.boss.boss.wreck = [];
+  out(w, { t: 'partRipped', part: def.id, slot: def.slot });
+  hopOff(w, away, l);
+}
+function hopOff(w: World, away: Vec, l: number): void {
+  w.player.pilot.vel = vec((away.x / l) * 4, 6, (away.z / l) * 4);
+  toFoot(w);
+}

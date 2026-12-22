@@ -1,6 +1,7 @@
 // Every shape the simulation and its content share. Types only.
 import type { BossRig } from '../boss/rig';
 import type { SolidDef } from '../collision/solids';
+import type { Mind } from '../enemies/mind';
 import type { TroopRig } from '../enemies/rig';
 import type { TitanRig } from '../titan/rig';
 import type { Career } from '../run/state';
@@ -25,6 +26,8 @@ export interface Capsule {
   groundTicks: number; airTicks: number;
   groundNormal: Vec;
   wall: { normal: Vec; solid: number } | null;
+  /** Which way the ledge is that it has just stepped up to, until its middle is over it. */
+  lip: Vec | null;
 }
 
 export type Team = 'player' | 'enemy';
@@ -74,7 +77,8 @@ export interface Actor extends Capsule {
   lastBlow: Settled | null;
 
   status: Map<StatusId, ActiveStatus>;
-  buildup: Partial<Record<StatusId, number>>;
+  /** Doses of a status that has not taken hold yet, and the tick of the last one. Left alone, they wear off. */
+  buildup: Partial<Record<StatusId, { amount: number; at: number }>>;
   /** Cannot be given this status again before this tick. */
   resist: Partial<Record<StatusId, number>>;
 
@@ -109,8 +113,8 @@ export interface Holder {
   buffs: Buff[];
   /** Titans stolen without landing. */
   chain: number;
-  /** What the chain was when a landing ended it. Cleared by the next steal. */
-  lostChain: number;
+  /** What the chain was when a landing ended it, and the tick until which a steal can still win it back. */
+  lostChain: number; lostUntil: number;
 }
 
 /**
@@ -135,8 +139,14 @@ export interface Intent {
 /** Which upgrades led here, newest first. Null means someone pulled a trigger. `depth` counts answers, so a boss arm fired by hand is 0. */
 export type Cause = { readonly up: Owned; readonly parent: Cause; readonly depth: number } | null;
 
+/** What a body did to die, for whoever draws it. A 'stomp' flattens, a 'blast' throws. */
+export type How = 'shot' | 'blast' | 'stomp' | 'fall';
+
 export interface BlowOptions {
   at?: Vec;
+  how?: How;
+  /** Weapon, titan or upgrade that made it. */
+  source?: string | null;
   action?: BlowAction | null;
   element?: Element | null;
   /** 1 = a clean shot, 0.45 = one nail, 0 = damage over time or a copy, which never sets off `hit`. */
@@ -160,6 +170,7 @@ export interface Settled {
   readonly action: BlowAction | null; readonly element: Element | null;
   readonly proc: number; readonly spread: number; readonly weak: boolean;
   readonly lastInMag: boolean;
+  readonly how: How; readonly source: string | null;
   readonly from: Holder; readonly cause: Cause;
 }
 
@@ -168,6 +179,8 @@ export interface ActiveStatus {
   until: number;
   stacks: number;
   by: Holder; cause: Cause;
+  /** What gave it, so its damage over time counts as that too. */
+  action: BlowAction | null; source: string | null;
   /** Next tick of damage over time. */
   nextAt: number;
 }
@@ -181,13 +194,16 @@ export interface Facts {
   /** Any blow landed, damage over time included. */
   damaged: Settled;
   kill: Settled & { had: readonly StatusId[] };
-  hurt: { dealt: number; from: Actor };
+  /** You were struck, by `from`. */
+  hurt: Settled;
   status: { target: Actor; status: StatusId };
   shatter: { target: Actor; at: Vec };
   pull: { targets: readonly Actor[]; at: Vec };
   dash: { from: Vec; to: Vec; passed: readonly Actor[] };
   /** Every 1.5 m of ground covered. */
   step: { at: Vec; mode: 'run' | 'slide' | 'wallrun' | 'dash' };
+  /** On foot. 'wall' kicks off one; a jump off a titan's hull is a 'jump'. */
+  jump: { at: Vec; what: 'jump' | 'double' | 'wall' };
   land: { at: Vec; speed: number };
   grapple: { target: Actor | null; at: Vec };
   /** `had`: its statuses when you took it. They are gone by now. */
@@ -212,7 +228,7 @@ export interface Plans {
   status: { readonly target: Actor; readonly status: StatusId; buildup: number; seconds: number };
   ult: { strikes: number; gap: number; radius: number };
   eject: { height: number; slowmo: number; fuse: number };
-  /** You are taking a titan. `had` is its statuses, `lost` the chain your last landing ended (0 if none). */
+  /** You are taking a titan. `had` is its statuses, `lost` the chain a landing ended in the last few seconds (0 if none). */
   steal: { readonly titan: Actor; readonly had: readonly StatusId[]; readonly lost: number; chain: number };
   /** The pilot has landed. Whoever sets breaksChain to false keeps the steal chain alive. */
   touch: { readonly at: Vec; breaksChain: boolean };
@@ -230,6 +246,8 @@ export type UpgradeKind = 'boon' | 'duo' | 'glue' | 'part' | 'elite' | 'gamble';
 export interface Look<V, S> {
   v: Nums<V>; state: S; level: number;
   me: Holder; body: Actor; find: Find;
+  /** Seconds since this arena began. For a cooldown, keep the time it is over in `state`. */
+  now: number;
 }
 /** What a fact handler gets. `do` already carries the cause, so nobody can forget it. */
 export interface Ctx<V, S> extends Look<V, S> { do: Verbs; random(): number }
@@ -244,12 +262,16 @@ export interface UpgradeDef<V extends Values = any, S = any> {
   action: Action | null;
   elements: Element[];
   values: V;
-  gives?: Tag[]; needs?: Tag[];
+  gives?: Tag[];
+  /** Only offered to a build that can do all of `needs`, and at least one of `needsAny`. */
+  needs?: Tag[]; needsAny?: Tag[];
   /** Chance of being offered, 1 by default. */
   weight?: number;
   unlock?: Unlock;
   /** Private memory, rebuilt at the start of every arena. */
   state?: () => S;
+  /** 0 to 1: how close it is to going off, or how much it has stored. The HUD shows it as a small bar. */
+  meter?: (c: Look<V, S>) => number;
   stats?: (v: Nums<V>) => Mods;
   on?: { [K in keyof Facts]?: (c: Ctx<V, S>, ev: Readonly<Facts[K]>) => void };
   change?: { [K in keyof Plans]?: (c: Look<V, S>, plan: Plans[K]) => void };
@@ -309,6 +331,8 @@ export interface PartDef<V extends Values = any, S = any> extends UpgradeDef<V, 
   weapon?: WeaponDef<ArmUse<V, S>>;
   /** Legs: runs every tick for whichever body has them. */
   move?: (c: Ctx<V, S>, intent: Intent) => void;
+  /** Legs that use Space while it is held. In a titan the stomp then waits until you let go. */
+  holdsJump?: boolean;
   /** Cores leave it out: they change the ult instead. */
   ai?: AttackAi;
 }
@@ -355,20 +379,8 @@ export interface EnemyDef {
   weapon?: WeaponDef;
   start: string;
   /** Named states. Fill in b.intent; return another state's name to change to it. */
-  brain: Record<string, (b: BrainUse) => string | void>;
+  brain: Record<string, (b: Mind) => string | void>;
 }
-export interface BrainUse {
-  body: Actor; target: Actor; intent: Intent; find: Find;
-  /** Seconds in this state. */
-  time: number;
-  range: number; seesTarget: boolean;
-  /** Direction to walk to reach the target around walls. */
-  path: Vec;
-  /** Show an attack coming. */
-  warn(seconds: number): void;
-  random(): number;
-}
-
 export interface BossDef {
   id: BossId;
   name: string; biome: BiomeId;
@@ -407,7 +419,7 @@ export interface ArenaBuilder {
 /** What building an arena produces. Collision and the renderer read the same pieces. */
 export interface ArenaLayout {
   id: string; biome: BiomeId; size: Vec;
-  /** solids[i] is drawn as looks[i]. Its index is its solid id. */
+  /** solids[i] is drawn as looks[i]. Its index is its solid id. The last few have no look: the edge walls, where the backdrop shows something solid. */
   solids: SolidDef[]; looks: string[];
   props: { look: string; at: Vec; yaw: number }[];
   spawns: Record<SpawnKind, Vec[]>;

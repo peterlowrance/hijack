@@ -3,7 +3,7 @@ import { stepDirector } from '../director';
 import { stepTroops, thinkEnemies } from '../enemies';
 import type { InputFrame } from '../input';
 import { drivePlayer, stepPlayer } from '../player';
-import { stepTitans } from '../titan';
+import { stepTitans, thinkTitans } from '../titan';
 import { settle, stepDoomed } from './damage';
 import { stepEffects } from './effects';
 import { stepStatuses } from './status';
@@ -19,6 +19,7 @@ export function stepWorld(w: World, input: InputFrame): void {
   // Everyone decides.
   stepDirector(w);
   thinkEnemies(w);
+  thinkTitans(w);
   thinkBoss(w);
   drivePlayer(w, input);
 

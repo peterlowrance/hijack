@@ -16,6 +16,8 @@ export interface AudioEvent {
   on?: boolean; weak?: boolean; dot?: boolean; frozen?: boolean;
   /** For 'code' keys: which way was typed. */
   dir?: 'up' | 'down' | 'left' | 'right';
+  def?: string; source?: string | null; aim?: Point; seconds?: number;
+  lastInMag?: boolean; deflected?: boolean; strike?: number;
 }
 
 export interface AudioWorld {
@@ -36,6 +38,17 @@ export interface AudioFrame {
   reeling: boolean;
   /** Metres per second through the air; wind rises with it. */
   airSpeed: number;
+  // The rest has no event to go by. Left out, its sound never plays.
+  /** Gun id on foot, titan id in a seat. A change of gun is a swap. */
+  weapon?: string;
+  /** Charge of that weapon, 0..1: the bow being drawn, the railgun winding up. */
+  charge?: number;
+  reloading?: boolean;
+  doorsOpen?: boolean;
+  /** Reward cards are on screen. */
+  choosing?: boolean;
+  /** The pause menu is up. */
+  paused?: boolean;
 }
 
 const TITAN_SHOT: Record<string, SfxId> = {
@@ -65,8 +78,28 @@ const SUSTAINED: Record<string, { loop: SfxId; start: SfxId; stop?: SfxId }> = {
 };
 const HOLD = 0.16;
 
+const DRAW: Record<string, SfxId> = { bow: 'bow_draw', railgun: 't_rail_charge' };
+/** Weapons whose blast has its own sound. */
+const BLAST: Record<string, SfxId> = { grenade: 'grenade_explode', bow: 'bow_explode' };
+/** Seconds: the railgun digs in, the furnace wall burns, the bomber flies. */
+const BRACE = 0.7, WALL_BURNS = 7, ULT_BURNS = 6, HOP = 1.05, METEOR = 1.5;
+/** How far ahead the furnace's wall of fire lands. */
+const WALL_AHEAD = 16;
+/** Drones heard at once, and how long after its last movement one keeps buzzing. */
+const BUZZ = 3, BUZZ_HOLD = 0.25;
+
+interface Drone { key: string; x: number; y: number; z: number; movedAt: number; far: number; on: boolean }
+
 export class AudioCues {
   private held = new Map<string, { until: number; stop?: SfxId; at?: Point }>();
+  /** Loops that end by the clock: key to end time. */
+  private timed = new Map<string, number>();
+  private drones = new Map<number, Drone>();
+  /** The titan the player drives, or drove last. */
+  private titan = '';
+  private weapon: string | undefined;
+  private drawing: SfxId | null = null;
+  private was = { reloading: false, doorsOpen: false, choosing: false, paused: false };
 
   constructor(private engine: AudioEngine, private world: AudioWorld) {}
 
@@ -78,6 +111,9 @@ export class AudioCues {
     switch (e.t) {
       case 'fired': {
         const at = mine(e.by) ? undefined : e.at;
+        if (e.weapon!.endsWith('.power')) { this.power(e, at); break; }
+        // The last round out clicks the gun empty.
+        if (e.lastInMag && mine(e.by)) a.play('dry', { delay: 0.18 });
         const held = SUSTAINED[e.weapon!];
         if (held) this.sustain(`${held.loop}:${e.by}`, held, at);
         else {
@@ -99,6 +135,8 @@ export class AudioCues {
         break;
       }
       case 'died': {
+        const drone = this.drones.get(e.target!);
+        if (drone) { a.stopLoop(drone.key); this.drones.delete(e.target!); }
         if (mine(e.target)) break; // 'mode' to dead and 'ult' speak for the player.
         const at = e.at;
         if (e.frozen) a.play('shatter', { at });
@@ -113,7 +151,11 @@ export class AudioCues {
         break;
       case 'burst':
         if (e.element) a.play(ELEMENT[e.element], { at: e.at });
-        a.play((e.radius ?? 0) >= 6 ? 'explosion' : 'burst_small', { at: e.at });
+        a.play(BLAST[e.source!] ?? ((e.radius ?? 0) >= 6 ? 'explosion' : 'burst_small'), { at: e.at });
+        break;
+      case 'blocked':
+        // Turned back rings higher than stopped dead.
+        a.play('shield_block', { at: mine(e.who) ? undefined : e.at, pitch: e.deflected ? 1.5 : 1 });
         break;
       case 'cone':
         if (e.element) a.play(ELEMENT[e.element], { at: e.at });
@@ -128,7 +170,13 @@ export class AudioCues {
       case 'mode':
         if (e.to === 'latched') a.play('grapple_attach');
         if (e.to === 'titan' && e.from === 'boarding') a.play('seated');
-        if (e.to === 'dead') { a.stopAll(); this.held.clear(); a.play('death'); }
+        if (e.to === 'dead') { a.stopAll(); this.held.clear(); this.timed.clear(); a.play('death'); }
+        // The strike waits for these three to wind up.
+        if (e.to === 'ult') {
+          if (this.titan === 'railgun') a.play('t_rail_charge');
+          else if (this.titan === 'duelist') a.play('titan_melee');
+          else if (this.titan === 'bomber') this.burn('thrust:me', 'thruster', METEOR);
+        }
         break;
       case 'grapple': a.play('grapple_fire'); break;
       case 'hatch':
@@ -136,14 +184,21 @@ export class AudioCues {
         if (e.stage === 'ripping') a.play('hatch_rip');
         if (e.stage === 'thrown') a.play('hatch_throw');
         break;
-      case 'stolen': a.chain(e.chain ?? 1); break;
+      case 'stolen': this.titan = e.def!; a.chain(e.chain ?? 1); break;
       case 'code':
         if (e.result === 'key' && e.dir) a.codeKey(e.dir);
         if (e.result === 'wrong') a.play('wrong_key');
         if (e.result === 'done') { if (e.dir) a.codeKey(e.dir); a.play('code_done', { delay: 0.12 }); }
         break;
-      case 'ult': a.play('ult', { at: where(e.titan) }); break;
+      case 'ult':
+        a.play('ult', { at: where(e.titan) });
+        if (!e.strike && (e.def === 'furnace' || e.def === 'bomber')) this.burn(`fire:${e.titan}`, 'fire_ground', ULT_BURNS, e.at);
+        break;
       case 'eject': a.play('eject'); break;
+      case 'grappleMiss': a.play('dry', { pitch: 1.4 }); break;
+      case 'revived': a.play('heal', { pitch: 0.7 }); break;
+      case 'bossPart': if (e.stage === 'broken') a.play('explosion', { at: e.at }); break;
+      case 'pod': a.play('spawn', { at: e.at, delay: Math.max(0, (e.seconds ?? 0) - 0.55) }); break;
       case 'chainLost': if ((e.count ?? 0) > 1) a.play('chain_lost'); break;
       case 'partRipped': a.play('part_rip'); break;
       case 'move': {
@@ -151,6 +206,7 @@ export class AudioCues {
         const titan = TITAN_SHOT[w.defOf(e.who!)!] || SUSTAINED[w.defOf(e.who!)!];
         if (e.what === 'jump') a.play('jump');
         else if (e.what === 'double') a.play('double_jump');
+        else if (e.what === 'mantle') a.play('step_foot', { pitch: 0.7 });
         else if (e.what === 'dash') a.play(titan ? 'titan_dash' : 'dash');
         else if (e.what === 'land') a.play(titan ? 'land_titan' : 'land');
         break;
@@ -159,20 +215,38 @@ export class AudioCues {
         const def = w.defOf(e.who!)!;
         const heavy = TITAN_SHOT[def] || SUSTAINED[def] || WARNING[def] === 'warn_boss';
         const at = mine(e.who) ? undefined : e.at;
-        if (heavy) a.play('step_titan', { at });
-        else if (!at) a.play('step_foot');
+        if (heavy) {
+          a.play('step_titan', { at });
+          if (!at) a.play('servo', { delay: 0.2 });
+        } else if (!at) a.play('step_foot');
         break;
       }
       case 'stomp':
         a.play('stomp', { at: mine(e.who) ? undefined : e.at });
         break;
       case 'warn': {
-        const id = WARNING[w.defOf(e.who!)!];
+        const def = w.defOf(e.who!)!;
+        const id = WARNING[def];
         if (id) a.play(id, { at: e.at });
+        // A radius means a stomp. Otherwise the coil winds up as the warning ends.
+        if (def === 'railgun' && !e.radius) a.play('t_rail_charge', { at: e.at, delay: e.seconds });
         break;
       }
-      case 'spawned': a.play('spawn', { at: e.at }); break;
-      case 'arena': a.play(e.stage === 'clear' ? 'arena_clear' : 'arena_start'); break;
+      case 'spawned':
+        a.play('spawn', { at: e.at });
+        if (e.def === 'drone') {
+          // Ids start again in each room.
+          const key = `drone:${e.who}`;
+          a.stopLoop(key);
+          this.drones.set(e.who!, { key, x: e.at!.x, y: e.at!.y, z: e.at!.z, movedAt: -1, far: 0, on: false });
+        }
+        break;
+      case 'arena':
+        if (e.stage === 'clear') { a.play('arena_clear'); break; }
+        // The doors shut behind you, then the fight is on.
+        a.play('door_close');
+        a.play('arena_start', { delay: 0.45 });
+        break;
     }
   }
 
@@ -191,12 +265,90 @@ export class AudioCues {
     if (wind > 0) a.loop('wind', 'wind', { gain: wind, pitch: 0.85 + wind * 0.45 });
     else a.stopLoop('wind', 0.25);
 
+    this.hands(f);
+    if (f.doorsOpen && !this.was.doorsOpen) a.play('door_open');
+    if (f.choosing !== undefined && f.choosing !== this.was.choosing) a.play(f.choosing ? 'reward' : 'boon');
+    if (f.paused && !this.was.paused) a.play('pause');
+    this.was.doorsOpen = !!f.doorsOpen;
+    this.was.choosing = !!f.choosing;
+    this.was.paused = !!f.paused;
+    this.buzz();
+
     const now = a.ctx.currentTime;
+    for (const [key, until] of this.timed) {
+      if (now < until) continue;
+      this.timed.delete(key);
+      a.stopLoop(key, 0.3);
+    }
     for (const [key, h] of this.held) {
       if (now < h.until) continue;
       this.held.delete(key);
       a.stopLoop(key);
       if (h.stop) a.play(h.stop, { at: h.at });
+    }
+  }
+
+  /** Swap, reload and draw, from what is in the player's hands. */
+  private hands(f: AudioFrame): void {
+    const a = this.engine;
+    // Climbing in or out of a titan is not a swap: both ends must be guns.
+    if (f.weapon !== this.weapon && GUN_SHOT[f.weapon!] && GUN_SHOT[this.weapon!]) a.play('swap');
+    this.weapon = f.weapon;
+    if (f.reloading && !this.was.reloading) a.play('reload');
+    this.was.reloading = !!f.reloading;
+    const draw = f.charge ? DRAW[f.weapon!] ?? null : null;
+    if (draw === this.drawing) return;
+    if (this.drawing) a.stop(this.drawing);
+    if (draw) a.play(draw);
+    this.drawing = draw;
+  }
+
+  /** A titan's signature move. It arrives as a shot from '<titan>.power'. */
+  private power(e: AudioEvent, at?: Point): void {
+    const a = this.engine;
+    switch (e.weapon!.slice(0, -'.power'.length)) {
+      case 'minigun': a.play('t_minigun_spinup', { at }); break;
+      case 'railgun':
+        // An enemy's charge was already booked by its warning.
+        if (!at) a.play('t_rail_charge');
+        a.play('t_railgun', { at, delay: BRACE });
+        break;
+      case 'furnace': {
+        a.play('t_flame_start', { at });
+        const from = e.at!, aim = e.aim!, flat = WALL_AHEAD / (Math.hypot(aim.x, aim.z) || 1);
+        this.burn(`fire:${e.by}`, 'fire_ground', WALL_BURNS, { x: from.x + aim.x * flat, y: from.y - 4, z: from.z + aim.z * flat });
+        break;
+      }
+      case 'artillery': for (let i = 0; i < 6; i++) a.play('t_missile', { at, delay: i * 0.12 }); break;
+      case 'duelist': a.play('titan_melee', { at }); break;
+      case 'bulwark': a.play('t_shield_charge', { at }); break;
+      case 'tesla': a.play('t_tesla', { at }); break;
+      case 'bomber': this.burn(`thrust:${at ? e.by : 'me'}`, 'thruster', HOP, at); break;
+    }
+  }
+
+  /** A loop that stops by itself. */
+  private burn(key: string, id: SfxId, seconds: number, at?: Point): void {
+    this.engine.loop(key, id, { at });
+    this.timed.set(key, this.engine.ctx.currentTime + seconds);
+  }
+
+  /** The nearest few drones that are moving: a parked, frozen or paused motor is quiet. */
+  private buzz(): void {
+    const a = this.engine, now = a.ctx.currentTime;
+    for (const [id, d] of this.drones) {
+      const p = this.world.defOf(id) === 'drone' ? this.world.posOf(id) : undefined;
+      if (!p) { a.stopLoop(d.key); this.drones.delete(id); continue; }
+      if (p.x !== d.x || p.y !== d.y || p.z !== d.z) { d.x = p.x; d.y = p.y; d.z = p.z; d.movedAt = now; }
+      d.far = d.movedAt >= 0 && now - d.movedAt < BUZZ_HOLD ? a.distance(d) : Infinity;
+    }
+    for (const d of this.drones.values()) {
+      let nearer = 0;
+      if (d.far < Infinity) for (const o of this.drones.values()) if (o.far < d.far) nearer++;
+      const on = d.far < Infinity && nearer < BUZZ;
+      if (on) a.loop(d.key, 'drone_buzz', { at: d });
+      else if (d.on) a.stopLoop(d.key);
+      d.on = on;
     }
   }
 

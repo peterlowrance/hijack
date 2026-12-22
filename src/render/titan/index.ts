@@ -1,9 +1,10 @@
-export { Titan, blueprintFor, disposeBlueprints, sculpt, type DetachedPart } from './titan';
+export { Titan, blueprintFor, disposeBlueprints, levelOfDetail, sculpt, type DetachedPart } from './titan';
 export { TitanAnimator, type TitanEvent } from './animator';
 export type { TitanAction } from './poses';
 export { TITAN_RECIPES, type TitanId } from './recipes';
 export { titanMaterials } from './materials';
 export { Pen } from './pen';
-export type { TitanBlueprint } from './blueprint';
+export { Builder, finish, mirrorPos, type Mounts, type TitanBlueprint } from './blueprint';
+export { digit } from './arms';
 export { SURFACE_ROLES } from './types';
-export type { ArmKind, ArmRecipe, BackKind, LegKind, MaterialFactory, PauldronKind, SurfaceRole, TitanPaint, TitanRecipe, TorsoKind, WeakPointDef } from './types';
+export type { ArmBuild, ArmKind, ArmRecipe, BackKind, LegKind, MaterialFactory, PauldronKind, SeatDef, SeatId, Side, SurfaceRole, TitanPaint, TitanRecipe, TorsoKind, V2, V3, WeakPointDef } from './types';

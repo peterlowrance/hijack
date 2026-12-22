@@ -92,6 +92,11 @@ export class FirstPerson {
   muzzle(world: THREE.PerspectiveCamera, out: THREE.Vector3): THREE.Vector3 {
     if (this.cockpit.root.visible) this.cockpit.muzzle(out);
     else this.hands.muzzle(out);
+    return this.toWorld(world, out);
+  }
+
+  /** Where something in front of the player, in this scene's decimetres, appears to be in the world. Changes `out`. */
+  toWorld(world: THREE.PerspectiveCamera, out: THREE.Vector3): THREE.Vector3 {
     out.multiplyScalar(1 / UNITS_PER_METRE);
     out.x /= this.hands.fovRatio;
     out.y /= this.hands.fovRatio;

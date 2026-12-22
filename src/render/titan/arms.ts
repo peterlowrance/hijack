@@ -2,10 +2,10 @@ import type { Builder, Mounts } from './blueprint';
 import { mirrorPos } from './blueprint';
 import type { Pen } from './pen';
 import { insetPoly, mirrorPoly, rect, type Slice } from './pen';
-import type { ArmKind, ArmRecipe, PauldronKind, Side, SurfaceRole, V3 } from './types';
+import type { ArmBuild, ArmKind, ArmRecipe, PauldronKind, Side, SurfaceRole, V3 } from './types';
 
 /** Curling digit built from bevelled phalanges. Curl is about local x. */
-function digit(pen: Pen, role: SurfaceRole, at: V3, rot: V3, lens: number[], curls: number[], w: number): void {
+export function digit(pen: Pen, role: SurfaceRole, at: V3, rot: V3, lens: number[], curls: number[], w: number): void {
   const step = (i: number) => {
     if (i === lens.length) return;
     pen.at([0, 0, 0], [curls[i], 0, 0], () => {
@@ -102,13 +102,6 @@ function pauldron(b: Builder, kind: PauldronKind, side: Side, at: V3): string | 
   });
   b.socket(`shoulder${side}`, name, mirrorPos([0.1, 0.66, 0], side));
   return name;
-}
-
-interface ArmBuild {
-  upperLen: number;
-  aims: boolean;
-  /** Draws onto the forearm; returns the muzzle in forearm space. */
-  draw: (b: Builder, fore: string, side: Side, mirror: boolean, slim: number) => { muzzle: V3; spin?: string };
 }
 
 /** Armoured forearm sleeve used by every hand-carrying arm. */
@@ -421,17 +414,17 @@ const ARMS: Record<Exclude<ArmKind, 'none'>, ArmBuild> = {
 export function buildArm(b: Builder, side: Side, arm: ArmRecipe, mounts: Mounts): void {
   const shoulderPlate = pauldron(b, arm.pauldron, side, mounts.pauldron);
   // Free hardpoint for boss arms, present on every titan.
-  b.socket(`arm${side}`, 'chest', mirrorPos([mounts.shoulder[0] * 0.72, mounts.shoulder[1] + 0.72, mounts.shoulder[2] - 0.3], side), [0, 0, 0]);
   if (arm.kind === 'none') return;
   const { pen } = b;
   const mirror = side === 'R';
-  const build = ARMS[arm.kind];
+  const build = arm.custom ?? ARMS[arm.kind];
   const L = build.upperLen;
   const slim = b.recipe.torso.kind === 'lean' ? 0.74 : 1;
 
   const upper = b.node(`upperArm${side}`, 'chest', mirrorPos(mounts.shoulder, side));
   const fore = b.node(`foreArm${side}`, upper, [0, -L, 0]);
-  pen.on(upper, mirror, () => {
+  if (build.upper) build.upper(b, upper, mirror);
+  else pen.on(upper, mirror, () => {
     pen.joint([0.05, 0, 0], 0.38 * slim, 0.56 * slim);
     pen.hull('frame', [{ y: -L, w: 0.34 * slim, d: 0.38 * slim }, { y: 0, w: 0.46 * slim, d: 0.5 * slim }], 0.05);
     const lo: Slice = { y: -L * 0.82, w: 0.5 * slim, d: 0.54 * slim, x: 0.05 };

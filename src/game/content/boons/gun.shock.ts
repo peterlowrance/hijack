@@ -2,7 +2,7 @@ import { boon, per } from '../../core/define';
 
 export default boon('gun', 'shock', {
   name: 'Party Line',
-  text: 'Shots arc to {jumps} more enemies for {share%} damage.',
+  text: 'Your gun hits jump as lightning to other enemies. Extra enemies hit: {jumps}, each for {share%} of the damage.',
   values: { jumps: per(1, 1, 5), share: per(0.4, 0.1, 0.8) },
   gives: ['shocked', 'arc'],
   on: {

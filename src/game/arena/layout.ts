@@ -1,5 +1,5 @@
 import type { ArenaDef, ArenaLayout } from '../core/types';
-import { add, scale, vec, yawOf, sub, len, lerp } from '../core/vec';
+import { add, scale, vec, yawOf, sub, len, lerp, type Vec } from '../core/vec';
 import type { SolidDef } from '../collision/solids';
 
 /** Run an arena's build once. The simulation takes the solids; the renderer draws the same ones. */
@@ -25,8 +25,16 @@ export function layoutArena(def: ArenaDef): ArenaLayout {
     spawn: (kind, at) => plan.spawns[kind].push(at),
     door: (at, yaw) => plan.doors.push({ at, yaw }),
   });
+  // Solid edges, where the backdrop shows ships, tanks or cliffs. In Sky City the edge is a drop.
+  if (def.biome !== 'skycity') plan.solids.push(...edges(def.size));
   return plan;
 }
+
+const HIGH = 5, THICK = 2;
+const edges = ({ x, z }: Vec): SolidDef[] => [1, -1].flatMap((s) => [
+  { c: vec(s * (x / 2 + THICK), HIGH, 0), h: vec(THICK, HIGH, z / 2 + THICK * 2), tag: 'wall' as const },
+  { c: vec(0, HIGH, s * (z / 2 + THICK)), h: vec(x / 2 + THICK * 2, HIGH, THICK), tag: 'wall' as const },
+]);
 
 /** Problems that would spoil a fight in this arena, in plain words. Empty when it is fine. */
 export function arenaProblems(a: ArenaLayout): string[] {

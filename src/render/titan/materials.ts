@@ -51,7 +51,7 @@ export function titanMaterials(recipe: TitanRecipe, family: 'enemy' | 'hero' = '
     else if (role === 'glow') m = inkMaterial(role, { ramp: family, color: paint.glow, core: 0.82, parts: true });
     else if (role === 'glass') m = inkMaterial(role, { ramp: family, opacity: 0.16 });
     else {
-      const colors = role === 'armourDark' ? paint.dark ?? paint.body : paint.body;
+      const colors = (role === 'armourDark' ? paint.dark : role === 'frame' ? paint.frame : null) ?? paint.body;
       m = inkMaterial(role, { ramp: family, colors, parts: true, value: role === 'frame' ? 0 : paint.value });
       if (paint.biomes) repaint(m, colors, paint.biomes);
     }

@@ -1,0 +1,342 @@
+import * as THREE from 'three';
+import type { SimEvent } from '../game/core/events';
+import { BOSSES, type BossId } from '../game/core/vocab';
+import type { WorldView } from '../game/core/world';
+import { LooseParts } from './loose';
+import { bolt, Looks, prepareModels, type PartModel } from './models';
+import { between, clamp01, ease, findBody, floorUnder, inside, LedgeEase, shotReach, wrap, type Body, type Frame, type ViewPart } from './part';
+import { blueprintFor, sculpt, Titan, TITAN_RECIPES, titanMaterials, type MaterialFactory, type SurfaceRole, type TitanAction, type TitanRecipe } from './titan';
+
+/** Weapons that keep going while the trigger is down, and the kick or swing of the others. */
+const SUSTAINED = new Set(['minigun', 'furnace', 'tesla', 'stormcaller']);
+const SHOT_ACTION: Record<string, TitanAction> = { duelist: 'swing' };
+const ACTIONS: ReadonlySet<string> = new Set<TitanAction>(['punch', 'swing', 'lunge', 'bash', 'salvo', 'sweep', 'leap', 'shake']);
+/** The moment both fists of a 'pound' hit the ground, as a share of the whole action. */
+const POUND_LANDS = 0.6;
+const recipeOf = (a: Body): TitanRecipe => (a.kind === 'boss' ? Looks.bosses.get(a.def).recipe : TITAN_RECIPES[a.def as keyof typeof TITAN_RECIPES]) as TitanRecipe;
+/** Everything that can walk in here. The Colossus is no titan: see bosses.ts. */
+const everyBody = (): TitanRecipe[] => [...Object.values(TITAN_RECIPES), ...BOSSES.filter((id) => id !== 'colossus').map((id: BossId) => Looks.bosses.get(id).recipe)] as TitanRecipe[];
+/** Armour falls off as the hull goes. */
+const SHED = [0.75, 0.5, 0.25];
+/** Seconds a dead boss takes to go limp, and to hit the ground. */
+const LIMP = 0.8, FALL = 1.1;
+
+interface Entry {
+  id: number;
+  model: Titan;
+  skins: MaterialFactory;
+  body: Body;
+  firedAt: number;
+  flash: number;
+  actAt: number;
+  /** Tick the ult it is winding up goes off. */
+  ultAt: number | null;
+  shed: number;
+  /** Drawn only as a shadow: the player is inside. */
+  mine: boolean;
+  aim: THREE.Vector3;
+  /** Boss parts bolted on: a boss's own, or the player's on a titan they drive. */
+  parts: ReadonlyMap<string, PartModel>;
+  crest: THREE.Group | null;
+  /** Seconds since a boss died: it topples onto its back. */
+  down: number;
+  ledge: LedgeEase;
+}
+
+export interface TitanSteps {
+  /** A foot has come down, or a body has. `strength` 1 is one ordinary step. */
+  footfall(who: number, at: THREE.Vector3, strength: number): void;
+}
+
+const eye = new THREE.Vector3(), centre = new THREE.Vector3();
+
+/** The mast that marks an elite titan from far away: a rod through ever smaller discs. */
+function eliteCrest(): THREE.Group {
+  const g = sculpt(titanMaterials(Looks.bosses.get('stormcaller').recipe, 'hero'), (p) => {
+    p.box('armourDark', 0.4, 0.36, 0.4);
+    p.cyl('frame', 0.1, 0, 1.5, 8);
+    for (let i = 0; i < 4; i++) p.cyl('armour', 0.36 - i * 0.06, 0.4 + i * 0.26, 0.5 + i * 0.26, 14);
+    p.at([0, 1.6, 0], [0, 0, 0], () => p.ball('glow', 0.18, 10));
+  });
+  return g;
+}
+function dropCrest(g: THREE.Group): void {
+  g.removeFromParent();
+  for (const c of g.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) { c.geometry.dispose(); c.material.dispose(); }
+}
+
+/** Titans and bosses, their armour coming off, and the loose pieces. */
+export class TitansView implements ViewPart {
+  readonly group = new THREE.Group();
+  readonly loose = new LooseParts();
+  steps: TitanSteps = { footfall: () => {} };
+  private readonly entries = new Map<number, Entry>();
+  /** Same shaders as the real thing, but they leave no ink: only a shadow. */
+  private readonly unseen = new Map<string, MaterialFactory>();
+  private w: WorldView | null = null;
+
+  constructor() {
+    this.group.add(this.loose.group);
+  }
+
+  /** Builds the geometry of every titan, boss and boss part behind the loading screen; the first of each kind would stutter otherwise. */
+  prepare(): void {
+    for (const r of everyBody()) blueprintFor(r);
+    prepareModels();
+  }
+
+  /** Every titan standing in a row, for the loading screen to push onto the GPU. Remove it afterwards. */
+  parade(): THREE.Group {
+    const row = new THREE.Group();
+    for (const r of everyBody()) {
+      const t = new Titan(r, titanMaterials(r));
+      t.root.traverse((o) => { o.frustumCulled = false; });
+      row.add(t.root);
+    }
+    return row;
+  }
+
+  private make(a: Body): Entry {
+    const recipe = recipeOf(a), skins = titanMaterials(recipe), model = new Titan(recipe, skins);
+    model.root.scale.setScalar(a.height / 6);
+    model.root.rotation.y = this.heading(a);
+    model.root.position.set(a.pos.x, a.pos.y, a.pos.z);
+    const elite = !a.boss && a.fitted.some(({ def }) => def.kind === 'elite');
+    const e: Entry = {
+      id: a.id, model, skins, body: a, firedAt: -1e9, flash: 0, actAt: a.act.at, ultAt: null, shed: 0, mine: false,
+      aim: new THREE.Vector3(), parts: a.boss ? bolt(model, a.boss.parts.map((p) => p.id), 'live') : new Map(), crest: elite ? eliteCrest() : null,
+      down: 0, ledge: new LedgeEase(),
+    };
+    if (e.crest) model.attach('back', e.crest);
+    model.anim.ground = (x, z) => floorUnder(this.w, x, e.body.pos.y + 1.6, z, e.body.pos.y);
+    model.anim.aim = e.aim;
+    model.anim.onEvent = (ev) => {
+      if (ev.type === 'footfall') this.steps.footfall(e.id, ev.position, ev.strength);
+      else if (ev.type === 'collapse' || ev.type === 'slam') this.steps.footfall(e.id, ev.position, 2.2 * ev.strength);
+    };
+    model.anim.settle();
+    this.group.add(model.root);
+    this.entries.set(a.id, e);
+    return e;
+  }
+
+  private heading(a: Body): number {
+    return (a.titan ? a.titan.legYaw : a.yaw) + Math.PI;
+  }
+
+  event(ev: SimEvent, w: WorldView): void {
+    this.w = w;
+    switch (ev.t) {
+      case 'fired': {
+        const e = this.entries.get(ev.by);
+        if (!e) break;
+        if (ev.weapon !== e.body.def) { e.parts.get(ev.weapon)?.fire(shotReach(w, ev.at, ev.aim, ev.by)); break; }
+        e.firedAt = w.tick;
+        if (!SUSTAINED.has(ev.weapon)) e.model.anim.play(SHOT_ACTION[ev.weapon] ?? 'fire');
+        break;
+      }
+      case 'hit': {
+        const e = this.entries.get(ev.target);
+        if (e && !ev.dot) e.flash = Math.max(e.flash, ev.weak ? 0.9 : Math.min(0.7, 0.2 + ev.amount / 200));
+        break;
+      }
+      case 'kneel': this.push(ev.titan, 0.8); break;
+      case 'stomp': this.entries.get(ev.who)?.model.anim.stomp(); break;
+      case 'hatch': {
+        const e = this.entries.get(ev.titan);
+        if (!e) break;
+        const yaw = e.model.root.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
+        if (ev.stage === 'open') { this.hatch(e, true); this.loose.fling(e.model.detach('hatch'), { x: fx * 7 + fz * 3, y: 11, z: fz * 7 - fx * 3 }, 9); }
+        // Flung whole, not with the 'throwPilot' animation: by now the player is inside and the titan leaves no ink.
+        if (ev.stage === 'thrown') this.loose.fling(e.model.detach('pilot'), { x: fx * 9 - fz * 6, y: 8, z: fz * 9 + fx * 6 }, 8);
+        break;
+      }
+      case 'died': {
+        const e = this.entries.get(ev.target);
+        // A boss stays as the wreck you climb.
+        if (!e || ev.kind === 'boss') break;
+        this.scatter(e);
+        this.remove(e);
+        break;
+      }
+    }
+  }
+
+  private push(id: number, strength: number): void {
+    const e = this.entries.get(id);
+    if (e) e.model.anim.stagger(eye.set(-Math.sin(e.model.root.rotation.y), 0, -Math.cos(e.model.root.rotation.y)), strength);
+  }
+
+  /** Throws a few big plates out of an exploding titan. */
+  private scatter(e: Entry): void {
+    this.reveal(e);
+    const { plates } = e.model, n = Math.min(4, plates.length), step = Math.max(1, Math.floor(plates.length / 4));
+    for (let i = 0; i < n; i++) this.shedPlate(e, plates[i * step], 13);
+  }
+
+  private shedPlate(e: Entry, plate: string, force: number): void {
+    const part = e.model.detach(plate);
+    if (!part) return;
+    const { x, y, z } = e.model.root.position;
+    centre.subVectors(part.centre, eye.set(x, y + 3, z)).setY(0).normalize();
+    this.loose.fling(part, { x: centre.x * force * 0.7, y: force * 0.75, z: centre.z * force * 0.7 }, 7);
+  }
+
+  private remove(e: Entry): void {
+    this.entries.delete(e.id);
+    e.model.dispose();
+    // Its materials are not disposed: plates still in the air are drawn with them.
+    for (const p of e.parts.values()) p.dispose();
+    if (e.crest) dropCrest(e.crest);
+  }
+
+  private skin(e: Entry, skins: MaterialFactory): void {
+    for (const [role, mesh] of e.model.meshes) mesh.material = skins(role as SurfaceRole);
+    for (const p of e.parts.values()) p.visible = !e.mine;
+    if (e.crest) e.crest.visible = !e.mine;
+  }
+
+  private reveal(e: Entry): void {
+    if (!e.mine) return;
+    e.mine = false;
+    this.skin(e, e.skins);
+  }
+
+  private hide(e: Entry, w: WorldView): void {
+    // What the player tore off bosses rides on every titan they take. It shows once they are out of it again.
+    if (!e.parts.size) e.parts = bolt(e.model, w.player.holder.owned.filter((o) => o.def.kind === 'part').map((o) => o.def.id), 'bolted');
+    e.mine = true;
+    const { recipe } = e.model;
+    let ghost = this.unseen.get(recipe.id);
+    if (!ghost) {
+      const inks = titanMaterials(recipe, 'hero');
+      ghost = (role) => { const m = inks(role); m.colorWrite = m.depthWrite = false; return m; };
+      this.unseen.set(recipe.id, ghost);
+    }
+    this.skin(e, ghost);
+  }
+
+  /** While the player's hands hold the hatch, the one on the titan is gone. */
+  private hatch(e: Entry, on: boolean): void {
+    if (e.model.isAttached('hatch')) e.model.node('hatch').scale.setScalar(on ? 1 : 0);
+  }
+
+  sync(f: Frame): void {
+    const { w } = f, { mode } = w.player;
+    this.w = w;
+    const seat = inside(w) ? w.player.pilot.seat : null, ripped = mode.k === 'latched' && mode.rip > 0 ? mode.titan : null;
+    for (const a of w.actors as readonly Body[]) {
+      if (!a.titan || a.def === 'colossus') continue;
+      const e = this.entries.get(a.id) ?? this.make(a);
+      e.body = a;
+      const mine = seat === a;
+      if (mine && !e.mine) this.hide(e, w);
+      else if (!mine && e.mine) this.reveal(e);
+      if (!a.boss) this.hatch(e, a !== ripped);
+      this.pose(e, a, f);
+    }
+    for (const e of this.entries.values()) if (!findBody(w, e.id)) this.remove(e);
+    this.loose.sync(f);
+  }
+
+  /** Over backwards, so its chest and its parts end up on top, where the boxes to climb are. */
+  private topple(e: Entry, a: Body, dt: number): void {
+    const { root, anim } = e.model, k = a.height / 11;
+    e.down += dt;
+    // Before `lay`, which reads the turn back: in the usual order a body facing south would come back upside down.
+    root.rotation.order = 'YXZ';
+    // The boxes were measured from a body lying at rest, whatever this one was doing when it died.
+    anim.lay(clamp01(e.down / LIMP));
+    const t = Math.min(1, e.down / FALL), fall = t * t * (1 + 0.12 * Math.sin(Math.PI * t));
+    root.rotation.y += wrap(a.yaw + Math.PI - root.rotation.y) * (1 - Math.exp(-7 * dt));
+    root.rotation.x = -(Math.PI / 2) * fall;
+    // It lies along its own length, feet to the front.
+    root.position.x -= Math.sin(a.yaw) * 7.2 * k * fall;
+    root.position.z -= Math.cos(a.yaw) * 7.2 * k * fall;
+    root.position.y += 2.1 * k * fall;
+    e.model.flash(0);
+    // Torn loose by the fall: from here on they lie on the wreck. See bosses.ts.
+    for (const p of e.parts.values()) { p.state = 'dead'; p.visible = a.boss.wreck === null; }
+  }
+
+  private pose(e: Entry, a: Body, f: Frame): void {
+    const { w, gameDt } = f, { root, anim } = e.model;
+    between(a, f.alpha, root.position);
+    root.position.y = e.ledge.at(root.position.y, a, gameDt);
+    if (a.boss && !a.alive) { this.topple(e, a, gameDt); return; }
+    root.rotation.y += wrap(this.heading(a) - root.rotation.y) * (1 - Math.exp(-16 * gameDt));
+    const cp = Math.cos(a.pitch);
+    e.aim.set(
+      root.position.x - Math.sin(a.yaw) * cp * 40, root.position.y + a.eye + Math.sin(a.pitch) * 40, root.position.z - Math.cos(a.yaw) * cp * 40,
+    );
+    const frozen = a.status.has('frozen');
+    anim.firing = SUSTAINED.has(a.def) && w.tick - e.firedAt < 14;
+    anim.kneeling = a.alive && w.tick < a.kneelUntil;
+    anim.brace = a.titan.braced || a.ultAt !== null;
+    anim.block = a.def === 'bulwark' && a.volumes.some((v) => v.part === 'shield');
+    anim.hatch = a.titan.hatch === 'ripping' ? 0.25 : 0;
+    if (a.act.at !== e.actAt) {
+      e.actAt = a.act.at;
+      if (a.act.id === 'stomp') anim.stomp();
+      else if (ACTIONS.has(a.act.id)) anim.play(a.act.id as TitanAction, a.act.ticks > 0 ? a.act.ticks / 60 : undefined);
+    }
+    // A boss raises both fists while its ult winds up and brings them down on the strike.
+    if (a.boss && a.ultAt !== null && a.ultAt !== e.ultAt) anim.play('pound', Math.max(0.5, (a.ultAt - w.tick) / 60) / POUND_LANDS);
+    e.ultAt = a.ultAt;
+    if (a.alive && !e.mine && e.shed < SHED.length && a.hp < a.maxHp * SHED[e.shed]) {
+      e.shed++;
+      const { plates } = e.model;
+      if (plates.length > 3) this.shedPlate(e, plates[(a.id * 5 + e.shed * 7) % plates.length], 6);
+    }
+    e.flash = ease(e.flash, 0, 11, gameDt);
+    const glare = Math.max(e.flash, frozen ? 0.5 : 0, a.doomAt !== null && a.alive && w.tick % 20 < 5 ? 0.35 : 0), white = glare < 0.01 ? 0 : glare;
+    if (!e.mine) {
+      e.model.flash(white);
+      for (const p of e.parts.values()) {
+        if (a.boss) p.state = a.boss.weak.some((x) => x.part === p.id && x.brokenUntil > w.tick) ? 'dead' : 'live';
+        p.flash(white);
+        p.update(gameDt);
+      }
+    }
+    if (a.boss) Looks.bosses.get(a.def).move?.((name) => e.model.node(name), f.time);
+    // Frozen solid: hold the pose. The feet still follow if something drags it.
+    if (!frozen) anim.update(gameDt);
+  }
+
+  /** The end of a titan's barrel in the world, taking turns between two. False if it is not drawn. */
+  muzzle(id: number, out: THREE.Vector3): boolean {
+    const e = this.entries.get(id);
+    if (!e) return false;
+    const { sockets } = e.model, side = Math.floor(e.firedAt / 6) % 2 ? 'L' : 'R';
+    const s = sockets.get(`muzzle${side}`) ?? sockets.get('muzzleR') ?? sockets.get('muzzleL') ?? sockets.get(`rack${side}`);
+    if (!s) return false;
+    s.getWorldPosition(out);
+    return true;
+  }
+
+  /** Where a boss part bolted to a body fires from. False if that body does not wear it. */
+  partMuzzle(id: number, part: string, out: THREE.Vector3): boolean {
+    const p = this.entries.get(id)?.parts.get(part);
+    if (!p) return false;
+    p.muzzle(out);
+    return true;
+  }
+
+  /** Middle of a titan's chest, for smoke and sparks. */
+  chest(id: number, out: THREE.Vector3): boolean {
+    const e = this.entries.get(id);
+    if (!e) return false;
+    e.model.node('chest').getWorldPosition(out);
+    return true;
+  }
+
+  clear(): void {
+    for (const e of [...this.entries.values()]) this.remove(e);
+    this.loose.clear();
+  }
+
+  dispose(): void {
+    this.clear();
+    this.group.removeFromParent();
+  }
+}

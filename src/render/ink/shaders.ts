@@ -334,6 +334,8 @@ void main() {
     float worn = inkNoise(uv * 0.11 + 7.0) * 0.65 + inkNoise(uv * 0.31) * 0.35;
     tone += (worn - 0.5 + (streak - 0.5) * 0.35 * uHatch) * uPatch;
 
+    // Below about -0.3 the curve that follows turns round, and black would print white.
+    tone = max(tone, 0.0);
     float shaded = mix(0.65 * tone / (tone + 0.3) - 0.06, tone * 0.94, uStudio);
     float soft = mix(shaded, tone, sh.y);
     float crisp = mix(shaded, tone, sh.x);

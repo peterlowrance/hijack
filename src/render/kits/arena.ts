@@ -12,6 +12,7 @@ export interface ArenaOptions { seed?: number; debris?: DebrisLimits }
 /** Longest stretch of building between two breaths, in milliseconds. */
 const SLICE = 10;
 
+const reach = new THREE.Sphere();
 type Batched = 'main' | 'accent';
 interface Piece { key: string; place: THREE.Matrix4 }
 
@@ -73,7 +74,8 @@ export class ArenaView {
 
   /** Builds everything at once, which blocks for a few frames. In the game, use `load`. */
   constructor(readonly plan: ArenaPlan, private readonly assets: KitAssets, options: ArenaOptions = {}, atOnce = true) {
-    this.boxes = plan.solids.map((s) => { const m = placeOf(s); return { m, inv: m.clone().invert(), s }; });
+    // The edge walls have no look: the backdrop is what you see there.
+    this.boxes = plan.solids.slice(0, plan.looks.length).map((s) => { const m = placeOf(s); return { m, inv: m.clone().invert(), s }; });
     if (atOnce) for (const _ of this.assemble(options));
   }
 
@@ -110,7 +112,7 @@ export class ArenaView {
     };
     const drawn = (f: (pen: Pen) => void) => (): Pen => { const pen = new Pen(atlas); f(pen); return pen; };
 
-    for (const [i, s] of plan.solids.entries()) {
+    for (const [i, { s }] of this.boxes.entries()) {
       yield;
       const look = plan.looks[i], size = { w: s.h.x * 2, h: s.h.y * 2, d: s.h.z * 2 };
       const place = this.boxes[i].m;
@@ -175,6 +177,8 @@ export class ArenaView {
     for (const [name, pen] of sections) put(`edge|${name}`, new THREE.Matrix4(), () => pen);
 
     yield* this.build(baked, far, rnd);
+    const air = kit.air?.(plan.size);
+    if (air) { this.group.add(air); this.owned.push(air.geometry, air.material); }
     this.debris = new Debris(chunkSets.values(), atlas, assets.materials, this.groundAt, options.debris ?? { chunks: 220, bits: 420 });
     this.group.add(this.debris.group);
     yield;
@@ -210,6 +214,8 @@ export class ArenaView {
       for (const k of keys) {
         const g = bucketGeometry(bucket(k));
         geometry.set(k, mesh.addGeometry(g));
+        // Worked out here, a piece at a time. Left alone, three.js does all of them during the first picture.
+        mesh.getBoundingSphereAt(geometry.get(k), reach);
         g.dispose();
         yield;
       }

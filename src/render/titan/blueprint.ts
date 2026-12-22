@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Pen } from './pen';
 import { SURFACE_ROLES } from './types';
-import type { ArmDef, LegDef, NodeDef, PistonDef, Side, SocketDef, SurfaceRole, TitanRecipe, V3, WeakPointDef } from './types';
+import type { ArmDef, LegDef, NodeDef, PistonDef, SeatDef, SeatId, Side, SocketDef, SurfaceRole, TitanRecipe, V3, WeakPointDef } from './types';
 
 /** Where the modules a torso carries get bolted on, in chest space. */
 export interface Mounts {
@@ -52,6 +52,17 @@ export class Builder {
 
   socket(name: string, node: string, pos: V3, rot: V3 = [0, 0, 0]): void {
     this.sockets.push({ name, node, pos, rot });
+  }
+
+  /**
+   * A place for a torn-off boss part. The first call for a seat wins, so a recipe
+   * or a body of its own can claim one before the kit fills in the rest.
+   * Arms stand on their seat with +y up and fire along +z. Cores and shins point
+   * +z away from the body. A foot seat is on the sole, +z towards the toes.
+   */
+  seat(id: SeatId, { node = 'chest', pos, rot = [0, 0, 0], scale = 1 }: SeatDef): void {
+    if (this.sockets.some((s) => s.name === `seat:${id}`)) return;
+    this.sockets.push({ name: `seat:${id}`, node, pos, rot, scale });
   }
 
   weak(name: string, node: string, pos: V3, radius: number, kind: 'rip' | 'shoot'): void {

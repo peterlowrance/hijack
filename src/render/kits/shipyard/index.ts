@@ -121,7 +121,7 @@ export const SHIPYARD: Kit = {
     walkway: deck(WINTER, true),
     platform: deck(WINTER, false),
     barrier,
-    // Drawn at their own size: give them boxes of 0.9 x 10 x 0.9 and 0.9 x 1 x 0.9.
+    // Drawn at their own size, for boxes of 0.9 x 10 x 0.9 and 0.9 x 1 x 0.9
     floodlight, bollard,
   },
   breakables: {
@@ -129,7 +129,7 @@ export const SHIPYARD: Kit = {
     ice: { draw: ice, chunks: 12, bits: 'ice' },
   },
   props: {
-    gantry, floodlight, chain: chains, anchor, propeller, snowdrift, bollard, cables,
+    gantry, chain: chains, anchor, propeller, snowdrift, cables,
     reel: cableReel, icicles: icicleRow,
     crane: (pen) => crane(pen, 14, 22, 15, 9),
   },

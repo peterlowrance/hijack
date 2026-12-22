@@ -32,7 +32,7 @@ export const TITAN_RECIPES = {
     id: 'artillery', name: 'Artillery',
     torso: { kind: 'bulk', width: 0.78 }, legs: { kind: 'pillar', bulk: 1.06 },
     armR: { kind: 'claw', pauldron: 'none' }, armL: { kind: 'claw', pauldron: 'none' },
-    back: { kind: 'racks' }, stance: { hipHeight: 2.4, spread: 1.65, lean: 0.02, crouch: 0.45 },
+    back: { kind: 'racks' }, seats: { arm0: { pos: [-1.05, 2.1, 0.55] }, arm1: { pos: [1.05, 2.1, 0.55] } }, stance: { hipHeight: 2.4, spread: 1.65, lean: 0.02, crouch: 0.45 },
     paint: { body: [0x12160a, 0x47541f, 0x8a9a4a, 0xf0ecd2], glow: 0xffe27a, value: 0.08 },
   },
   duelist: {
@@ -60,7 +60,7 @@ export const TITAN_RECIPES = {
     id: 'bomber', name: 'Bomber',
     torso: { kind: 'lean', width: 1.12 }, legs: { kind: 'strider', bulk: 1.2, reverse: true },
     armR: { kind: 'bombs', pauldron: 'bombs' }, armL: { kind: 'bombs', pauldron: 'bombs' },
-    back: { kind: 'jets' }, stance: { hipHeight: 2.75, spread: 1.15, lean: 0.12, crouch: 0.2 },
+    back: { kind: 'jets' }, seats: { core0: { pos: [0, 0.62, -1.15], rot: [0.25, Math.PI, 0], scale: 0.95 } }, stance: { hipHeight: 2.75, spread: 1.15, lean: 0.12, crouch: 0.2 },
     paint: { body: [0x11102c, 0x8c2a3c, 0xee5a3a, 0xffc436], glow: 0xfff0a0, value: 0.08 },
   },
 } as const satisfies Record<string, TitanRecipe>;

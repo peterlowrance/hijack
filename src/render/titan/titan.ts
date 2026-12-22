@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { TitanAnimator } from './animator';
 import { buildArm } from './arms';
 import { buildBack } from './back';
-import { Builder, finish, type TitanBlueprint } from './blueprint';
+import { Builder, finish, type Mounts, type TitanBlueprint } from './blueprint';
 import { buildLegs } from './legs';
 import { Pen } from './pen';
 import { buildTorso } from './torso';
 import { setInkFlash } from '../ink';
 import { SURFACE_ROLES } from './types';
-import type { MaterialFactory, SurfaceRole, TitanRecipe, WeakPointDef } from './types';
+import type { MaterialFactory, SeatId, SurfaceRole, TitanRecipe, V3, WeakPointDef } from './types';
 
 const blueprints = new Map<string, TitanBlueprint>();
 
@@ -20,14 +20,28 @@ const COARSE_BEYOND = 26;
 
 function draw(b: Builder): Builder {
   const { recipe } = b;
+  for (const [id, seat] of Object.entries(recipe.seats ?? {})) b.seat(id as SeatId, seat);
   b.node('hips', null, [0, recipe.stance.hipHeight, 0]);
-  buildLegs(b);
+  (recipe.legs.custom ?? buildLegs)(b);
   b.node('chest', 'hips', [0, 0.42, 0]);
-  const mounts = buildTorso(b);
+  const mounts = (recipe.torso.custom ?? buildTorso)(b);
   buildArm(b, 'L', recipe.armL, mounts);
   buildArm(b, 'R', recipe.armR, mounts);
   buildBack(b, mounts);
+  seats(b, mounts);
   return b;
+}
+
+/** Room for up to three boss parts of each slot, wherever the recipe has not said otherwise. */
+function seats(b: Builder, m: Mounts): void {
+  const [x, y, z] = m.shoulder;
+  b.seat('arm0', { pos: [-x * 0.86, y + 0.55, z - 0.05], scale: 1.2 });
+  b.seat('arm1', { pos: [x * 0.86, y + 0.55, z - 0.05], scale: 1.2 });
+  b.seat('arm2', { pos: [0, m.deck[1] + 0.3, m.deck[2] - 0.3] });
+  const back: V3 = b.nodes.find((n) => n.name === 'reactor')?.pos ?? m.back;
+  b.seat('core0', { pos: [back[0], back[1], back[2] - 0.12], rot: [0, Math.PI, 0] });
+  b.seat('core1', { pos: [-0.95, back[1] - 0.45, back[2] + 0.2], rot: [0, Math.PI + 0.35, 0], scale: 0.75 });
+  b.seat('core2', { pos: [0.95, back[1] - 0.45, back[2] + 0.2], rot: [0, Math.PI - 0.35, 0], scale: 0.75 });
 }
 
 /** Geometry and rig for a recipe, built once and shared by every instance. */
@@ -52,6 +66,24 @@ export interface DetachedPart {
   centre: THREE.Vector3;
   radius: number;
   dispose(): void;
+}
+
+/**
+ * Shadows are always cast by the coarse half of the geometry, and a distant
+ * machine is drawn with it. A material that leaves no colour (the player's own
+ * titan) draws nothing at all. The geometry is shared, so the range is put back.
+ */
+export function levelOfDetail(mesh: THREE.SkinnedMesh, geometry: THREE.BufferGeometry, n: { full: number; coarse: number }, root: THREE.Object3D): void {
+  const full = () => geometry.setDrawRange(0, n.full);
+  mesh.onBeforeShadow = () => geometry.setDrawRange(n.full, n.coarse);
+  mesh.onBeforeRender = (_renderer, _scene, camera, _geometry, material) => {
+    if (!material.colorWrite) return geometry.setDrawRange(n.full, 0);
+    const at = root.matrixWorld.elements;
+    const eye = camera.matrixWorld.elements;
+    const away = Math.hypot(at[12] - eye[12], at[13] - eye[13], at[14] - eye[14]) / camera.projectionMatrix.elements[5];
+    if (away > COARSE_BEYOND * root.scale.y) geometry.setDrawRange(n.full, n.coarse);
+  };
+  mesh.onAfterRender = mesh.onAfterShadow = full;
 }
 
 /** One titan: at most one draw call per surface role, all on a shared skeleton. */
@@ -82,6 +114,7 @@ export class Titan {
       o.name = `socket:${s.name}`;
       o.position.set(...s.pos);
       o.rotation.set(...s.rot);
+      o.scale.setScalar(s.scale ?? 1);
       this.nodes.get(s.node).add(o);
       this.sockets.set(s.name, o);
     }
@@ -95,29 +128,11 @@ export class Titan {
       mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 3.5, 0), 10);
       mesh.castShadow = role !== 'glass' && role !== 'glow';
       mesh.receiveShadow = role !== 'glow';
-      this.levelOfDetail(mesh, geometry, bp.detail.get(role));
+      levelOfDetail(mesh, geometry, bp.detail.get(role), this.root);
       this.root.add(mesh);
       this.meshes.set(role, mesh);
     }
     this.anim = new TitanAnimator(this);
-  }
-
-  /**
-   * Shadows are always cast by the coarse half of the geometry, and a distant
-   * titan is drawn with it. A material that leaves no colour (the player's own
-   * titan) draws nothing at all. The geometry is shared, so the range is put back.
-   */
-  private levelOfDetail(mesh: THREE.SkinnedMesh, geometry: THREE.BufferGeometry, n: { full: number; coarse: number }): void {
-    const full = () => geometry.setDrawRange(0, n.full);
-    mesh.onBeforeShadow = () => geometry.setDrawRange(n.full, n.coarse);
-    mesh.onBeforeRender = (_renderer, _scene, camera, _geometry, material) => {
-      if (!material.colorWrite) return geometry.setDrawRange(n.full, 0);
-      const at = this.root.matrixWorld.elements;
-      const eye = camera.matrixWorld.elements;
-      const away = Math.hypot(at[12] - eye[12], at[13] - eye[13], at[14] - eye[14]) / camera.projectionMatrix.elements[5];
-      if (away > COARSE_BEYOND * this.root.scale.y) geometry.setDrawRange(n.full, n.coarse);
-    };
-    mesh.onAfterRender = mesh.onAfterShadow = full;
   }
 
   node(name: string): THREE.Bone {
@@ -126,7 +141,9 @@ export class Titan {
     return n;
   }
 
+  /** Still there. Also false for something this body never had. */
   isAttached(name: string): boolean {
+    if (!this.nodes.has(name)) return false;
     for (let n: string | null = name; n; n = this.blueprint.parents.get(n)) {
       if (this.gone.has(n)) return false;
     }

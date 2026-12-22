@@ -160,6 +160,7 @@ describe('Second Heart (icebreaker.encore)', () => {
     const { w, me } = scene(...ups);
     const titan = add(w, 'titan', vec(0, 0, 0), 900), boss = add(w, 'boss', vec(14, 0, 0), 9000);
     takeTitan(w, titan);
+    me.chain = 0;                                      // landing between two strikes would change the bonus
     let finished = 0;
     castUlt(w, titan, Content.titans.get('minigun').ult, () => { finished++; leaveTitan(w, titan); destroy(w, titan, me); });
     run(w, 2);
@@ -325,8 +326,8 @@ describe('firing', () => {
 });
 
 describe('determinism', () => {
-  /** A scripted brawl with a random build. Returns the hash of every tick. */
-  const brawl = (seed: number) => {
+  /** A scripted brawl with a random build. Returns the hash of every tick if asked to. */
+  const brawl = (seed: number, hashing = true) => {
     const r = new Rng(seed, 'test'), { w, me, pilot } = scene();
     w.rng.combat = new Rng(seed, 'combat');
     pilot.hp = pilot.maxHp = 1e6;
@@ -347,7 +348,8 @@ describe('determinism', () => {
         tell(w, me, 'dash', { from: at, to: vec(), passed: mobs.slice(0, 4) }); tell(w, me, 'grapple', { target: titan, at });
       }
       stepWorld(w, NO_INPUT);
-      hashes.push(hashWorld(w));
+      if (hashing) hashes.push(hashWorld(w));
+      w.events.length = 0;
     }
     return { hashes, w };
   };
@@ -358,15 +360,13 @@ describe('determinism', () => {
     expect(brawl(43).hashes[239]).not.toBe(a[239]);
   });
 
-  it('200 random builds never run away or break a number', () => {
-    let peak = 0;
-    for (let seed = 1; seed <= 200; seed++) {
-      const { w } = brawl(seed);
-      expect(w.peak, `seed ${seed}`).toBeLessThan(4000);
+  // 200 seeds in groups, so a busy machine cannot run one long test out of time.
+  it.each(Array.from({ length: 10 }, (_, i) => i * 20 + 1))('random builds %i and the next 19 never run away or break a number', (first) => {
+    for (let seed = first; seed < first + 20; seed++) {
+      const { w } = brawl(seed, false);
+      expect(w.peak, `seed ${seed}`).toBeLessThan(3500);
       for (const a of w.actors) expect(Number.isFinite(a.hp + a.pos.x + a.pos.y + a.pos.z), `seed ${seed}`).toBe(true);
-      peak = Math.max(peak, w.peak);
     }
-    console.log(`busiest tick settled ${peak} blows and facts`);
   });
 
   it('random streams are independent and repeatable', () => {

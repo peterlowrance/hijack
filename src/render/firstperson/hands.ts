@@ -247,10 +247,12 @@ const FLOAT_ELBOW: Record<Side, V3> = { R: [8.6, -5.4, -2.6], L: [-8.6, -5.4, -2
 const DIVE_ELBOW: Record<Side, V3> = { R: [7.0, -5.6, -2.2], L: [-7.0, -5.6, -2.2] };
 const HATCH_ELBOW: Record<Side, V3> = { R: [4.6, -4.4, -1.4], L: [-4.6, -4.4, -1.4] };
 
+/** Every gun is held this much further right, down and away than its own file says, so the lower middle of the screen stays free. */
+const CLEAR: V3 = [1.45, -0.95, -2.7];
 /** Extra placement of the whole gun for each way of moving: position, then pitch, yaw, roll. */
 const STANCE: Record<HandsInput['move'], readonly number[]> = {
   stand: [0, 0, 0, 0, 0, 0],
-  sprint: [-0.35, -0.55, 0.5, -0.32, 0.62, 0.2],
+  sprint: [0.1, -0.75, 0.5, -0.3, 0.34, 0.16],
   slide: [-0.35, 0.25, 0.3, 0.05, 0.06, 0.5],
   wallLeft: [0.25, 0.1, 0.2, 0.05, 0.05, -0.24],
   wallRight: [-0.75, 0.1, 0.5, 0.12, 0.22, 0.3],
@@ -284,6 +286,7 @@ export class Hands {
   private lastMove: HandsInput['move'] = 'stand';
   private lastGun: GunId | null = null;
   private accent: THREE.ColorRepresentation = 0x202020;
+  private load: THREE.Object3D | null = null;
   private gun: GunId | null = null;
   /** 1 = gun up, 0 = below the screen. */
   private raised = 0;
@@ -368,6 +371,17 @@ export class Hands {
     if (def.flash > 0) this.flash.pop(def.flash);
   }
 
+  /**
+   * What both hands pull on while `rip` runs: something else in place of the hatch, or null for the hatch
+   * again. In decimetres, held at the origin. The caller disposes of it.
+   */
+  carry(load: THREE.Object3D | null): void {
+    this.load?.removeFromParent();
+    this.load = load;
+    for (const o of this.hatch.root.children) if ((o as THREE.Mesh).isMesh) o.visible = load === null;
+    if (load) this.hatch.bone('hatch').add(load);
+  }
+
   /** Dip after a landing, 0..1. */
   land(strength: number): void {
     this.drop.v -= 9 * strength;
@@ -442,9 +456,9 @@ export class Hands {
       reach = def.move?.(rig, m) ?? null;
       const { at, turn: t } = def.hold;
       rig.root.position.set(
-        at[0] + st[0] + bobX + sx * 2.2 + drift - work * 0.5,
-        at[1] + st[1] + bobY + breath + sy * 2.2 + dip * 0.6 - low * 4.5 + work * 0.62,
-        at[2] + st[2] + kick,
+        at[0] + CLEAR[0] + st[0] + bobX + sx * 2.2 + drift - work * 0.5,
+        at[1] + CLEAR[1] + st[1] + bobY + breath + sy * 2.2 + dip * 0.6 - low * 4.5 + work * 0.62,
+        at[2] + CLEAR[2] + st[2] + kick,
       );
       rig.root.rotation.set(
         -(t[0] + st[3] + sy * 0.55 + climb + work * 0.34 - low * 0.9),

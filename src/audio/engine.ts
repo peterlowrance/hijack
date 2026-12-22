@@ -235,14 +235,14 @@ export class AudioEngine {
     }
     const buffer = this.buffers.get(name);
     if (!buffer) return false;
-    const now = this.ctx.currentTime + (o.delay ?? 0);
+    const clock = this.ctx.currentTime, now = clock + (o.delay ?? 0);
     const gain = o.gain ?? 1;
     let level = gain;
     if (o.at) {
       level *= hear(this.ears, o.at, def.ref, def.clear, this.heard).gain;
       if (level < 0.02) return false;
     }
-    const replaced = this.limiter.admit(now, id, def.p, level, def.max, def.gap);
+    const replaced = this.limiter.admit(clock, id, def.p, level, def.max, def.gap, now);
     if (replaced === false) return false;
     if (replaced) this.cut(replaced);
 
@@ -281,6 +281,19 @@ export class AudioEngine {
     this.limiter.add(v);
     if (def.duck) this.duck('music', def.duck[0], def.duck[1]);
     return true;
+  }
+
+  /** Cut your own ringing copies of one sound, booked ones too: a draw let go early. */
+  stop(id: SfxId): void {
+    for (let i = this.limiter.voices.length - 1; i >= 0; i--) {
+      const v = this.limiter.voices[i];
+      if (v.id === id && !v.at) this.cut(v);
+    }
+  }
+
+  /** Metres from the listener. */
+  distance(p: Point): number {
+    return Math.hypot(p.x - this.ears.x, p.y - this.ears.y, p.z - this.ears.z);
   }
 
   /** Fade a voice out fast so stealing it does not click. */

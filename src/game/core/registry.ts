@@ -7,8 +7,8 @@ import { BIOMES, BOSSES, ENEMIES, GUNS, TITANS } from './vocab';
 type Def = { id: string };
 /** Folder name to the first part of the file name it must use, if that is a closed list. */
 const FOLDERS: Record<string, readonly string[] | null> = {
-  boons: null, duos: null, glue: null, elites: null, gambles: null,
-  parts: BOSSES, titans: TITANS, weapons: GUNS, enemies: ENEMIES, bosses: BOSSES, arenas: BIOMES,
+  boons: null, duos: null, glue: null, gambles: null,
+  elites: TITANS, parts: BOSSES, titans: TITANS, weapons: GUNS, enemies: ENEMIES, bosses: BOSSES, arenas: BIOMES,
 };
 
 /** Exported so tests can feed it bad files. Throws an error naming the file. */

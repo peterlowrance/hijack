@@ -1,8 +1,8 @@
-// Route ALL gameplay randomness through this, never bare Math.random(). A
-// seeded generator is what makes a run reproducible — without it, a failing
-// playtest can't be replayed and every visual test is flaky.
-//
-// mulberry32: small, fast, good enough for games.
+// Route ALL randomness through this, never bare Math.random(). A seeded
+// generator is what makes a run reproducible — without it, a failing playtest
+// can't be replayed and every visual test is flaky.
+
+/** A plain function for looks and sounds: mulberry32, small and fast. The simulation uses `Rng` below. */
 export function createSeededRandom(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
@@ -13,23 +13,11 @@ export function createSeededRandom(seed: number): () => number {
   };
 }
 
-/** The generator the game actually uses. Reseed via window.seed(n) in tests. */
-export let random = createSeededRandom(1);
-
-export function setSeed(seed: number): void {
-  random = createSeededRandom(seed);
-}
-
-/** Uniform float in [min, max). */
-export function range(min: number, max: number): number {
-  return min + random() * (max - min);
-}
-
 /**
- * One named stream of random numbers. The simulation uses these, never the
- * global above, so two runs in one process cannot disturb each other. Streams
- * from the same seed but different names are unrelated: a missed shot (combat)
- * can never change which doors are offered (run).
+ * One named stream of random numbers. There is no global one, so two runs in
+ * one process cannot disturb each other. Streams from the same seed but
+ * different names are unrelated: a missed shot (combat) can never change which
+ * doors are offered (run).
  */
 export class Rng {
   private s: number;

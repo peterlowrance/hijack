@@ -68,11 +68,11 @@ export const INK_PALETTES: Record<BiomeId, InkPalette> = {
     line: 0x04120d,
     lineOnInk: 0x12492f,
     keyline: 0xfdf3da,
-    fog: { color: 0xa9c84a, near: 28, far: 95, max: 0.8 },
+    fog: { color: 0xc9d27c, near: 28, far: 95, max: 0.82 },
     glass: 0xb4d43c,
     sky: {
       zenith: 0x7fa82f, middle: 0xb2cf4c, horizon: 0xf7ead0, cloud: 0xf7ead0,
-      cloudCover: 0.5, fades: [5, 22, 24, 60],
+      cloudCover: 0.5, fades: [11, 34, 34, 74],
     },
   },
   skycity: {

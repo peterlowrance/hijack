@@ -88,6 +88,8 @@ export interface Kit {
   };
   /** Yield after each big piece: that is where a long build may pause for a frame. */
   backdrop(ctx: BackdropContext): Generator<void>;
+  /** Something moving all around and below the arena, with a shader of its own. One mesh, and it needs no updates. */
+  air?(size: Xyz): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** Colour of floodlights and lit windows. */
   lamp: THREE.ColorRepresentation;
 }

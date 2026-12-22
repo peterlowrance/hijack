@@ -1,0 +1,37 @@
+// The two guns a pilot carries.
+import { newWeapon, stepWeapon } from '../core/firing';
+import { Content } from '../core/registry';
+import { TICK_RATE } from '../core/tuning';
+import { out, type World } from '../core/world';
+import { Btn, type InputFrame } from '../input';
+import { take } from './press';
+import { PILOT as P } from './tuning';
+
+/** Both guns step every tick, so the one on your back finishes its reload, even while you drive. */
+export function stepGuns(w: World, f: InputFrame, handsFree: boolean): void {
+  const { player: p } = w, { guns, pilot } = p;
+  if (!guns.length) return;
+  if (handsFree && guns.length > 1 && take(w, Btn.swap, P.buffer)) draw(w, (p.hand + 1) % guns.length);
+  for (let i = 0; i < guns.length; i++) {
+    const g = guns[i], ready = handsFree && i === p.hand && w.tick >= p.swapUntil, before = g.reloadUntil;
+    if (!ready) g.charge = 0;                          // a drawn bow is let down, not fired from the hip
+    stepWeapon(w, pilot, g, Content.weapons.get(g.id), ready && ((f.held | f.pressed) & Btn.fire) !== 0, ready && take(w, Btn.reload, P.buffer) ? RELOAD : KEEP);
+    if (i === p.hand && g.reloadUntil && !before) out(w, { t: 'reload', who: pilot.id, weapon: g.id, seconds: (g.reloadUntil - w.tick) / TICK_RATE });
+  }
+}
+const RELOAD = { reload: true }, KEEP = { reload: false };
+
+function draw(w: World, hand: number): void {
+  const { player: p } = w;
+  p.hand = hand;
+  p.swapUntil = w.tick + P.swapTicks;
+  out(w, { t: 'swap', weapon: p.guns[hand].id });
+}
+
+/** Pick up a gun: into a free slot, or in place of the one in hand. One you already carry comes out full. */
+export function giveGun(w: World, id: string): void {
+  const { guns, hand } = w.player, gun = newWeapon(id, Content.weapons.get(id).mag), had = guns.findIndex((g) => g.id === id);
+  const slot = had >= 0 ? had : guns.length < P.guns ? guns.length : hand;
+  guns[slot] = gun;
+  draw(w, slot);
+}

@@ -1,0 +1,370 @@
+import type { SimEvent } from '../game/core/events';
+import { Content } from '../game/core/registry';
+import { layoutArena } from '../game/arena/layout';
+import { Bot } from '../game/bot';
+import { pitchOf, sub, yawOf } from '../game/core/vec';
+import { createWorld, eyeOf, type World, type WorldView } from '../game/core/world';
+import { PILOT } from '../game/player/tuning';
+import { Session, type Start } from '../game/run/session';
+import { readSave, type Save } from '../game/run/save';
+import { readSettings, type Settings } from '../ui';
+import { CREW, ELEMENT } from '../ui/look';
+import { View } from '../render/view';
+import { Voice, type Speaker } from '../voice';
+import { Clock } from './clock';
+import { Controls } from './controls';
+import { freezeFor } from './feel';
+import { Listener } from './mouse';
+import { isShow, stage, startOf, type Ask } from './scenarios';
+import { Shell } from './shell';
+import { Sound } from './sound';
+
+const SAVE_KEY = 'hijack';
+/** Aiming in a titan, compared with on foot. */
+const HEAVY_HANDS = 0.7;
+const STEP = 1 / 60;
+
+/** The running game: one session, one view of it, and everything between them and the player. */
+export class App {
+  readonly view: View;
+  readonly sound = new Sound();
+  readonly voice: Voice;
+  readonly game: Session;
+  readonly save: Save;
+  settings: Settings;
+  paused = false;
+  /** Held still for a screenshot. */
+  frozen = false;
+  /** Drawn frames since the start. */
+  frames = 0;
+
+  private readonly controls: Controls;
+  private readonly listener: Listener;
+  private readonly clock = new Clock();
+  private readonly shell: Shell;
+  private events: SimEvent[] = [];
+  /** The world the view was last built for. */
+  private shown: World | null = null;
+  private everyTick: ((w: World) => void) | null = null;
+  private bot: Bot | null = null;
+  /** The last tick's events, for the bot's eyes. */
+  private seen: readonly SimEvent[] = [];
+  private alpha = 1;
+  private last = 0;
+  private seconds = 0;
+  private seedNext: number | null = null;
+  private entering = false;
+  private onScreen: Speaker | null = null;
+  /** Seconds the crew's line on the radio still runs. */
+  private onAir = 0;
+
+  constructor(page: HTMLElement, overlay: HTMLElement, readonly ask: Ask) {
+    const text = isShow(ask) ? null : localStorage.getItem(SAVE_KEY);
+    this.save = readSave(text);
+    this.settings = readSettings(this.save.settings);
+    this.save.settings.taught ??= {};
+    // Scenarios are for looking at things. They never touch the player's save.
+    this.game = new Session(this.save, (t) => { if (!isShow(ask)) localStorage.setItem(SAVE_KEY, t); });
+    this.controls = new Controls(this.settings);
+    this.view = new View(page);
+    this.listener = new Listener(this.view.renderer.domElement, this.controls);
+    this.listener.onLost = () => this.pause();
+    this.shell = new Shell(overlay, this);
+    this.voice = new Voice(this.sound.engine, { say: (line) => { this.keyRadio(line.seconds); this.shell.say(line); }, hush: () => { this.keyRadio(0); this.shell.hush(); }, runs: this.save.career.runs, seed: ask.seed ?? freshSeed() });
+    this.view.onFootfall = (who, at) => this.sound.footfall(who, at);
+    this.applySettings();
+    addEventListener('resize', () => this.view.resize());
+    addEventListener('keydown', (e) => {
+      this.sound.wake();
+      // Menus handle their own Escape and mark it as used.
+      if (e.code !== 'Escape' || e.repeat || e.defaultPrevented || !this.listener.playing) return;
+      e.preventDefault();
+      this.pause();
+    });
+    addEventListener('pointerdown', () => this.sound.wake());
+    // A hidden tab stops drawing. Do not come back to a fight already lost.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
+  }
+
+  // ---------- starting up ----------
+
+  async load(): Promise<void> {
+    const first = layoutArena(this.ask.arena ? Content.arenas.get(this.ask.arena) : Content.arenas.all.find((a) => a.biome === 'shipyard'));
+    this.shell.loading(0);
+    const sound = Promise.all([this.sound.load(), this.voice.load()]).catch((e) => console.warn(`no sound: ${e.message}`));
+    await this.view.load(first, (done) => this.shell.loading(done * 0.95));
+    await sound;
+    this.shell.loading(1);
+    await this.show(createWorld({ seed: 1, arena: first }));
+    if (this.playsAtOnce) this.begin(this.ask.seed ?? 1);
+    else this.shell.title();
+  }
+
+  private get playsAtOnce(): boolean {
+    return this.ask.bot !== null || (this.ask.scenario !== null && this.ask.scenario !== 'title');
+  }
+
+  /** Resolves once the first real picture is on the screen. */
+  async drawn(): Promise<void> {
+    while (!this.frames || (this.playsAtOnce && this.shown !== this.game.world)) await new Promise((done) => requestAnimationFrame(done));
+  }
+  /** Something is missing or broken: say so instead of showing a black page. */
+  failed(why: string): void {
+    this.shell.failed(why);
+  }
+
+  /** Draws frames for ever. */
+  run(): void {
+    this.view.renderer.setAnimationLoop((now) => this.frame(now));
+  }
+
+  // ---------- what menus can ask for ----------
+
+  /** Start a run. Without a seed every run is a new one. */
+  begin(seed = this.seedNext ?? freshSeed(), start: Omit<Start, 'seed'> = {}): void {
+    this.seedNext = null;
+    this.shell.play();
+    const asked = startOf(this.ask, seed);
+    this.game.begin({ ...asked, ...start, seed });
+    this.bot = this.ask.bot && new Bot(this.ask.bot, seed);
+    this.everyTick = this.ask.scenario ? stage(this.ask, this.game) : null;
+    this.paused = false;
+    this.takeOver();
+  }
+  /** Mouse and keys go to the game. Call from a click, or the browser refuses the mouse. */
+  private takeOver(): void {
+    this.controls.release();
+    this.listener.playing = true;
+    if (!isShow(this.ask)) this.listener.lock();
+  }
+  private letGo(): void {
+    this.listener.playing = false;
+    this.listener.unlock();
+  }
+
+  pause(): void {
+    if (this.paused || !this.game.running || isShow(this.ask)) return;
+    this.paused = true;
+    this.letGo();
+    this.shell.pause();
+  }
+  resume(): void {
+    if (!this.paused) return;
+    this.paused = false;
+    this.shell.play();
+    this.takeOver();
+  }
+  quit(): void {
+    this.paused = false;
+    this.game.quit();
+  }
+  toTitle(): void {
+    this.game.toTitle();
+    this.paused = false;
+    this.letGo();
+    this.sound.menuMusic();
+    this.voice.stop();
+    this.shell.title();
+  }
+  choose(i: number): void {
+    this.game.choose(i);
+    this.readNews();
+    if (this.game.phase === 'cards') this.shell.cards();
+    else { this.shell.play(); this.takeOver(); }
+  }
+  reroll(): void {
+    if (this.game.reroll()) this.shell.cards();
+  }
+
+  change(settings: Settings): void {
+    this.settings = settings;
+    // What the player has been taught lives beside the settings, so nobody is taught twice.
+    this.save.settings = { ...settings, taught: this.shell.taught };
+    this.game.keep();
+    this.applySettings();
+    this.shell.apply(settings);
+  }
+  private applySettings(): void {
+    const s = this.settings;
+    this.controls.apply(s);
+    this.view.apply({ fov: s.fov, shake: s.shake, reducedFlashes: s.flashes === 'reduced', sharpness: s.renderScale });
+    this.sound.volumes(s.volume);
+  }
+
+  // ---------- every frame ----------
+
+  private frame(now: number): void {
+    // Tests ask for the same picture every time, so they get the same steps however slow the computer is.
+    const real = window.__TEST_MODE__ ? STEP : Math.min(0.25, (now - this.last) / 1000);
+    this.last = now;
+    // The last picture stays on the screen by itself.
+    if (this.frozen) return;
+    this.advance(real);
+    this.draw(real);
+  }
+
+  /** Runs whatever ticks are due. */
+  private advance(dt: number): void {
+    this.seconds += dt;
+    const { game } = this, w = game.world;
+    if (this.paused || this.entering || !w) return;
+    if (w !== this.shown) { this.enter(w); return; }
+    if (!game.running) { this.botInMenu(); return; }
+    this.controls.scale = w.player.pilot.seat ? HEAVY_HANDS : 1;
+    this.controls.update(dt * w.timeScale);
+    // Walking through a door makes a new world in the middle of a tick: stop there.
+    this.alpha = this.clock.advance(dt, () => (game.world === w && game.running ? w.timeScale : 0), () => this.tick(w));
+  }
+
+  /** A bot reads its cards, and starts over when a run ends. */
+  private botInMenu(): void {
+    const { bot, game } = this;
+    if (!bot) return;
+    if (game.phase === 'results') { this.begin(game.results.seed + 1); return; }
+    bot.play(game, [], 0, 0);
+    if (game.running) { this.readNews(); this.shell.play(); this.takeOver(); }
+  }
+
+  private tick(w: World): void {
+    if (this.bot) {
+      const { look } = this.controls;
+      for (const e of this.bot.play(this.game, this.seen, look.yaw, look.pitch)) {
+        if (e.k === 'look') this.controls.nudge(e.dx, e.dy);
+        else if (e.k === 'down') this.controls.press(e.code);
+        else this.controls.lift(e.code);
+      }
+    }
+    const events = this.seen = this.game.step(this.controls.sample());
+    for (const ev of events) {
+      this.events.push(ev);
+      const stop = freezeFor(ev, w);
+      if (stop) this.clock.freeze(stop);
+      if (ev.t === 'mode') this.turnFor(ev.to, w);
+    }
+    this.everyTick?.(w);
+    if (this.game.world === w) this.view.scenery.doorsOpen = this.game.phase === 'doors';
+  }
+
+  /** Being hauled round to face a hatch, or into a seat, turns your head as well. */
+  private turnFor(to: WorldView['player']['mode']['k'], w: World): void {
+    const { mode, pilot } = w.player;
+    if (to === 'latched' && mode.k === 'latched') this.controls.turnTo(yawOf(sub(mode.titan.pos, pilot.pos)), 0.05, 0.16);
+    if (to === 'boarding' && mode.k === 'boarding') this.controls.turnTo(mode.titan.titan.torsoYaw, 0, PILOT.boardTicks / 60);
+  }
+
+  /** The picture again, exactly as it was. */
+  redraw(): void {
+    this.view.draw(this.seconds);
+  }
+
+  private draw(dt: number): void {
+    const w = this.shown;
+    // Behind the title there is nothing to move, so one picture is enough.
+    if (w && (this.game.world || !this.frames)) {
+      if (this.events.length) {
+        this.view.hear(this.events, w);
+        this.sound.hear(this.events, w);
+      }
+      const still = this.paused || !this.game.running;
+      this.view.sync(w, this.alpha, still ? 0 : dt, this.controls.look);
+      const { position, rotation } = this.view.rig.camera, c = Math.cos(rotation.x);
+      this.sound.frame(w, position, { x: -Math.sin(rotation.y) * c, y: Math.sin(rotation.x), z: -Math.cos(rotation.y) * c }, this.game.phase, still);
+      // News first: a sign it puts up or takes down belongs to this very frame.
+      this.readNews();
+      this.shell.frame(w, this.events, this.alpha);
+      this.radio(dt, w);
+      this.events = [];
+      this.view.draw(this.seconds);
+      this.frames++;
+    }
+  }
+
+  /** The crew: who speaks, and the face on the cockpit screen. */
+  private radio(dt: number, w: World): void {
+    if (this.onAir > 0 && !this.paused && (this.onAir -= dt) <= 0) this.keyRadio(0);
+    this.voice.frame(dt, this.paused, this.events, this.game.world === w ? w : null);
+    const on = this.voice.picture, who = on?.speaker ?? null;
+    if (who === this.onScreen) return;
+    this.onScreen = who;
+    this.view.front.first.cockpit.broadcast(on?.texture ?? null, who ? ELEMENT[CREW[who].element].colour : undefined);
+  }
+
+  /** The click of the crew's line opening for this many seconds, or closing. Two people in turn stay on the air. */
+  private keyRadio(seconds: number): void {
+    if (seconds > 0 && this.onAir <= 0) this.sound.engine.play('radio_in');
+    else if (seconds <= 0) this.sound.engine.play('radio_out');
+    this.onAir = seconds;
+  }
+
+  private readNews(): void {
+    const news = this.game.takeNews();
+    if (!news.length) return;
+    for (const n of news) {
+      if (n.t === 'room') this.sound.place(n.biome, n.boss);
+      if (n.t === 'cards') { this.letGo(); this.shell.cards(); }
+      if (n.t === 'over') { this.letGo(); this.shell.results(); }
+    }
+    this.shell.hear(news);
+    this.voice.news(news);
+  }
+
+  /** Builds the next room behind a curtain. */
+  private enter(w: World): void {
+    this.entering = true;
+    this.events = [];
+    this.shell.curtain(async () => {
+      await this.show(w);
+      if (!this.paused) this.shell.play();
+    }).catch((e) => { this.failed(`This place could not be built: ${e.message}`); throw e; });
+  }
+  private async show(w: World): Promise<void> {
+    this.entering = true;
+    this.shown = null;
+    await this.view.enter(w, w.arena);
+    this.shown = w;
+    this.entering = false;
+    this.sound.enter(w);
+    const { pilot } = w.player, seat = pilot.seat;
+    this.controls.face(seat ? seat.yaw : pilot.yaw);
+    this.controls.release();
+    this.clock.reset();
+    this.alpha = 1;
+  }
+
+  // ---------- for tests ----------
+
+  /** Exactly this many ticks at once, then one drawn frame. */
+  async pump(ticks: number): Promise<void> {
+    const { game } = this;
+    for (let i = 0; i < ticks; i++) {
+      const w = game.world;
+      if (!w) break;
+      if (!game.running) { this.readNews(); this.botInMenu(); continue; }
+      while (this.entering) await new Promise((done) => setTimeout(done, 5));
+      if (w !== this.shown) await this.show(w);
+      this.controls.update(STEP);
+      this.tick(w);
+    }
+    this.alpha = 1;
+    this.draw(Math.min(0.25, ticks * STEP));
+  }
+
+  /** Turns the player's head towards a place in the world. */
+  lookAt(x: number, y: number, z: number): void {
+    const { body } = this.shown.player.holder, to = sub({ x, y, z }, eyeOf(body));
+    this.controls.face(yawOf(to), pitchOf(to));
+  }
+
+  /** The same situation again from another seed. On the title screen: the seed of the next run. */
+  reseed(seed: number): void {
+    if (this.game.phase === 'title') this.seedNext = seed;
+    else this.begin(seed);
+  }
+
+  get world(): World | null {
+    return this.shown;
+  }
+}
+
+/** Not the game's own randomness: only which run comes next. */
+const freshSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;

@@ -184,6 +184,7 @@ const BACKS: Record<BackKind, Draw> = {
 };
 
 export function buildBack(b: Builder, m: Mounts): void {
-  BACKS[b.recipe.back.kind](b, m);
+  const { kind } = b.recipe.back;
+  if (kind !== 'none') BACKS[kind](b, m);
   b.socket('back', 'chest', [0, m.deck[1] + 0.05, m.deck[2] - 0.35]);
 }

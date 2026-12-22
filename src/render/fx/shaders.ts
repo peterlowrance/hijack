@@ -63,6 +63,7 @@ uniform vec3 uGround[4];
 uniform vec3 uInk;
 uniform vec3 uFogColor;
 uniform vec3 uFog;
+uniform vec2 uRoom;
 flat varying vec3 vColor;
 flat varying float vSeed, vT, vAge;
 flat varying int vKind;
@@ -103,6 +104,12 @@ vec3 fxTone(int i) {
   if (vColor.r < 0.0) return uScenery[i];
   return i == 0 ? uInk : i == 1 ? vColor * 0.55 : i == 2 ? vColor : mix(vColor, vec3(1.0), 0.6);
 }
+// Whatever is right in front of the eye thins out into print dots, or one explosion would hide the fight.
+// With "more" it keeps clear of it by that much more: smoke hangs around for longer than fire.
+void fxRoom(float more) {
+  float far = length(vView);
+  if (far < uRoom.y * more && !fxDots(gl_FragCoord.xy, smoothstep(uRoom.x * more, uRoom.y * more, far) * 1.25)) discard;
+}
 void fxPrint(vec3 col, float cls, vec2 n) {
   float fog = clamp((length(vView) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0) * uFog.z;
   if (cls < 0.9) col = mix(col, uFogColor, fog);
@@ -114,7 +121,7 @@ void fxPrint(vec3 col, float cls) { fxPrint(col, cls, vec2(0.5)); }
 
 // ------------------------------------------------------------------ sprites
 // a2 = size, growth over life, rotation, seed     a4 = drag, gravity, pull to camera, extra
-// extra: spikes on a star, loop seconds on a lick, spin elsewhere
+// extra: spikes on a star, loop seconds on a lick, 1 on a fireball of your own weapon, spin elsewhere
 
 export const spriteVertex = /* glsl */ `
 ${defs('SPRITE', Sprite)}
@@ -140,6 +147,9 @@ void main() {
   float keep = max(0.2, 1.0 - a4.z / max(length(v.xyz), 0.01));
   v.xyz *= keep;
   size *= keep;
+  // Big in the world, but never so close that one puff is the whole picture.
+  float most = vKind == SPRITE_STAR ? 0.6 : vKind == SPRITE_SMOKE ? 0.24 : vKind == SPRITE_FIREBALL || vKind == SPRITE_LICK ? 0.3 : 9.0;
+  size = min(size, most * length(v.xyz));
 
   vec2 q = position.xy;
   if (vKind == SPRITE_LICK) {
@@ -196,6 +206,8 @@ void main() {
   vec2 p = vPW.xy / vPW.z;
   float r = length(p);
   vec2 px = gl_FragCoord.xy - vCentre;
+  // Motes drift past your nose, and the flames of your own weapon start there.
+  if (vKind != SPRITE_MOTE && !(vKind == SPRITE_FIREBALL && vExtra > 0.5)) fxRoom(vKind == SPRITE_SMOKE ? 1.5 : 1.0);
 
   if (vKind == SPRITE_STAR) {
     if (r > 1.0) discard;
@@ -377,6 +389,7 @@ varying vec2 vUV;
 varying float vHalfPx;
 flat varying float vLen, vExtra;
 void main() {
+  if (vKind == RIBBON_SPARK) fxRoom(1.0);
   float u = vUV.x, v = abs(vUV.y);
   float metres = u * vLen;
   // An ink rim of constant thickness, dropped when the line is too thin to hold one.
@@ -658,6 +671,7 @@ ${defs('SOLID', Solid)}
 ${fragmentCommon}
 void main() {
   vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
+  fxRoom(1.0);
   vec3 o = n / (abs(n.x) + abs(n.y) + abs(n.z));
   vec2 e = o.xy * 0.5 + 0.5;
   float l = dot(n, normalize((viewMatrix * vec4(0.35, 0.85, 0.4, 0.0)).xyz));

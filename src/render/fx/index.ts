@@ -49,6 +49,7 @@ export class Fx {
   readonly screen = new ScreenFx();
 
   private readonly time = { value: 0 };
+  private readonly near = { value: new THREE.Vector2(1.5, 5) };
   private readonly sprites: Pool;
   private readonly ribbons: Pool;
   private readonly decals: Pool;
@@ -69,7 +70,7 @@ export class Fx {
     this.random = createSeededRandom(options.seed ?? 1);
     const uniforms = {
       uTime: this.time, uPixel: shared.pixel, uDotSize: shared.dotSize, uInk: shared.line,
-      uScenery: shared.ramps.scenery, uGround: shared.ramps.ground, uFogColor: shared.fogColor, uFog: shared.fog,
+      uScenery: shared.ramps.scenery, uGround: shared.ramps.ground, uFogColor: shared.fogColor, uFog: shared.fog, uRoom: this.near,
     };
     const material = (name: string, vertexShader: string, fragmentShader: string, extra: THREE.ShaderMaterialParameters = {}) =>
       new THREE.ShaderMaterial({ name, vertexShader, fragmentShader, uniforms, glslVersion: THREE.GLSL3, side: THREE.DoubleSide, ...extra });
@@ -110,6 +111,11 @@ export class Fx {
     this.screen.update(realDt);
   }
 
+  /** Metres in front of the eye that fire, smoke and rubble keep clear of: gone within the first, whole from the second. */
+  room([gone, whole]: readonly [number, number]): void {
+    this.near.value.set(gone, whole);
+  }
+
   /** Removes everything at once, for example between arenas. */
   clear(): void {
     for (const p of this.pools) p.clear();
@@ -123,6 +129,17 @@ export class Fx {
     for (const p of this.pools) p.dispose();
     for (const l of this.lamps) l.light.dispose();
     this.group.removeFromParent();
+  }
+
+  // ---------------------------------------------------------------- places
+
+  /** Acid on the boil: a bubble that rises and bursts, and a thin fume over it. Call a few times a second. */
+  fume(at: Vec, color: number): void {
+    this.set(this.s, 0, 0.5, 0);
+    this.sprite(BRIEF, Sprite.ring, at, this.s, 0.5, 0.35 + this.random() * 0.3, 1, color);
+    this.set(this.q, at.x, at.y + 0.4, at.z);
+    this.set(this.s, (this.random() - 0.5) * 0.6, 1.1 + this.random() * 0.8, (this.random() - 0.5) * 0.6);
+    this.sprite(BRIEF, Sprite.smoke, this.q, this.s, 2.2 + this.random() * 1.2, 0.35 + this.random() * 0.4, 2.2, color, 0, 0.3);
   }
 
   // ---------------------------------------------------------------- gunfire
@@ -297,13 +314,13 @@ export class Fx {
     }
   }
 
-  /** Call every tick while a flamethrower fires. `dir` is a unit vector, `range` in metres. */
-  flamethrower(at: Vec, dir: Vec, range = 11): void {
+  /** Call every tick while a flamethrower fires. `dir` is a unit vector, `range` in metres. `own`: it starts right in front of the eye and stays whole there. */
+  flamethrower(at: Vec, dir: Vec, range = 11, own = false): void {
     for (let i = 0; i < 2; i++) {
       this.cone(dir, 0.14);
       const life = 0.5 + this.random() * 0.2, drag = 1.6, v = (range * drag) / (1 - Math.exp(-drag * life));
       this.set(this.s, this.d.x * v, this.d.y * v, this.d.z * v);
-      this.sprite(BRIEF, Sprite.fireball, at, this.s, life, range * 0.032, 4.2, ELEMENT_COLORS.fire, 0, drag, -5);
+      this.sprite(BRIEF, Sprite.fireball, at, this.s, life, range * 0.032, 4.2, ELEMENT_COLORS.fire, own ? 1 : 0, drag, -5);
     }
   }
 
@@ -315,7 +332,7 @@ export class Fx {
     this.sprite(BRIEF, Sprite.star, at, this.s, 0.2, radius * 1.25, 1.2, color, 13, 0, 0, radius * 0.4);
     for (let i = 0; i < 6; i++) this.fireball(at, radius, color, 0);
     this.spikes(at, radius * 1.5, 8, 0.34, color);
-    this.smoke(at, radius * 0.7, 4, 1.5, SOOT);
+    this.smoke(at, radius * 0.7, 4, 1.1, SOOT);
     this.sparks(at, UP, 8, color, radius * 5);
     this.debris(at, UP, 7, radius * 0.08, radius * 3.2, floor);
     if (at.y - floor < radius) {
@@ -341,7 +358,7 @@ export class Fx {
     for (let i = 0; i < 16; i++) this.fireball(at, R * 0.72, color, i < 9 ? 0 : 0.12 + this.random() * 0.3);
     this.set(this.p, at.x, at.y + 2 * size, at.z);
     this.later(0.35);
-    this.smoke(this.p, 5.5 * size, 9, 3, SOOT);
+    this.smoke(this.p, 5.5 * size, 8, 2, SOOT);
     this.later(0);
     this.sparks(at, UP, 26, 0xffc93a, 30 * size);
     this.debris(at, UP, 26, 0.55 * size, 19 * size, floor);
@@ -513,7 +530,7 @@ export class Fx {
 
   private sprite(
     region: number, kind: number, at: Vec, v: Vec, life: number, size: number, grow: number, color: number,
-    /** Star: number of spikes. Lick: loop seconds, 0 = burns once. Crystal: spin. */
+    /** Star: number of spikes. Fireball: 1 is your own. Lick: loop seconds, 0 = burns once. Crystal: spin. */
     extra = 0, drag = 0, gravity = 0, pull = 0,
   ): void {
     const i = this.sprites.claim(region, this.time.value + this.delay, life);

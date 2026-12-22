@@ -8,6 +8,8 @@ import type { Solid, SolidGrid } from './solids';
 /** Contacts steeper than this are walls, not floor. */
 const FLOOR = 0.7;
 const DOWN = vec(0, -1, 0);
+/** A ledge is felt for this far in front of the body. */
+const TOE = 0.05;
 const near: Solid[] = [];
 const push = vec();
 
@@ -86,18 +88,37 @@ function settle(g: SolidGrid, b: Capsule, walking: boolean): void {
   }
 }
 
+/** The wall it ran into is a low ledge: stand it on top. From there `lip` holds it up until its middle is over the edge. */
 function stepUp(g: SolidGrid, b: Capsule, from: Vec, vel: Vec, h: number): void {
+  const { normal } = b.wall, l = Math.hypot(normal.x, normal.z), dx = -normal.x / l, dz = -normal.z / l;
+  if (l < 1e-6 || vel.x * dx + vel.z * dz < 0.2) return;
   const pos = copy(b.pos), speed = copy(b.vel), wall = b.wall, grounded = b.grounded;
-  const l = Math.hypot(vel.x, vel.z) || 1, fx = (vel.x / l) * b.radius * 0.6, fz = (vel.z / l) * b.radius * 0.6;
-  const x = from.x + vel.x * h, z = from.z + vel.z * h, top = from.y + b.step + 0.05;
-  const hit = g.ray({ x: x + fx, y: top, z: z + fz }, DOWN, b.step + 0.05);
+  const x = from.x + vel.x * h, z = from.z + vel.z * h, top = from.y + b.step + 0.05, far = b.radius + TOE;
+  const hit = g.ray({ x: x + dx * far, y: top, z: z + dz * far }, DOWN, b.step + 0.05);
   if (hit && hit.dist < b.step + 0.04 && hit.normal.y > FLOOR) {
-    set(b.pos, { x: x + fx * 0.5, y: top - hit.dist + 0.02, z: z + fz * 0.5 });
+    set(b.pos, { x, y: top - hit.dist + 0.02, z });
     b.vel.x = vel.x; b.vel.z = vel.z; b.wall = null;
     settle(g, b, true);
-    if (!b.wall) { b.grounded = true; return; }
+    if (!b.wall) { b.grounded = true; b.vel.y = Math.max(0, b.vel.y); b.lip = { x: dx, y: 0, z: dz }; return; }
   }
   set(b.pos, pos); set(b.vel, speed); b.wall = wall; b.grounded = grounded;
+}
+
+/** Stay on the floor when walking off a small drop or down a ramp, and on a ledge with only the front of the feet on it. */
+function holdFloor(g: SolidGrid, b: Capsule): void {
+  const from = { x: b.pos.x, y: b.pos.y + b.radius, z: b.pos.z };
+  if (b.lip) {
+    const far = b.radius + TOE, ledge = g.ray({ x: from.x + b.lip.x * far, y: from.y, z: from.z + b.lip.z * far }, DOWN, b.radius + 0.1);
+    if (ledge && ledge.normal.y > FLOOR && ledge.dist > b.radius - 0.1) { stand(g, b, ledge.dist); return; }
+    b.lip = null;
+  }
+  const hit = g.ray(from, DOWN, b.radius + b.step);
+  if (hit && hit.normal.y > FLOOR) stand(g, b, hit.dist);
+}
+function stand(g: SolidGrid, b: Capsule, down: number): void {
+  b.pos.y -= down - b.radius - 0.001;
+  settle(g, b, true);
+  b.grounded = true; b.vel.y = 0;
 }
 
 /** Move one tick by its velocity. Gravity is the caller's job. Updates grounded, wall and the tick counters. */
@@ -110,16 +131,8 @@ export function moveCapsule(g: SolidGrid, b: Capsule): void {
     settle(g, b, was);
     if (b.wall && (was || b.grounded) && b.step > 0) stepUp(g, b, from, vel, h);
   }
-  // Stay on the floor when walking off a small drop or down a ramp.
-  if (was && !b.grounded && b.vel.y <= 0.01) {
-    const hit = g.ray({ x: b.pos.x, y: b.pos.y + b.radius, z: b.pos.z }, DOWN, b.radius + b.step);
-    if (hit && hit.normal.y > FLOOR) {
-      b.pos.y -= hit.dist - b.radius - 0.001;
-      settle(g, b, true);
-      b.grounded = true; b.vel.y = 0;
-    }
-  }
-  if (b.grounded) { b.groundTicks++; b.airTicks = 0; } else { b.airTicks++; b.groundTicks = 0; }
+  if (was && !b.grounded && b.vel.y <= 0.01) holdFloor(g, b);
+  if (b.grounded) { b.groundTicks++; b.airTicks = 0; } else { b.airTicks++; b.groundTicks = 0; b.lip = null; }
 }
 
 /** Put a body somewhere at once, without the view smearing it across the gap. */

@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { BiomeId, InkRampColors } from '../ink';
+import type { Builder, Mounts } from './blueprint';
 
 /**
  * What a surface is, not what it looks like. 'signal' is the reserved hot
@@ -23,6 +24,19 @@ export type BackKind = 'exhausts' | 'racks' | 'tanks' | 'coils' | 'jets' | 'mast
 export interface ArmRecipe {
   kind: ArmKind;
   pauldron: PauldronKind;
+  /** A drawing of its own. `kind` then only says how the arm is held and what it does in a fight. */
+  custom?: ArmBuild;
+}
+
+/** Draws one arm below the shoulder. Work on the left arm: `mirror` goes to the pen, `side` to `mirrorPos`. */
+export interface ArmBuild {
+  upperLen: number;
+  /** The forearm points at the target like a gun. */
+  aims: boolean;
+  /** Replaces the standard upper arm. */
+  upper?: (b: Builder, upper: string, mirror: boolean) => void;
+  /** Draws onto the forearm, which hangs along -y; returns the muzzle, or the knuckles, in forearm space. */
+  draw: (b: Builder, fore: string, side: Side, mirror: boolean, slim: number) => { muzzle: V3; spin?: string };
 }
 
 /**
@@ -33,6 +47,8 @@ export interface TitanPaint {
   body: InkRampColors;
   /** Second family for 'armourDark' plates; defaults to `body`. */
   dark?: InkRampColors;
+  /** Third family for the bare machine, 'frame'; defaults to `body`. Its first ink also draws the panel lines. */
+  frame?: InkRampColors;
   glow: number;
   value: number;
   /** Biomes whose scenery `body` would disappear into, and what the titan wears there. */
@@ -42,12 +58,16 @@ export interface TitanPaint {
 export interface TitanRecipe {
   id: string;
   name: string;
-  torso: { kind: TorsoKind; width?: number };
-  /** `reverse` bends the knees backwards. */
-  legs: { kind: LegKind; bulk?: number; reverse?: boolean };
+  /** `custom` draws it instead. The body needs a 'chest' node, which exists already; hatch, pilot and reactor are optional. */
+  torso: { kind: TorsoKind; width?: number; custom?: (b: Builder) => Mounts };
+  /** `reverse` bends the knees backwards. `custom` draws them instead and has to push a `LegDef` for each. */
+  legs: { kind: LegKind; bulk?: number; reverse?: boolean; custom?: (b: Builder) => void };
   armL: ArmRecipe;
   armR: ArmRecipe;
-  back: { kind: BackKind };
+  /** 'none' for a body that brings its own. */
+  back: { kind: BackKind | 'none' };
+  /** Where torn-off boss parts bolt on, when the usual places are taken. See `Builder.seat`. */
+  seats?: Partial<Record<SeatId, SeatDef>>;
   /**
    * Metres and radians. `lean` pitches the torso forward at rest. `crouch` is
    * spare leg length, so the knees stay bent. `stride` puts the left foot
@@ -55,6 +75,17 @@ export interface TitanRecipe {
    */
   stance: { hipHeight: number; spread: number; lean: number; crouch?: number; stride?: number };
   paint: TitanPaint;
+}
+
+/** Boss parts of one slot fill seats 0, 1, 2 in that order. Legs have a set on each shin, plus one under each foot. */
+export type SeatId = `arm${0 | 1 | 2}` | `core${0 | 1 | 2}` | `shin${Side}${0 | 1 | 2}` | `foot${Side}`;
+export interface SeatDef {
+  /** Defaults to the chest. */
+  node?: string;
+  pos: V3;
+  rot?: V3;
+  /** Size of a part here; 1 is the size it was drawn at. */
+  scale?: number;
 }
 
 export interface NodeDef {
@@ -85,6 +116,8 @@ export interface LegDef {
   front: 1 | -1;
   /** Legs in the same group swing together. */
   group: 0 | 1;
+  /** Height of the sole above the ground line while the body is in the air. Left out, the feet tuck up under it. */
+  hang?: number;
 }
 
 export interface ArmDef {
@@ -111,6 +144,7 @@ export interface SocketDef {
   node: string;
   pos: V3;
   rot: V3;
+  scale?: number;
 }
 
 export interface WeakPointDef {

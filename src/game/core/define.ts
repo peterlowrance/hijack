@@ -22,7 +22,7 @@ export const gamble = <V extends Values, S>(d: Card<V, S>): UpgradeDef<V, S> =>
 export const elite = <V extends Values, S>(d: Card<V, S>): UpgradeDef<V, S> =>
   ({ ...d, id: '', kind: 'elite', action: null, elements: [] });
 export const part = <V extends Values, S>(d: Omit<PartDef<V, S>, 'id' | 'kind' | 'action' | 'elements'>): PartDef<V, S> =>
-  ({ ...d, id: '', kind: 'part', action: null, elements: [] });
+  ({ ...d, id: '', kind: 'part', action: d.slot === 'legs' ? 'move' : null, elements: [] });
 
 const named = <T extends { id: string }>(d: NoId<T>): T => ({ ...d, id: '' }) as unknown as T;
 export const titan = (d: NoId<TitanDef>): TitanDef => named<TitanDef>(d);

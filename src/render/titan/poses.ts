@@ -55,7 +55,7 @@ export interface Key {
 
 const key = (t: number, w: number, a: ArmPose, b: ArmPose, yaw: number, pitch: number, drop: number, fwd: number): Key => ({ t, w, a, b, yaw, pitch, drop, fwd });
 
-export type KeyedAction = 'punch' | 'swing' | 'lunge' | 'bash' | 'salvo' | 'sweep' | 'leap' | 'land';
+export type KeyedAction = 'punch' | 'swing' | 'lunge' | 'bash' | 'salvo' | 'sweep' | 'leap' | 'land' | 'pound';
 export type TitanAction = KeyedAction | 'fire' | 'shake' | 'throwPilot';
 
 export interface ActionDef {
@@ -75,6 +75,8 @@ const THRUST = pose([0.12, -0.24, 0.96], [0, -0.04, 1]);
 const TRAIL = pose([0.6, -0.55, -0.58], [0.45, -0.7, -0.55]);
 const WIDE = pose([0.86, -0.5, 0.06], [0.6, -0.68, 0.42]);
 const LEVEL = pose([0.22, -0.55, 0.8], [0.02, -0.12, 0.99]);
+const HOIST = pose([0.5, 0.72, 0.1], [0.05, 0.86, 0.5]);
+const SMASH = pose([0.22, -0.5, 0.84], [0.02, -0.94, 0.34]);
 const TUCK = pose([0.5, -0.75, -0.44], [0.3, -0.6, 0.74]);
 
 export const ACTIONS: Record<KeyedAction, ActionDef> = {
@@ -108,6 +110,15 @@ export const ACTIONS: Record<KeyedAction, ActionDef> = {
       key(0, 0, BLOCK, GUARD, 0, 0, 0, 0), key(0.2, 1, BLOCK, GUARD, 0.2, 0, 0.25, -0.35),
       key(0.38, 1, BLOCK, GUARD, -0.75, 0.3, 0.3, 0.75), key(0.62, 1, BLOCK, GUARD, -0.7, 0.26, 0.28, 0.6),
       key(1, 0, BLOCK, GUARD, 0, 0, 0, 0),
+    ],
+  },
+  // Both fists overhead, then both into the ground.
+  pound: {
+    seconds: 2, strike: 0.6,
+    keys: [
+      key(0, 0, HOIST, HOIST, 0, 0, 0, 0), key(0.3, 1, HOIST, HOIST, 0, -0.3, 0.05, -0.2),
+      key(0.5, 1, HOIST, HOIST, 0, -0.36, 0.0, -0.25), key(0.6, 1, SMASH, SMASH, 0, 0.36, 0.8, 0.35),
+      key(0.8, 1, SMASH, SMASH, 0, 0.36, 0.8, 0.35), key(1, 0, SMASH, SMASH, 0, 0, 0, 0),
     ],
   },
   salvo: {

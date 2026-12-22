@@ -7,10 +7,10 @@ import { foes } from './holder';
 import { applyStatus, clearStatus } from './status';
 import { plan, tell } from './triggers';
 import { DT, LIMITS, ticks } from './tuning';
-import type { Actor, Cause, Holder, Land } from './types';
+import type { Actor, Cause, Holder, How, Land } from './types';
 import { add, copy, dist, dot, norm, scale, sub, turn, vec, type Vec } from './vec';
 import type { BlowAction, Element, StatId, StatusId } from './vocab';
-import { out, type World } from './world';
+import { out, type World, type Zone } from './world';
 
 export interface Made {
   cause: Cause;
@@ -32,6 +32,8 @@ export interface ShootOptions {
 }
 
 export class Verbs {
+  /** Inside the `land` of one of its own shots. */
+  private landing = false;
   constructor(private readonly w: World, private readonly h: Holder, private readonly made: Made) {}
 
   private get tag() {
@@ -44,10 +46,10 @@ export class Verbs {
    * Hurt one enemy. `proc` is 1 unless you say otherwise; 0 is a copy or damage
    * over time, which sets off no `hit`. Each link in a chain of upgrades halves it.
    */
-  hit(target: Actor, amount: number, o: { proc?: number; spread?: number; at?: Vec; weak?: boolean; push?: Vec } = {}): void {
-    const { cause, action, element, lastInMag } = this.made;
+  hit(target: Actor, amount: number, o: { proc?: number; spread?: number; at?: Vec; weak?: boolean; push?: Vec; how?: How } = {}): void {
+    const { cause, action, element, source, lastInMag } = this.made;
     const depth = cause?.depth ?? 0, proc = (o.proc ?? 1) * 0.5 ** depth;
-    strike(this.w, this.h, target, amount, { action, element, lastInMag, ...o, proc: depth && proc < LIMITS.leastProc ? 0 : proc, cause });
+    strike(this.w, this.h, target, amount, { action, element, source, lastInMag, ...o, proc: depth && proc < LIMITS.leastProc ? 0 : proc, cause });
   }
 
   /** A blast. Goes round cover, breaks scenery, and returns who it struck. */
@@ -55,7 +57,7 @@ export class Verbs {
     const struck = foes(this.w, this.h, at, radius).filter((a) => !o.not?.includes(a)).slice(0, LIMITS.targets);
     for (const t of struck) {
       const push = o.push ? scale(norm(sub(middle(t), at)), o.push) : undefined;
-      this.hit(t, amount, { proc: o.proc ?? 0, spread: struck.length, push });
+      this.hit(t, amount, { proc: o.proc ?? 0, spread: struck.length, push, how: 'blast' });
     }
     const reach = vec(radius, radius, radius);
     for (const s of this.w.solids.query(sub(at, reach), add(at, reach))) {
@@ -78,12 +80,15 @@ export class Verbs {
 
   // ---------- shots ----------
 
-  /** An instant shot. Returns everything it met; a wall or shield comes last, with no target. Does no damage by itself. */
-  ray(from: Vec, aim: Vec, o: { range: number; radius?: number; pierce?: number }): Hit[] {
+  /**
+   * An instant shot. Returns everything it met; a wall or shield comes last, with no target. Does no damage by itself.
+   * With `breach`, a shield is only a part of whoever holds it: the shot counts as a hit on them, and `pierce` takes it further.
+   */
+  ray(from: Vec, aim: Vec, o: { range: number; radius?: number; pierce?: number; breach?: boolean }): Hit[] {
     const p = plan(this.w, this.h, 'shot', { action: this.made.action, homing: 0, count: 1, pierce: o.pierce ?? 0, speed: Infinity }, this.made.cause);
     return fan(aim, p.count).flatMap((dir) => {
       // An instant shot cannot bend, so homing makes it more forgiving instead.
-      const hits = cast(this.w, from, add(from, dir, o.range), { team: this.h.team, radius: (o.radius ?? 0) + p.homing * 0.15, pierce: p.pierce });
+      const hits = cast(this.w, from, add(from, dir, o.range), { team: this.h.team, radius: (o.radius ?? 0) + p.homing * 0.15, pierce: p.pierce, breach: o.breach });
       const last = hits[hits.length - 1];
       if (last?.solid != null) hurtSolid(this.w, last.solid, this.made.wreck ?? 0, dir);
       if (last?.shield) out(this.w, { t: 'blocked', who: last.shield.id, at: last.at, deflected: false });
@@ -95,24 +100,27 @@ export class Verbs {
   /** A projectile. */
   shoot(from: Vec, aim: Vec, o: ShootOptions): void {
     const p = plan(this.w, this.h, 'shot', { action: this.made.action, homing: 0, count: 1, pierce: o.pierce ?? 0, speed: o.speed }, this.made.cause);
-    for (const dir of fan(aim, p.count)) {
+    // Upgrades that split a shot do not split what it throws out where it lands as well.
+    for (const dir of fan(aim, this.landing ? 1 : p.count)) {
       if (this.w.shots.length >= LIMITS.shots) this.w.shots.shift();
       this.w.shots.push({
         id: this.w.nextId++, look: this.made.source ?? '', element: this.made.element,
         pos: copy(from), prev: copy(from), vel: scale(dir, p.speed), until: this.w.tick + ticks(o.seconds ?? 3), owner: this.h,
         radius: o.radius ?? 0.2, gravity: o.gravity ?? 0, homing: p.homing, pierce: p.pierce, bounces: o.bounces ?? 0, struck: new Set(),
-        land: this.landing(o.land),
+        land: this.onLanding(o.land),
       });
     }
   }
   /** For a moment every shot that meets your body is stopped, and projectiles fly back where you are looking, now yours. */
   deflect(o: { seconds: number; land: Land }): void {
-    this.h.body.deflect = { until: this.w.tick + ticks(o.seconds), element: this.made.element, land: this.landing(o.land) };
+    this.h.body.deflect = { until: this.w.tick + ticks(o.seconds), element: this.made.element, land: this.onLanding(o.land) };
   }
-  private landing(land: Land): Land {
+  private onLanding(land: Land): Land {
     return (target, at, weak, part) => {
       if (!target) this.wreckNear(at);
+      this.landing = true;
       land(target, at, weak, part);
+      this.landing = false;
     };
   }
   private wreckNear(at: Vec): void {
@@ -122,14 +130,14 @@ export class Verbs {
 
   // ---------- elements ----------
 
-  /** Lightning from one enemy to the next, never the same one twice. Each one is hit and shocked. */
-  arc(from: Actor, o: { jumps: number; range: number; amount: number }): Actor[] {
+  /** Lightning from one enemy to the next, never the same one twice. Each one is hit, with `proc` 1 unless you say otherwise, and shocked. */
+  arc(from: Actor, o: { jumps: number; range: number; amount: number; proc?: number }): Actor[] {
     const p = plan(this.w, this.h, 'arc', { jumps: o.jumps, range: o.range }, this.made.cause), seen = [from];
     for (let i = 0; i < Math.min(p.jumps, LIMITS.arcJumps); i++) {
       const last = seen[seen.length - 1], next = foes(this.w, this.h, middle(last), p.range).find((a) => !seen.includes(a));
       if (!next) break;
       out(this.w, { t: 'arc', from: middle(last), to: middle(next), ...this.tag });
-      this.hit(next, o.amount);
+      this.hit(next, o.amount, { proc: o.proc });
       this.apply(next, 'shocked');
       seen.push(next);
     }
@@ -138,7 +146,7 @@ export class Verbs {
 
   /** Give a status. With `buildup` it takes several goes; 1 is one clean hit's worth. */
   apply(target: Actor | readonly Actor[], id: StatusId, o: { seconds?: number; buildup?: number } = {}): void {
-    for (const t of [target].flat() as Actor[]) applyStatus(this.w, this.h, t, id, o, this.made.cause);
+    for (const t of [target].flat() as Actor[]) applyStatus(this.w, this.h, t, id, o, this.made);
   }
 
   /** Break frozen enemies. Anything not frozen is left alone. */
@@ -171,13 +179,28 @@ export class Verbs {
     out(this.w, { t: 'tether', a: a.id, b: b.id, seconds: o.seconds, ...this.tag });
   }
 
-  /** An area, on the ground or following a body, that acts on enemies inside it. */
-  zone(at: Vec | Actor, o: { radius: number; seconds: number; every?: number; inside: (them: Actor[]) => void }): void {
+  /**
+   * An area, on the ground or following a body, that acts on enemies inside it.
+   * Give it a `drift` in metres per second to make it wander, and steer it by changing `drift` on what comes back.
+   */
+  zone(at: Vec | Actor, o: { radius: number; seconds: number; every?: number; drift?: Vec; inside: (them: Actor[]) => void }): Zone {
     if (this.w.zones.length >= LIMITS.zones) this.w.zones.shift();
     const follow = 'holder' in at ? at : null;
-    this.w.zones.push({
-      id: this.w.nextId++, look: this.made.source ?? '', element: this.made.element, at: copy(follow ? follow.pos : (at as Vec)), follow,
+    const zone: Zone = {
+      id: this.w.nextId++, look: this.made.source ?? '', element: this.made.element, at: copy(follow ? follow.pos : (at as Vec)), follow, drift: o.drift ? copy(o.drift) : null,
       radius: o.radius, until: this.w.tick + ticks(o.seconds), every: Math.max(1, ticks(o.every ?? 0.5)), nextAt: this.w.tick, owner: this.h, inside: o.inside,
+    };
+    this.w.zones.push(zone);
+    return zone;
+  }
+
+  /** Show that something is about to happen here: a circle on the ground, or round a body. It does nothing by itself. */
+  mark(at: Vec | Actor, radius: number, seconds: number): void {
+    const { w, made } = this, follow = 'holder' in at ? at : null;
+    if (w.marks.length >= LIMITS.marks) w.marks.shift();
+    w.marks.push({
+      id: w.nextId++, look: made.source ?? '', element: made.element, at: copy(follow ? follow.pos : (at as Vec)), follow,
+      radius, from: w.tick, until: w.tick + ticks(seconds), owner: this.h,
     });
   }
 
@@ -199,6 +222,10 @@ export class Verbs {
     const { titan } = this.h.body;
     if (titan) titan.dashReadyAt = this.w.tick;
     else if (this.h.isPlayer) this.w.player.dashes = 0;
+  }
+  /** What your body is seen doing for a while, such as winding up. Only the view cares. */
+  pose(id: string, seconds: number): void {
+    this.h.body.act = { id, at: this.w.tick, ticks: ticks(seconds) };
   }
   launch(target: Actor, velocity: Vec): void {
     target.vel = copy(velocity);

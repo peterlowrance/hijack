@@ -1,5 +1,6 @@
 import { SolidGrid } from '../collision/solids';
 import { newBossRig } from '../boss/rig';
+import type { Fight } from '../director/fight';
 import { newTroopRig } from '../enemies/rig';
 import { newPlayer, type PlayerState } from '../player/state';
 import { Rng } from '../random';
@@ -29,9 +30,19 @@ export interface Zone {
   readonly id: number;
   look: string; element: Element | null;
   at: Vec; follow: Actor | null; radius: number;
+  /** Metres per second it moves by itself. */
+  drift: Vec | null;
   until: number; every: number; nextAt: number;
   owner: Holder;
   inside: (them: Actor[]) => void;
+}
+
+/** A circle that says something is about to happen there. It does nothing by itself: the view draws it, and enemies step out of yours. */
+export interface Mark {
+  readonly id: number;
+  look: string; element: Element | null;
+  at: Vec; follow: Actor | null; radius: number;
+  from: number; until: number; owner: Holder;
 }
 
 export type Queued =
@@ -46,12 +57,16 @@ export interface World {
   arena: ArenaLayout | null;
   actors: Actor[];
   player: PlayerState;
-  shots: Shot[]; zones: Zone[];
+  /** The fight in this arena. Null before `startFight`; only the director changes it. */
+  fight: Fight | null;
+  shots: Shot[]; zones: Zone[]; marks: Mark[];
   timers: { at: number; owner: Holder; run: () => void }[];
   queue: Queued[];
   /** Game speed the rules ask for. The frame loop runs fewer ticks; a tick is always 1/60 s. */
   timeScale: number;
   events: SimEvent[];
+  /** Answers upgrades have given while this tick is being settled. */
+  answers: number;
   /** Effects of effects that went unanswered because one tick had too many. See LIMITS.answers. */
   muted: number;
   /** Most blows and facts settled in one tick so far. */
@@ -98,7 +113,7 @@ export function spawn(w: World, o: SpawnOptions): Actor {
   const body: HitVolume = { part: 'body', a: vec(0, s.radius), b: vec(0, s.height - s.radius), r: s.radius };
   const a: Actor = {
     ...s, id: w.nextId++, kind: o.kind, size: SIZE[o.kind], def: o.def, team: o.team,
-    pos: copy(o.at), prev: copy(o.at), vel: vec(), grounded: false, groundTicks: 0, airTicks: 0, groundNormal: vec(0, 1, 0), wall: null,
+    pos: copy(o.at), prev: copy(o.at), vel: vec(), grounded: false, groundTicks: 0, airTicks: 0, groundNormal: vec(0, 1, 0), wall: null, lip: null,
     yaw: o.yaw ?? 0, pitch: 0, volumes: o.volumes ?? [body],
     hp: o.hp, maxHp: o.hp, alive: true, safeUntil: 0, stagger: 0, kneelUntil: 0, doomAt: null, ultAt: null, deflect: null, lastBlow: null,
     status: new Map(), buildup: {}, resist: {}, holder: null, fitted: o.fitted ?? [], intent: newIntent(), seat: null, tow: null,
@@ -118,7 +133,7 @@ export function createWorld(o: { seed: number; arena?: ArenaLayout; pilotAt?: Ve
     tick: 0, nextId: 1,
     rng: { combat: new Rng(o.seed, 'combat'), ai: new Rng(o.seed, 'ai'), spawn: new Rng(o.seed, 'spawn') },
     solids: new SolidGrid(o.arena?.solids), arena: o.arena ?? null,
-    actors: [], player: null, shots: [], zones: [], timers: [], queue: [], timeScale: 1, events: [], muted: 0, peak: 0,
+    actors: [], player: null, fight: null, shots: [], zones: [], marks: [], timers: [], queue: [], timeScale: 1, events: [], answers: 0, muted: 0, peak: 0,
   };
   const at = o.pilotAt ?? o.arena?.spawns.pilot[0] ?? vec();
   w.player = newPlayer(spawn(w, { kind: 'pilot', def: 'pilot', team: 'player', at, hp: o.hp ?? 100 }));

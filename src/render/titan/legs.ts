@@ -126,7 +126,11 @@ function pillar(b: Builder, side: Side, k: number, slim: boolean): void {
   b.piston(`calf${side}`, thigh, [0, -T * 0.42, aft * 0.42 * w], shin, [0, -S * 0.42, aft * 0.52 * w], 0.085 * w, T * 0.8);
   b.piston(`ankle${side}`, shin, mirrorPos([0.2 * w, -S * 0.7, -0.3 * w], side), footNode, mirrorPos([0.2 * w, -0.28, -0.46 * w], side), 0.06 * w, 0.7);
   b.weak(`knee${side}`, thigh, [0, -T, 0], 0.45 * w, 'shoot');
-  b.socket(`leg${side}`, shin, mirrorPos([0.54 * w, -S * 0.5, 0], side));
+  const wide = 0.52 * w * (slim ? 0.8 : 1), up = -S * 0.42, turn = mirror ? -Math.PI / 2 : Math.PI / 2, scale = slim ? 0.8 : 0.92;
+  b.seat(`shin${side}0`, { node: shin, pos: mirrorPos([wide, up, 0], side), rot: [0, turn, 0], scale });
+  b.seat(`shin${side}1`, { node: shin, pos: [0, up, wide], scale });
+  b.seat(`shin${side}2`, { node: shin, pos: [0, up, -wide], rot: [0, Math.PI, 0], scale });
+  b.seat(`foot${side}`, { node: footNode, pos: [0, -ankle, 0], scale });
 }
 
 /** Four arched legs. Limb armour faces outward along local +z. */
@@ -185,9 +189,15 @@ function quad(b: Builder, k: number): void {
     foot(b, footNode, false, ankle, 0.7 * k);
     b.piston(`calf${id}`, thigh, [0, -T * 0.4, -0.34], shin, [0, -S * 0.34, -0.3], 0.07, T * 0.85);
     b.weak(`knee${id}`, thigh, [0, -T, 0], 0.4, 'shoot');
+    // Limb armour faces outwards along +z, so that is where a part goes. Two of the four legs carry it.
+    if (sz > 0) {
+      const side = sx > 0 ? 'L' : 'R';
+      b.seat(`shin${side}0`, { node: shin, pos: [0, -S * 0.22, 0.4], scale: 0.8 });
+      b.seat(`shin${side}1`, { node: shin, pos: [0.36, -S * 0.22, 0.1], rot: [0, Math.PI / 2, 0], scale: 0.7 });
+      b.seat(`shin${side}2`, { node: shin, pos: [-0.36, -S * 0.22, 0.1], rot: [0, -Math.PI / 2, 0], scale: 0.7 });
+      b.seat(`foot${side}`, { node: footNode, pos: [0, -ankle, 0], scale: 0.75 });
+    }
   }
-  b.socket('legL', 'shinFL', [0, -S * 0.3, 0.45]);
-  b.socket('legR', 'shinFR', [0, -S * 0.3, 0.45]);
 }
 
 export function buildLegs(b: Builder): void {

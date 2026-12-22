@@ -1,0 +1,219 @@
+import * as THREE from 'three';
+import type { SimEvent } from '../game/core/events';
+import type { WorldView } from '../game/core/world';
+import { PILOT } from '../game/player/tuning';
+import { Spring } from './firstperson/rig';
+import { between, clamp01, ease, LedgeEase, playerBody, smooth, wrap, type Body, type Frame } from './part';
+
+/** Where the mouse points right now. Newer than the last tick, so turning never waits for one. */
+export interface LiveLook { yaw: number; pitch: number }
+
+/** Seconds the eye takes to glide to its new place when the player starts doing something else. */
+const GLIDE: Partial<Record<WorldView['player']['mode']['k'], number>> = { latched: 0.16, boarding: 0.1, titan: 0.1, ripPart: 0.25, climbout: 0.2 };
+/** Further than this is a teleport, and gliding through walls would look broken. */
+const TELEPORT = 14;
+
+/**
+ * The only code that moves the camera. The place comes from the simulation, the
+ * angle from the live mouse, and everything else is laid on top: none of it can
+ * change where a shot goes.
+ */
+export class CameraRig {
+  readonly camera = new THREE.PerspectiveCamera(74, 16 / 9, 0.08, 420);
+  /** Settings. `fov` is horizontal degrees on a 16:9 screen; `shake` 0 to 1 also covers sway and tilt. */
+  fov = 106;
+  shake = 1;
+  /** Sideways and forwards jolt for the cockpit to join in with, 0 when calm. */
+  trauma = 0;
+
+  private readonly target = new THREE.Vector3();
+  private readonly last = new THREE.Vector3();
+  private readonly glide = new THREE.Vector3();
+  private glideLeft = 0;
+  private glideFor = 1;
+  private mode = '';
+  private fresh = true;
+  private eye = 1.65;
+  private clock = 0;
+  private stride = 0;
+  private fall = 0;
+  private readonly ledge = new LedgeEase();
+  private readonly dip = new Spring(15, 0.42);
+  private readonly pitchKick = new Spring(17, 0.55);
+  private readonly yawKick = new Spring(15, 0.5);
+  private readonly roll = new Spring(9, 0.8);
+  private readonly wide = new Spring(8, 0.85);
+
+  constructor() {
+    this.camera.rotation.order = 'YXZ';
+  }
+
+  /** Jumps to the next position instead of gliding there. */
+  cut(): void {
+    this.fresh = true;
+    this.trauma = this.fall = this.glideLeft = 0;
+    this.ledge.cut();
+    for (const s of [this.dip, this.pitchKick, this.yawKick, this.roll, this.wide]) s.x = s.v = 0;
+  }
+
+  /** 0..1. A heavy hit is about 0.5; it falls away within a second. */
+  addTrauma(amount: number): void {
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  /** Same, but weaker the further away it happened. */
+  shakeFrom(at: { x: number; y: number; z: number }, amount: number, reach: number): void {
+    const d = Math.hypot(at.x - this.last.x, at.y - this.last.y, at.z - this.last.z);
+    if (d < reach) this.addTrauma(amount * (1 - d / reach) ** 1.5);
+  }
+
+  /** A foot of the player's own titan has come down. */
+  footfall(strength: number): void {
+    this.dip.v -= 1.1 * strength;
+    this.roll.v += (this.stride = -this.stride || 1) * 0.12 * strength;
+  }
+
+  event(ev: SimEvent, w: WorldView): void {
+    const me = playerBody(w).id, { pilot } = w.player;
+    switch (ev.t) {
+      case 'fired':
+        if (ev.by === me) this.pitchKick.v += pilot.seat ? 0.1 : 0.22;
+        break;
+      case 'hit':
+        if (ev.target === me && !ev.dot) {
+          this.addTrauma(Math.min(0.5, 0.12 + ev.amount * (pilot.seat ? 0.002 : 0.012)));
+          this.roll.v += (ev.amount % 2 > 1 ? 1 : -1) * 0.25;
+        }
+        break;
+      case 'burst': this.shakeFrom(ev.at, 0.35 + ev.radius * 0.02, ev.radius * 3.5); break;
+      case 'stomp':
+        if (ev.who === me) { this.dip.v -= 5; this.addTrauma(0.45); }
+        else this.shakeFrom(ev.at, 0.5, 30);
+        break;
+      case 'ult': this.shakeFrom(ev.at, 0.9, 90); break;
+      case 'died': if (ev.kind === 'titan' || ev.kind === 'boss') this.shakeFrom(ev.at, 0.9, 70); break;
+      case 'propBroken': this.shakeFrom(ev.at, 0.18, 14); break;
+      case 'hatch':
+        if (ev.stage === 'open') { this.pitchKick.v += 2.4; this.addTrauma(0.6); }
+        if (ev.stage === 'thrown') { this.pitchKick.v -= 1.6; this.yawKick.v += 1.6; }
+        break;
+      case 'partRipped': this.pitchKick.v += 2.8; this.addTrauma(0.7); break;
+      case 'eject':
+        this.pitchKick.v -= 3.4;
+        this.wide.v += 230;
+        this.roll.v += 1.2;
+        this.addTrauma(1);
+        break;
+      case 'move':
+        if (ev.who !== me) break;
+        if (ev.what === 'land') this.dip.v -= Math.min(6, 0.6 + Math.abs(ev.speed) * (pilot.seat ? 0.45 : 0.26));
+        if (ev.what === 'jump' || ev.what === 'double') this.dip.v += 0.9;
+        if (ev.what === 'dash') this.wide.v += 90;
+        if (ev.what === 'slide') this.wide.v += 45;
+        break;
+    }
+  }
+
+  sync(f: Frame, look: Readonly<LiveLook>): void {
+    const { w, alpha, dt } = f, { player } = w, { pilot, mode } = player, seat = pilot.seat as Body | null;
+    this.clock += dt;
+    // Hanging on to a machine: blend the machine and put the pilot back on it, or the picture jitters.
+    const held = seat ?? ('titan' in mode ? (mode.titan as Body) : 'boss' in mode ? (mode.boss as Body) : null);
+    if (seat) {
+      between(seat, alpha, this.target);
+      this.target.y = this.ledge.at(this.target.y, seat, dt);
+      // Climbing in: from where the pilot hangs to where the pilot sits.
+      const out = 1 - this.boarded(w, alpha);
+      this.target.x += (pilot.pos.x - seat.pos.x) * out;
+      this.target.y += (pilot.pos.y - seat.pos.y + pilot.eye) * out + seat.eye * (1 - out);
+      this.target.z += (pilot.pos.z - seat.pos.z) * out;
+    } else {
+      const wantEye = mode.k === 'dead' ? 0.3 : pilot.eye;
+      this.eye = this.fresh ? wantEye : ease(this.eye, wantEye, mode.k === 'dead' ? 5 : 16, dt);
+      if (held) {
+        between(held, alpha, this.target);
+        this.target.x += pilot.pos.x - held.pos.x; this.target.y += pilot.pos.y - held.pos.y; this.target.z += pilot.pos.z - held.pos.z;
+      } else {
+        between(pilot, alpha, this.target);
+        this.target.y = this.ledge.at(this.target.y, pilot as Body, dt);
+      }
+      this.target.y += this.eye;
+    }
+
+    // The simulation changes over at once; the eye takes a moment to follow.
+    if (this.mode !== mode.k) {
+      this.mode = mode.k;
+      this.ledge.cut();
+      if (!this.fresh && this.last.distanceTo(this.target) < TELEPORT) {
+        this.glide.subVectors(this.last, this.target);
+        this.glideFor = this.glideLeft = GLIDE[mode.k] ?? 0.14;
+      }
+    }
+    this.fresh = false;
+    // Up over the lip of the hatch, then down into the seat.
+    if (mode.k === 'boarding') this.target.y += Math.sin(Math.PI * this.boarded(w, alpha)) * 0.45;
+    const pos = this.camera.position.copy(this.target);
+    if (this.glideLeft > 0) {
+      this.glideLeft = Math.max(0, this.glideLeft - dt);
+      const left = smooth(this.glideLeft / this.glideFor);
+      pos.addScaledVector(this.glide, left);
+    }
+    this.last.copy(pos);
+
+    // Hands straining at a hatch, or an ult building up, shake for as long as they last.
+    const pull = mode.k === 'latched' || mode.k === 'ripPart' ? clamp01(mode.rip / Math.max(1, mode.need)) : 0;
+    const strain = Math.max(pull * 0.45, mode.k === 'ult' ? clamp01((w.tick - mode.since) / 40) * 0.7 : 0, w.tick < player.buckUntil ? 0.75 : 0);
+    const shaking = Math.max(this.trauma, strain) ** 2 * this.shake;
+    this.trauma = Math.max(0, this.trauma - dt * 1.5);
+    const t = this.clock, wave = (a: number, b: number) => Math.sin(t * a) * 0.6 + Math.sin(t * b + 1.7) * 0.4;
+
+    const body = (seat ?? pilot) as Body, speed = Math.hypot(body.vel.x, body.vel.z);
+    const side = body.vel.x * Math.cos(look.yaw) - body.vel.z * Math.sin(look.yaw);
+    const sliding = player.sliding > 0, wall = player.wall?.normal;
+    const wallSide = wall ? -Math.sign(wall.x * Math.cos(look.yaw) - wall.z * Math.sin(look.yaw)) : 0;
+    this.fall = ease(this.fall, mode.k === 'dead' ? 1 : 0, 4, dt);
+    const lean = seat ? -side * 0.0035 : wallSide * 0.17 + (sliding ? 0.05 : 0) - side * 0.0022;
+    const roll = this.roll.step(lean, dt) * this.shake + this.fall * 0.7;
+    const dip = this.dip.step(0, dt), up = this.pitchKick.step(0, dt), turn = this.yawKick.step(0, dt);
+
+    if (seat && body.grounded) {
+      // A slow roll from foot to foot, driven by metres walked.
+      const phase = (seat.titan.stride / 6.4) * Math.PI * 2, much = Math.min(1, speed / 7) * this.shake;
+      pos.y += Math.abs(Math.sin(phase)) * 0.09 * much;
+      pos.x += Math.cos(look.yaw) * Math.sin(phase) * 0.07 * much;
+      pos.z -= Math.sin(look.yaw) * Math.sin(phase) * 0.07 * much;
+    } else if (body.grounded && !sliding) {
+      pos.y += Math.sin(t * (6 + speed * 0.9)) * 0.022 * Math.min(1, speed / 9) * this.shake;
+    }
+    pos.y += dip * (seat ? 0.5 : 0.32) * (0.35 + 0.65 * this.shake) + wave(61, 43) * 0.09 * shaking;
+    pos.x += wave(53, 37) * 0.09 * shaking;
+    this.camera.rotation.set(
+      THREE.MathUtils.clamp(look.pitch + up * 0.06 + pull * 0.1 + wave(47, 71) * 0.035 * shaking, -1.55, 1.55),
+      look.yaw + turn * 0.06 + wave(41, 67) * 0.035 * shaking,
+      roll + wave(33, 59) * 0.05 * shaking,
+    );
+
+    // The faster, the wider. Slow motion narrows it, so aiming in the air feels like taking a breath.
+    const fast = seat ? 0 : Math.max(0, Math.min(1, (Math.hypot(speed, body.vel.y * 0.6) - 10) / 22));
+    const extra = this.wide.step(fast * 12 - (w.timeScale < 0.7 ? 9 : 0) - (mode.k === 'ult' ? 8 : 0), dt) * (0.4 + 0.6 * this.shake);
+    const wide = THREE.MathUtils.clamp(this.fov + extra, 60, 140);
+    const fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(wide / 2)) / (16 / 9)));
+    if (Math.abs(fov - this.camera.fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.updateMatrixWorld();
+  }
+
+  /** 0 on the hatch, 1 in the seat. */
+  private boarded(w: WorldView, alpha: number): number {
+    const { mode } = w.player;
+    return mode.k === 'boarding' ? smooth(clamp01((w.tick + alpha - mode.since) / PILOT.boardTicks)) : 1;
+  }
+
+  /** Where a sound or a blow came from, relative to the view: 0 is ahead, positive is right. */
+  bearing(at: { x: number; z: number }): number {
+    const dx = at.x - this.last.x, dz = at.z - this.last.z;
+    return wrap(Math.atan2(dx, -dz) + this.camera.rotation.y);
+  }
+}

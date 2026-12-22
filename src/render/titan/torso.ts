@@ -138,7 +138,6 @@ function reactor(b: Builder, at: V3): void {
     b.pen.lathe('glow', [[0.22, 0.08], [0.14, 0.15], [0, 0.17]], 12);
   }));
   b.weak('reactor', 'reactor', [0, 0, 0.1], 0.5, 'shoot');
-  b.socket('core', 'reactor', [0, 0, 0.2]);
 }
 
 function bulk(b: Builder, w: number): Mounts {

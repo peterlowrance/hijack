@@ -1,7 +1,8 @@
 // How upgrades hear about things, and the rule that stops them looping.
 import { Find } from './find';
-import { LIMITS } from './tuning';
-import type { Cause, Facts, Holder, Look, Owned, Plans, Scale, UpgradeDef } from './types';
+import { DT, LIMITS } from './tuning';
+import type { Actor, Cause, Ctx, Facts, Holder, Look, Owned, Plans, Scale, UpgradeDef } from './types';
+import type { Verbs } from './verbs';
 import type { World } from './world';
 
 export const valueAt = (s: Scale, level: number): number => {
@@ -55,11 +56,30 @@ export const mayAnswer = (up: Owned, cause: Cause): boolean => !causedBy(cause, 
 
 // ---------- the two ways an upgrade is asked ----------
 
-export const look = (w: World, me: Holder, up: Owned): Look<any, any> =>
-  ({ v: up.v, state: up.state, level: up.level, me, body: me.body, find: new Find(w, me) });
+/** One upgrade's view of the moment. Made for every handler that runs, so it is kept cheap. */
+class Moment implements Ctx<any, any> {
+  readonly v: any; readonly state: any; readonly level: number;
+  readonly body: Actor; readonly do: Verbs;
+  constructor(private readonly w: World, readonly me: Holder, up: Owned, act: Verbs = null) {
+    this.v = up.v; this.state = up.state; this.level = up.level; this.body = me.body; this.do = act;
+  }
+  get find(): Find { return new Find(this.w, this.me); }
+  /** Read afresh each time, so it is right in a handler's timers and zones too. */
+  get now(): number { return this.w.tick * DT; }
+  random(): number { return this.w.rng.combat.next(); }
+}
+/** For a handler that may only look. */
+export const look = (w: World, me: Holder, up: Owned): Look<any, any> => new Moment(w, me, up);
+/** For one that may act. */
+export const ctx = (w: World, me: Holder, up: Owned, act: Verbs): Ctx<any, any> => new Moment(w, me, up, act);
+/** How full an upgrade's bar is, 0 to 1, or null when it has none. For the HUD. */
+export const meterOf = (w: World, me: Holder, up: Owned): number | null =>
+  up.def.meter ? Math.min(1, Math.max(0, up.def.meter(look(w, me, up)))) : null;
 
 /** Something happened. Queued, so a handler always finishes before its consequences begin. */
 export function tell<K extends keyof Facts>(w: World, me: Holder, name: K, ev: Facts[K], cause: Cause = null): void {
+  // Too much is going on already to answer this, so do not even queue it.
+  if (cause && w.answers >= LIMITS.answers) { w.muted++; return; }
   // Decide who hears it now: by the time it is settled the holder may have left this body.
   const ups = active(me).filter((up) => up.def.on?.[name] && mayAnswer(up, cause));
   if (ups.length) w.queue.push({ k: 'fact', me, ups, name, ev, cause });

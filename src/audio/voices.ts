@@ -22,13 +22,14 @@ export class VoiceLimiter<V extends Voice = Voice> {
   }
 
   /**
-   * May a new voice start? Returns the voice it replaces, `null` if there is
-   * room, or `false` if it should be dropped.
+   * May a new voice start at `start`? Returns the voice it replaces, `null` if
+   * there is room, or `false` if it should be dropped.
    */
-  admit(now: number, id: string, priority: number, level: number, max: number, gap: number): V | null | false {
+  admit(now: number, id: string, priority: number, level: number, max: number, gap: number, start = now): V | null | false {
     this.prune(now);
     const last = this.lastStart.get(id);
-    if (last !== undefined && now - last < gap - 1e-6) return false;
+    // Either side: a sound booked for later must not silence one wanted now.
+    if (last !== undefined && Math.abs(start - last) < gap - 1e-6) return false;
     let same = 0;
     let victim: V | null = null;
     let oldest: V | null = null;

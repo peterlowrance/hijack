@@ -1,0 +1,62 @@
+// The pilot's own numbers. Seconds and metres; expected to change once the game is played.
+import { ticks } from '../core/tuning';
+
+export const PILOT = {
+  // Running
+  run: 10, groundAccel: 90, airAccel: 30,
+  /** Speed above a run is momentum: it fades this slowly on the ground, and not at all in the air. */
+  momentumFade: 12, maxFlat: 34, maxFall: 45,
+  gravity: 24,
+  /** Pushing through soldiers slows you to this share of a run. It never stops you. */
+  wading: 0.7,
+
+  // Jumping
+  jump: 9.5, doubleJump: 9, airJumps: 1,
+  /** A double jump turns this much of your speed to where you are pushing. */
+  redirect: 0.75,
+  coyote: ticks(0.1), jumpBuffer: ticks(0.13), buffer: ticks(0.1),
+
+  // Sliding
+  slideBoost: 3, slideBoostUpTo: 15, slideBoostRest: ticks(0.75), slideFriction: 5, slideMin: 5, slideLeast: ticks(0.25), slideTurn: 2.2,
+  crawl: 4,
+  tall: 1.8, low: 1, eyeTall: 1.65, eyeLow: 0.85,
+
+  // Dashing
+  dash: 24, dashTicks: 9, dashKeep: 1.35, dashRest: ticks(0.75), dashWidth: 1.5,
+
+  // Walls
+  wallMinSpeed: 6, wallSpeed: 12, wallTall: 2.5, wallReach: 0.85, wallTicks: ticks(1.75), wallLift: 2.6, wallGravity: 3,
+  wallKick: 7, wallJump: 8,
+  mantleHigh: 2.2, mantleRise: 9, mantleSpeed: 6, mantleTicks: 30,
+
+  // Grapple
+  hookRange: 32, hookSpeed: 34, hookCone: 0.07, hookTravel: 4, hookGiveUp: 15, hookKeep: 20, hookHop: 5,
+  hookRestPoint: ticks(1), hookRestBody: ticks(0.3), hookRestMiss: ticks(0.25),
+
+  // Stealing
+  latchAt: 1.6, reach: 3.2, gripOut: 0.9, gripDown: 1.3,
+  rip: 0.6, ripElite: 1.5, buckTicks: ticks(0.5), buckGrace: ticks(0.15), boardTicks: 24, throwAt: 8,
+  /** Kicking off or being thrown clear: how long before you can grab the same titan again. */
+  regrip: ticks(0.5),
+  /** A titan stolen on its last legs still lasts this long, so there is time to type the code. */
+  lastLegs: 3,
+  partReach: 3, ripPart: 0.8,
+
+  // Codes
+  codeLock: ticks(0.2), codeKeep: ticks(1),
+
+  // Leaving
+  launchHeight: 16, launchForward: 10, launchGravity: 18, launchSafe: ticks(0.8), fuse: 0.6,
+  crashRadius: 8, crashDamage: 140,
+  /** Thrown from a dying titan: a weaker launch, and it hurts. */
+  thrownLaunch: 0.6, thrownHurt: 20,
+  climbOut: 0.5, climbHop: 9, climbForward: 4, climbSafe: ticks(0.5), climbFuse: 0.5,
+  wreckRadius: 6, wreckDamage: 60,
+  slowmo: 0.35,
+
+  // Guns, falling, dying
+  guns: 2, swapTicks: ticks(0.25),
+  pit: -25, pitHurt: 25,
+  reviveAfter: ticks(1.5), reviveShare: 0.5, reviveSafe: ticks(2), revivePush: 14, reviveRadius: 10,
+  landTicks: 10,
+} as const;

@@ -1,6 +1,6 @@
 // "Use this", for whoever is holding it. None of these ask who is driving,
 // which is why one harpoon file serves the boss and the player's titan.
-import { tell, plan, active, direct, look } from './triggers';
+import { tell, plan, active, ctx, direct } from './triggers';
 import { Find } from './find';
 import { aimOf } from './holder';
 import { LIMITS, ticks } from './tuning';
@@ -66,8 +66,8 @@ export function stepLegs(w: World): void {
     for (const up of active(body.holder)) {
       const def = up.def as PartDef;
       if (!def.move) continue;
-      const act = new Verbs(w, body.holder, { cause: direct(up), action: null, element: null, source: def.id });
-      def.move({ ...look(w, body.holder, up), do: act, random: () => w.rng.combat.next() }, body.intent);
+      const act = new Verbs(w, body.holder, { cause: direct(up), action: def.action, element: null, source: def.id });
+      def.move(ctx(w, body.holder, up, act), body.intent);
     }
   }
 }

@@ -3,16 +3,12 @@
 import { gapTo } from '../collision/capsule';
 import { endWork } from './effects';
 import { stat } from './stats';
-import { extend, look, plan, tell } from './triggers';
+import { ctx, extend, plan, tell } from './triggers';
 import { LIMITS, ticks, TUNING } from './tuning';
 import type { Actor, BlowOptions, Facts, Holder, Settled } from './types';
 import { add, copy, vec, type Vec } from './vec';
-import type { BlowAction } from './vocab';
 import { Verbs } from './verbs';
 import { out, type Queued, type World } from './world';
-
-/** Actions of the pilot that soften a titan instead of wrecking the prize. */
-const SOFTENS: ReadonlySet<BlowAction | null> = new Set<BlowAction>(['gun', 'move']);
 
 /** Hurt something. It lands when this tick is settled. */
 export function strike(w: World, from: Holder, target: Actor, amount: number, o: BlowOptions = {}): void {
@@ -25,13 +21,13 @@ export function strike(w: World, from: Holder, target: Actor, amount: number, o:
  * being answered, which is what ends it; what you did yourself always is.
  */
 export function settle(w: World): void {
-  let answers = 0;
   for (let n = 0; n < w.queue.length; n++) {
     const q = w.queue[n];
     if (q.k === 'blow') land(w, q);
-    else if (q.cause && answers >= LIMITS.answers) w.muted++;
-    else { answers += q.ups.length; answer(w, q); }
+    else if (q.cause && w.answers >= LIMITS.answers) w.muted++;
+    else { w.answers += q.ups.length; answer(w, q); }
   }
+  w.answers = 0;
   w.peak = Math.max(w.peak, w.queue.length);
   w.queue.length = 0;
 }
@@ -40,7 +36,7 @@ function answer(w: World, q: Extract<Queued, { k: 'fact' }>): void {
   for (const up of q.ups) {
     const run = up.def.on[q.name] as (c: unknown, ev: Facts[keyof Facts]) => void;
     const act = new Verbs(w, q.me, { cause: extend(q.cause, up), action: up.def.action ?? q.ev.action ?? null, element: up.def.elements[0] ?? null, source: up.def.id });
-    run({ ...look(w, q.me, up), do: act, random: () => w.rng.combat.next() }, q.ev);
+    run(ctx(w, q.me, up, act), q.ev);
   }
 }
 
@@ -53,15 +49,16 @@ function land(w: World, { from, target: t, amount, o }: Extract<Queued, { k: 'bl
   if (t.titan?.braced) dealt *= TUNING.braced;
 
   const blow: Settled = {
-    target: t, base: amount, dealt, at, action, element, weak, proc: o.proc ?? 1, spread: o.spread ?? 1, lastInMag: o.lastInMag ?? false, from, cause,
+    target: t, base: amount, dealt, at, action, element, weak, proc: o.proc ?? 1, spread: o.spread ?? 1, lastInMag: o.lastInMag ?? false,
+    how: o.how ?? (action === 'stomp' ? 'stomp' : 'shot'), source: o.source ?? null, from, cause,
   };
   t.hp -= soften(w, blow);
   t.lastBlow = blow;
   if (o.push) t.vel = add(t.vel, o.push, 1 / t.mass);
-  out(w, { t: 'hit', target: t.id, at, amount: dealt, weak, dot: blow.proc === 0, by: from.body.id, source: cause?.up.def.id ?? null, element });
+  out(w, { t: 'hit', target: t.id, at, amount: dealt, weak, dot: blow.proc === 0, action, by: from.body.id, source: blow.source, element });
   if (blow.proc > 0) tell(w, from, 'hit', blow, cause);
   tell(w, from, 'damaged', blow, cause);
-  tell(w, t.holder, 'hurt', { dealt, from: from.body });
+  tell(w, t.holder, 'hurt', blow);
 
   if (t.hp > 0) return;
   t.hp = 0;
@@ -73,10 +70,14 @@ function land(w: World, { from, target: t, amount, o }: Extract<Queued, { k: 'bl
   }
 }
 
-/** Pilot weapons mostly push an enemy titan towards kneeling. Returns what is left for the hull. */
+/**
+ * What a pilot does on foot mostly pushes an enemy titan towards kneeling, so it
+ * does not wreck the prize. In a titan, the same moves hit the hull in full.
+ * Returns what is left for the hull.
+ */
 function soften(w: World, b: Settled): number {
-  const t = b.target;
-  if (t.size !== 'titan' || !b.from.isPlayer || !SOFTENS.has(b.action)) return b.dealt;
+  const t = b.target, onFoot = b.action === 'gun' || (b.action === 'move' && b.from.body.kind === 'pilot');
+  if (t.size !== 'titan' || !b.from.isPlayer || !onFoot) return b.dealt;
   if (w.tick >= t.kneelUntil) {
     t.stagger += b.dealt;
     if (t.stagger >= t.maxHp * TUNING.staggerShare) {
@@ -92,8 +93,8 @@ function kill(w: World, blow: Settled): void {
   const { target: t, from, cause } = blow;
   if (!t.alive) return;
   t.alive = false;
-  const had = [...t.status.keys()], frozen = t.status.has('frozen'), source = cause?.up.def.id ?? null;
-  out(w, { t: 'died', target: t.id, kind: t.kind, def: t.def, at: copy(t.pos), vel: copy(t.vel), frozen, by: from.body.id, source, element: blow.element });
+  const had = [...t.status.keys()], frozen = t.status.has('frozen'), { action, how, source, element } = blow;
+  out(w, { t: 'died', target: t.id, kind: t.kind, def: t.def, at: copy(t.pos), vel: copy(t.vel), frozen, action, how, by: from.body.id, source, element });
   if (t.boss) endWork(w, t.holder);                  // a wreck does not finish its attack
   if (t.team === from.team) return;                  // blowing up your own titan is not a kill
   tell(w, from, 'kill', { ...blow, had }, cause);
@@ -114,7 +115,7 @@ export function heal(w: World, h: Holder, amount: number, source: string | null 
 /** The titan is gone, whatever its hull. Used by ults and by climbing out. */
 export function destroy(w: World, t: Actor, by: Holder): void {
   kill(w, t.lastBlow?.from === by ? t.lastBlow : {
-    target: t, base: 0, dealt: 0, at: copy(t.pos), action: null, element: null, proc: 0, spread: 1, weak: false, lastInMag: false, from: by, cause: null,
+    target: t, base: 0, dealt: 0, at: copy(t.pos), action: null, element: null, proc: 0, spread: 1, weak: false, lastInMag: false, how: 'blast', source: null, from: by, cause: null,
   });
 }
 

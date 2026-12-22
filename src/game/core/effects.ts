@@ -5,7 +5,7 @@ import { aimOf, foes } from './holder';
 import { clearStatus } from './status';
 import { DT, ticks } from './tuning';
 import type { Holder } from './types';
-import { add, copy, dot, len, scale, sub } from './vec';
+import { add, dot, len, scale, set, sub } from './vec';
 import { steer } from './verbs';
 import { out, type World } from './world';
 
@@ -14,13 +14,15 @@ export function stepEffects(w: World): void {
   stepTows(w);
   stepShots(w);
   stepZones(w);
+  stepMarks(w);
   for (const { holder: h } of w.actors) if (h.buffs.length) h.buffs = h.buffs.filter((b) => b.until > w.tick);
 }
 
-/** Everything someone set going stops: shots, zones, timers, and the statuses they gave. */
+/** Everything someone set going stops: shots, zones, marks, timers, and the statuses they gave. */
 export function endWork(w: World, h: Holder): void {
   w.shots = w.shots.filter((s) => s.owner !== h);
   w.zones = w.zones.filter((z) => z.owner !== h);
+  w.marks = w.marks.filter((m) => m.owner !== h);
   w.timers = w.timers.filter((t) => t.owner !== h);
   for (const a of w.actors) for (const [id, s] of a.status) if (s.by === h) clearStatus(w, a, id);
 }
@@ -83,11 +85,18 @@ function stepShots(w: World): void {
 
 function stepZones(w: World): void {
   for (const z of [...w.zones]) {
-    if (z.follow?.alive) z.at = copy(z.follow.pos);
+    if (z.follow?.alive) set(z.at, z.follow.pos);
+    if (z.drift) set(z.at, add(z.at, z.drift, DT));
     if (w.tick < z.nextAt) continue;
     z.nextAt = w.tick + z.every;
     const them = foes(w, z.owner, z.at, z.radius);
     if (them.length) z.inside(them);
   }
   w.zones = w.zones.filter((z) => z.until > w.tick);
+}
+
+function stepMarks(w: World): void {
+  if (!w.marks.length) return;
+  for (const m of w.marks) if (m.follow?.alive) set(m.at, m.follow.pos);
+  w.marks = w.marks.filter((m) => m.until > w.tick);
 }

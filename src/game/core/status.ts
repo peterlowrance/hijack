@@ -1,8 +1,8 @@
 import { strike } from './damage';
 import { plan, tell } from './triggers';
-import { ticks } from './tuning';
+import { DT, ticks } from './tuning';
 import type { Actor, Cause, Holder, Mods, Size } from './types';
-import type { Element, StatusId } from './vocab';
+import type { BlowAction, Element, StatusId } from './vocab';
 import { out, type World } from './world';
 
 type BySize = Record<Size, number>;
@@ -38,27 +38,33 @@ export const STATUS: Record<StatusId, StatusDef> = {
   melted: { element: null, seconds: 6, maxStacks: 3, need: all(0), lasts: all(1), rest: all(0), stats: { taken: { mul: 1.25 } } },
 };
 const DOT_EVERY = ticks(0.5);
+/** A dose that did not take hold stays this long, then wears off at one clean hit's worth a second. */
+const LINGERS = ticks(2);
+
+/** What gives a status. Its damage over time counts as the same thing. */
+export interface Giver { cause: Cause; action: BlowAction | null; source: string | null }
+const NOTHING: Giver = { cause: null, action: null, source: null };
 
 /** Put a status on a body. Without `buildup` it takes hold at once. */
 export function applyStatus(
-  w: World, from: Holder, target: Actor, id: StatusId, o: { seconds?: number; buildup?: number } = {}, cause: Cause = null,
+  w: World, from: Holder, target: Actor, id: StatusId, o: { seconds?: number; buildup?: number } = {}, { cause, action, source }: Giver = NOTHING,
 ): void {
   if (!target.alive || target.seat || w.tick < (target.resist[id] ?? 0)) return;
   const def = STATUS[id];
   const p = plan(w, from, 'status', { target, status: id, buildup: o.buildup ?? Infinity, seconds: (o.seconds ?? def.seconds) * def.lasts[target.size] }, cause);
-  const built = (target.buildup[id] ?? 0) + p.buildup;
-  if (built < def.need[target.size]) {
-    target.buildup[id] = built;
+  const amount = (target.buildup[id]?.amount ?? 0) + p.buildup;
+  if (amount < def.need[target.size]) {
+    target.buildup[id] = { amount, at: w.tick };
     return;
   }
-  target.buildup[id] = 0;
+  delete target.buildup[id];
   const had = target.status.get(id);
   // Something that needs a rest cannot be topped up either, or a steady trickle would lock it for good.
   if (had && def.rest[target.size]) return;
   const until = w.tick + ticks(p.seconds);
   target.status.set(id, {
     until: Math.max(until, had?.until ?? 0), stacks: Math.min(def.maxStacks, (had?.stacks ?? 0) + 1),
-    by: from, cause, nextAt: had?.nextAt ?? w.tick + DOT_EVERY,
+    by: from, cause, action, source, nextAt: had?.nextAt ?? w.tick + DOT_EVERY,
   });
   if (had) return;
   out(w, { t: 'status', target: target.id, status: id, on: true });
@@ -76,11 +82,15 @@ export function clearStatus(w: World, target: Actor, id: StatusId): boolean {
 export function stepStatuses(w: World): void {
   for (const a of w.actors) {
     if (!a.alive) continue;
-    for (const [id, s] of a.status) {
+    for (const id in a.buildup) {
+      const dose = a.buildup[id as StatusId];
+      if (w.tick - dose.at > LINGERS && (dose.amount -= DT) <= 0) delete a.buildup[id as StatusId];
+    }
+    if (a.status.size) for (const [id, s] of a.status) {
       const { dps, element } = STATUS[id];
       if (dps && w.tick >= s.nextAt) {
         s.nextAt += DOT_EVERY;
-        strike(w, s.by, a, (dps * s.stacks) / 2, { proc: 0, element, cause: s.cause });
+        strike(w, s.by, a, (dps * s.stacks) / 2, { proc: 0, element, action: s.action, source: s.source, cause: s.cause });
       }
       if (w.tick >= s.until) clearStatus(w, a, id);
     }
