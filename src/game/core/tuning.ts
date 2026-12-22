@@ -1,0 +1,44 @@
+import type { Kind } from './types';
+
+/** The simulation runs at exactly this rate. dt is a constant and never a parameter. */
+export const TICK_RATE = 60;
+export const DT = 1 / TICK_RATE;
+/** Authors write seconds; the simulation stores whole ticks. */
+export const ticks = (seconds: number): number => Math.max(0, Math.round(seconds * TICK_RATE));
+
+/** Most of each kind alive at once. The view sizes its instance buffers from the same numbers. */
+export const CAPS: Record<Kind, number> = { pilot: 1, trooper: 48, swarm: 80, drone: 12, titan: 5, boss: 1 };
+
+export const LIMITS = {
+  /** Longest chain of upgrades setting each other off. */
+  depth: 6,
+  /** Each link halves a blow's `proc`; an effect left with less than this sets off no more `hit`. */
+  leastProc: 0.2,
+  /** Answers upgrades may give in one tick before effects of effects go unanswered. Blows always land. */
+  answers: 300,
+  shots: 256,
+  zones: 64,
+  arcJumps: 10,
+  ultStrikes: 4,
+  /** Most bodies one burst, arc or search may touch. */
+  targets: 24,
+} as const;
+
+// Starting numbers. Expected to change once the game is played.
+export const TUNING = {
+  chainBonus: 0.1,
+  weakPoint: 2,
+  /** Damage a titan takes while its driver is typing a code. */
+  braced: 0.5,
+  /** Pilot weapons against a standing enemy titan: this share hits the hull, all of it fills stagger. */
+  pilotVsHull: 0.25,
+  /** Share of a titan's full hull that has to land as stagger before it kneels. */
+  staggerShare: 0.5,
+  kneelSeconds: 4,
+  /** Heat lost per second off the trigger, and how long a weapon that overheated is locked. */
+  cooling: 0.5, overheatSeconds: 1.8,
+  /** How long a titan with no hull left holds together. */
+  doomSeconds: 5,
+  closeKillRange: 8,
+  closeKillHeal: 12,
+} as const;

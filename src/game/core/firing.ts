@@ -1,0 +1,37 @@
+import { stat } from './stats';
+import { DT, ticks, TICK_RATE, TUNING } from './tuning';
+import type { Actor, Owned, WeaponDef, WeaponState } from './types';
+import { fireWeapon } from './use';
+import type { World } from './world';
+
+export const newWeapon = (id: string, ammo = 0): WeaponState => ({ id, ammo, heat: 0, charge: 0, readyAt: 0, reloadUntil: 0 });
+
+/**
+ * Rate, ammo, heat, charge and reloading for one carried weapon. Call it every
+ * tick for every weapon a body carries, whether or not the trigger is down.
+ * Pilots, titans, infantry and boss arms all use this; for an arm, say which.
+ */
+export function stepWeapon(w: World, body: Actor, s: WeaponState, def: WeaponDef, held: boolean, o: { reload?: boolean; arm?: Owned } = {}): void {
+  const h = body.holder, onFoot = body.kind === 'pilot';
+  if (s.reloadUntil) {
+    if (w.tick < s.reloadUntil) return;
+    s.reloadUntil = 0; s.heat = 0; s.ammo = def.mag ?? 0;
+  }
+  if (!held) s.heat = Math.max(0, s.heat - TUNING.cooling * DT);
+  if (def.mag && (s.ammo <= 0 || (o.reload && s.ammo < def.mag))) {
+    s.reloadUntil = w.tick + Math.max(1, ticks((def.reload ?? 1) * stat(h, 'gun.reload')));
+    s.charge = 0;
+    return;
+  }
+  const rate = def.rate * stat(h, onFoot ? 'gun.fireRate' : 'titan.fireRate');
+  if (def.trigger === 'charge' && held) { s.charge = Math.min(1, s.charge + rate * DT); return; }
+  if (def.trigger === 'charge' ? s.charge <= 0 : !held) return;
+  if (w.tick < s.readyAt) return;
+  // Keeps the fraction, so 13 shots a second really is 13 and not 12.
+  s.readyAt = (w.tick - s.readyAt < 1 ? s.readyAt : w.tick) + TICK_RATE / rate;
+  fireWeapon(w, body, s.id, def, { charge: def.trigger === 'charge' ? s.charge : 1, lastInMag: def.mag ? s.ammo === 1 : false, arm: o.arm });
+  s.charge = 0;
+  if (def.mag) s.ammo--;
+  s.heat += def.heat ?? 0;
+  if (s.heat >= 1) s.reloadUntil = w.tick + ticks(TUNING.overheatSeconds);
+}
