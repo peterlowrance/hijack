@@ -1,4 +1,5 @@
-// Renders the crew's lines (src/voice/lines.ts) into public/voice. Run from the repo root:
+// Renders the crew's lines (src/voice/lines.ts) into public/voice. Run from the repo root,
+// with the media server's address in MEDIA_SERVER (or node --env-file=private/media.env):
 //
 //   node scripts/assets/voice.mjs                    every line that has no clip with its present words
 //   node scripts/assets/voice.mjs --limit 6          only the first 6 lines of the list

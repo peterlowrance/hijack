@@ -14,3 +14,5 @@ playwright-report/
 *.log
 .claude/loop-count
 .claude/autonomy-off
+# Host names, server paths and links that are nobody else's business.
+private/

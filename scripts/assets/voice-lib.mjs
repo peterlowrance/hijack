@@ -3,7 +3,8 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const SERVER = process.env.MEDIA_SERVER ?? 'http://localhost:9999';
+const SERVER = process.env.MEDIA_SERVER;
+if (!SERVER) throw new Error('Set MEDIA_SERVER to the address of the media server, or run node --env-file=private/media.env');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Rejected by the server, so asking again with the same words is pointless. */
