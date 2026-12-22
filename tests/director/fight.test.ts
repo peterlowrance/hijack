@@ -222,6 +222,18 @@ describe('the ground itself', () => {
     expect(pilot.hp).toBeCloseTo(1);
     expect(dist(pilot.pos, stood)).toBeLessThan(2);
   });
+  it('puts you down on your feet even when you fell in the middle of a dash', () => {
+    const w = enter('skycity.rooftops'), { player } = w, { pilot } = player;
+    for (let i = 0; i < 60; i++) stepWorld(w, NO_INPUT);
+    pilot.safeUntil = 0;
+    pilot.pos.y = -60;
+    player.dashUntil = w.tick + 40;
+    stepWorld(w, NO_INPUT);
+    expect(pilot.pos.y).toBeGreaterThan(-1);
+    expect(player.dashUntil).toBe(0);
+    expect(player.mode.k).toBe('foot');
+    expect(Math.hypot(pilot.vel.x, pilot.vel.y, pilot.vel.z)).toBeLessThan(2);
+  });
   it('an enemy knocked off the edge is gone', () => {
     const w = alone('skycity.halo'), t = spawn(w, { kind: 'trooper', def: 'grunt', team: 'enemy', at: vec(0, 0, 22), hp: 30 });
     for (let i = 0; i < 240; i++) stepWorld(w, NO_INPUT);

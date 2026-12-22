@@ -97,7 +97,7 @@ export class App {
     this.shell.loading(1);
     await this.show(createWorld({ seed: 1, arena: first }));
     if (this.playsAtOnce) this.begin(this.ask.seed ?? 1);
-    else this.shell.title();
+    else { this.sound.title(); this.shell.title(); }
   }
 
   private get playsAtOnce(): boolean {
@@ -162,7 +162,7 @@ export class App {
     this.game.toTitle();
     this.paused = false;
     this.letGo();
-    this.sound.menuMusic();
+    this.sound.title();
     this.voice.stop();
     this.shell.title();
   }
@@ -170,7 +170,8 @@ export class App {
     this.game.choose(i);
     this.readNews();
     if (this.game.phase === 'cards') this.shell.cards();
-    else { this.shell.play(); this.takeOver(); }
+    // The last pick of a won run leads to the results, and those are on the screen already.
+    else if (this.game.running) { this.shell.play(); this.takeOver(); }
   }
   reroll(): void {
     if (this.game.reroll()) this.shell.cards();
@@ -302,7 +303,7 @@ export class App {
     for (const n of news) {
       if (n.t === 'room') this.sound.place(n.biome, n.boss);
       if (n.t === 'cards') { this.letGo(); this.shell.cards(); }
-      if (n.t === 'over') { this.letGo(); this.shell.results(); }
+      if (n.t === 'over') { this.letGo(); this.sound.ending(n.won); this.shell.results(); }
     }
     this.shell.hear(news);
     this.voice.news(news);
@@ -321,11 +322,12 @@ export class App {
     this.entering = true;
     this.shown = null;
     await this.view.enter(w, w.arena);
+    const { pilot } = w.player, seat = pilot.seat;
+    this.controls.face(seat ? seat.yaw : pilot.yaw);
+    await this.view.settle(w, this.controls.look);
     this.shown = w;
     this.entering = false;
     this.sound.enter(w);
-    const { pilot } = w.player, seat = pilot.seat;
-    this.controls.face(seat ? seat.yaw : pilot.yaw);
     this.controls.release();
     this.clock.reset();
     this.alpha = 1;

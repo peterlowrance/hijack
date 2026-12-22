@@ -9,12 +9,16 @@ import { codeOf } from '../game/titan';
 
 const WAY = { W: 'up', A: 'left', S: 'down', D: 'right' } as const;
 type Vec = { x: number; y: number; z: number };
+/** The tracks, and the two short pieces that end a run. */
+type Manifest = MusicManifest & { stings: Record<'victory' | 'defeat', { file: string; gain: number }> };
+const MUSIC = 'audio/music/';
 
 /** Connects the sound engine to the simulation. Silent until the first click, as browsers insist. */
 export class Sound {
   readonly engine = new AudioEngine();
   private readonly music = new MusicPlayer(this.engine);
   private tracks: MusicManifest['tracks'] = {};
+  private readonly endings = new Map<string, AudioBuffer>();
   private w: WorldView | null = null;
   private readonly names = new Map<number, string>();
   private readonly cues = new AudioCues(this.engine, {
@@ -29,12 +33,18 @@ export class Sound {
   private awake = false;
   private wanted: string | null = null;
   private playing: string | null = null;
+  /** The phrase that ended the last run, while it rings. */
+  private last: AudioBufferSourceNode | null = null;
 
   async load(): Promise<void> {
-    const [missing, manifest] = await Promise.all([this.engine.load(), fetch('audio/music/manifest.json').then((r) => r.json() as Promise<MusicManifest>)]);
+    const [missing, manifest] = await Promise.all([this.engine.load(), fetch(`${MUSIC}manifest.json`).then((r) => r.json() as Promise<Manifest>)]);
     if (missing.length) console.warn(`sounds missing: ${missing.join(', ')}`);
     await this.music.load(manifest);
     this.tracks = manifest.tracks;
+    await Promise.all(Object.entries(manifest.stings).map(async ([name, { file }]) => {
+      const { ctx } = this.engine;
+      this.endings.set(name, await ctx.decodeAudioData(await (await fetch(MUSIC + file)).arrayBuffer()));
+    }));
   }
 
   /** Call from a click or key press. */
@@ -56,6 +66,8 @@ export class Sound {
   }
   private start(): void {
     if (!this.awake || !this.wanted || this.wanted === this.playing) return;
+    this.last?.stop();
+    this.last = null;
     this.playing = this.wanted;
     const levels = Object.keys(this.tracks[this.playing].intensities);
     void this.music.play(this.playing, levels[0]);
@@ -121,9 +133,23 @@ export class Sound {
     this.music.setIntensity(level in has ? level : 'fight' in has ? 'fight' : Object.keys(has)[0]);
   }
 
-  menuMusic(): void {
-    if (!this.playing) return;
-    const has = this.tracks[this.playing].intensities;
-    if ('explore' in has) this.music.setIntensity('explore');
+  /** The title screen has its own song. */
+  title(): void {
+    this.engine.stopAll();
+    this.wanted = 'title';
+    this.start();
+  }
+
+  /** The run is over: the song stops, and one last phrase says how it went. */
+  ending(won: boolean): void {
+    this.wanted = this.playing = null;
+    this.music.stop(0.6);
+    const buffer = this.endings.get(won ? 'victory' : 'defeat');
+    if (!this.awake || !buffer) return;
+    const { ctx, musicInput } = this.engine, last = ctx.createBufferSource();
+    last.buffer = buffer;
+    last.connect(musicInput);
+    last.start(ctx.currentTime + 0.3);
+    this.last = last;
   }
 }

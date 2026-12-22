@@ -46,11 +46,13 @@ export class Listener {
   }
 
   /** Needs a click or key press just before. Without it the game still plays, only without the mouse. */
-  lock(): void {
+  lock(tries = 8): void {
     if (this.locked) return;
+    const ask = (o?: object) => Promise.resolve(this.target.requestPointerLock(o as never) as unknown as Promise<void> | undefined);
+    // For about a second after Escape the browser says no to everybody, so ask again for as long as the click still counts.
+    const later = (): void => { if (tries > 0) setTimeout(() => { if (this.playing) this.lock(tries - 1); }, 300); };
     // Raw counts where the system offers them, so aiming does not depend on pointer acceleration.
-    const plain = () => (this.target.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {});
-    (this.target.requestPointerLock({ unadjustedMovement: true } as never) as unknown as Promise<void> | undefined)?.catch?.(plain);
+    ask({ unadjustedMovement: true }).catch(() => ask().catch(later));
   }
   unlock(): void {
     this.controls.release();

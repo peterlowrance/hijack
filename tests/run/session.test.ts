@@ -54,6 +54,16 @@ function play(kind: BotKind, seed: number, most = 150): { g: Session; hash: numb
 }
 
 describe('a run', () => {
+  it('leaves a newcomer alone in the first room until they touch something, and then it starts', () => {
+    const g = open(), hp = () => g.world.player.pilot.hp;
+    step(g, 60 * 18);
+    expect(hp()).toBe(100);
+    const h = open();
+    step(h, 1, { ...NO_INPUT, moveZ: 1 });
+    step(h, 60 * 18);
+    expect(h.world.player.pilot.hp).toBeLessThan(100);
+  });
+
   it('goes from the title through fights, cards, doors, bosses and torn-off parts to a win', () => {
     let saved = '';
     const g = open({}, newSave(), (t) => { saved = t; }), rooms: number[] = [], phases = new Set<string>();

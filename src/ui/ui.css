@@ -346,13 +346,13 @@
 .held p { margin-top: 0.25rem !important; font-size: 1.02rem; line-height: 1.24; }
 .empty { font-size: 1.2rem; color: #cfc4e8; }
 
-.setup-cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 3rem; flex: 1; min-height: 0; }
+.setup-cols { display: grid; grid-template-columns: 1.7fr 1fr; gap: 3rem; flex: 1; min-height: 0; }
 .pick { position: relative; background: var(--night) !important; padding: 0.7rem 0.9rem 0.75rem !important; display: grid; gap: 0.25rem; align-content: start; clip-path: polygon(1% 0, 100% 2%, 98.5% 100%, 0 98%); }
 .pick strong { font-size: 1.25rem; } .pick p { font-size: 1.03rem; line-height: 1.25; }
 .pick.on { background: var(--paper) !important; color: var(--ink) !important; } .pick:focus { box-shadow: inset 0 0 0 0.26rem var(--coral); }
 .pick:disabled { color: #9d92c8 !important; }
 .pick-guns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.9rem; } .pick-gun { padding: 0.4rem 0.4rem 0.7rem !important; }
-.pick-gun img { width: 100%; height: 7.6rem; object-fit: cover; display: block; } .pick-gun strong { margin: 0.35rem 0.4rem 0; } .pick-gun p { margin: 0 0.4rem !important; }
+.pick-gun img { width: 100%; height: 4.8rem; object-fit: cover; display: block; } .pick-gun strong { margin: 0.35rem 0.4rem 0; } .pick-gun p { margin: 0 0.4rem !important; }
 .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; margin-bottom: 1.2rem; }
 .steps { display: flex; gap: 0.5rem; margin-bottom: 0.7rem; }
 .step { width: 3.1rem; height: 2.9rem; text-align: center !important; font-size: 1.5rem !important; background: var(--night) !important; clip-path: polygon(8% 0, 100% 4%, 92% 100%, 0 96%); }

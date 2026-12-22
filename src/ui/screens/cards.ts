@@ -12,7 +12,8 @@ export interface CardsData {
   title: string; line: string;
   /** The session's cards. Boss parts also say where they go. */
   cards: readonly (Card & { slot?: PartSlot })[];
-  rerolls: number;
+  /** New deals left, or null where there is no asking for others. */
+  rerolls: number | null;
   onPick(i: number): void;
   onReroll(): void;
 }
@@ -51,16 +52,25 @@ export function cardView(c: Card & { slot?: PartSlot }, key: number): HTMLButton
   return el;
 }
 
+/** Milliseconds before a card can be picked. The fight ended a moment ago, and a jump or a shot meant for it must not choose. */
+const SETTLE = 600;
+
 export function cardScreen(d: CardsData): Screen {
+  const dealt = performance.now();
+  let picked = false;
   const cards = d.cards.map((c, i) => {
     const el = cardView(c, i + 1);
     if (!i) el.classList.add('first');
     el.style.setProperty('--i', String(i));
-    el.addEventListener('click', () => d.onPick(i), { once: true });
+    el.addEventListener('click', () => {
+      if (picked || performance.now() - dealt < SETTLE) return;
+      picked = true;
+      d.onPick(i);
+    });
     return el;
   });
   const again = button(d.rerolls ? `Deal new cards (${d.rerolls} left)` : 'No new deals left', d.onReroll);
   again.prepend(icon('reroll'));
   again.disabled = !d.rerolls;
-  return { el: h('section.screen.deal', heading(d.title, d.line), h('div.cards', ...cards), h('footer.foot', again)) };
+  return { el: h('section.screen.deal', heading(d.title, d.line), h('div.cards', ...cards), d.rerolls !== null && h('footer.foot', again)) };
 }

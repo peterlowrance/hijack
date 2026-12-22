@@ -9,7 +9,11 @@
  */
 export const FRONT_DEPTH = 0.05;
 
-export const SurfaceClass = { sky: 0, glass: 30, scenery: 60, enemy: 120, hero: 160, signal: 210, glow: 255 } as const;
+/**
+ * Bodies print anywhere from `quiet` to `enemy`: how loud their contour and pale halo are.
+ * Titans and whoever is about to strike are at the top, a far-off soldier near the bottom.
+ */
+export const SurfaceClass = { sky: 0, glass: 30, scenery: 60, quiet: 108, enemy: 152, hero: 160, signal: 210, glow: 255 } as const;
 
 const noise = /* glsl */ `
 float inkHash(vec2 p) {
@@ -480,13 +484,15 @@ float invZ(vec2 p) {
   float d = texture2D(tDepth, p).r;
   return d < SPLIT ? uInvZFront.x - uInvZFront.y * d / SPLIT : uInvZ.x - uInvZ.y * (d - SPLIT) / (1.0 - SPLIT);
 }
+// 1 where p is in front of depth z, giving way over the last \`ease\` metres.
 // The foreground is in front of the world whatever its distance.
-bool isNearer(vec2 p, float z0, bool front) {
+float isNearer(vec2 p, float z, float ease, bool front) {
   bool f = texture2D(tDepth, p).r < ${FRONT_DEPTH.toFixed(3)};
-  return f != front ? f : 1.0 / invZ(p) < z0 + 0.4;
+  return f != front ? float(f) : clamp((z - 1.0 / invZ(p)) / ease, 0.0, 1.0);
 }
 bool isGlass(float c) { return c > 0.06 && c < 0.18; }
 bool isSubject(float c) { return c > 0.4 && c < 0.9; } // enemy, hero, signal
+float loudness(float c) { return clamp((c * 255.0 - ${SurfaceClass.quiet.toFixed(1)}) / ${(SurfaceClass.enemy - SurfaceClass.quiet).toFixed(1)}, 0.0, 1.0); }
 
 void main() {
   vec4 info = texture2D(tInfo, vUv);
@@ -532,16 +538,23 @@ void main() {
   }
   if (info.a < 0.1) crease = 0.0;
 
-  // Halo: bare paper around the contour of anything that matters.
+  // Contour and halo: ink, then bare paper, around anything that matters. A quiet body gets
+  // a grey contour and no paper. A body in front of another one gets both as well, or a crowd
+  // of the same colour runs together; a titan's own limbs are too close to its chest for that.
   float near = 0.0, halo = 0.0;
   bool front = texture2D(tDepth, vUv).r < ${FRONT_DEPTH.toFixed(3)};
-  if (!subject && !glow && uContrast > 0.0) {
-    for (int i = 0; i < 12; i++) {
-      float a = float(i) * 0.5235988;
-      vec2 dir = vec2(cos(a), sin(a)) * uPixel * uTexel;
-      vec2 p1 = vUv + dir * uLine * 1.5, p2 = vUv + dir * (uLine * 1.5 + uKeyWidth);
-      if (isSubject(texture2D(tInfo, p1).a) && isNearer(p1, z0, front)) near = 1.0;
-      if (isSubject(texture2D(tInfo, p2).a) && isNearer(p2, z0, front)) halo = 1.0;
+  if (!glow && !(subject && (front || pure)) && uContrast > 0.0) {
+    float mine = loudness(info.a);
+    for (int i = 0; i < 20; i++) {
+      bool inner = i < 8;
+      float a = inner ? float(i) * 0.7853982 : float(i) * 0.5235988;
+      vec2 p = vUv + vec2(cos(a), sin(a)) * uPixel * uTexel * (uLine * 1.5 + (inner ? 0.0 : uKeyWidth));
+      float c = texture2D(tInfo, p).a;
+      if (!isSubject(c)) continue;
+      float loud = loudness(c);
+      float over = subject ? isNearer(p, z0 - 0.4 - 2.6 * min(mine, loud), 0.4, front) : isNearer(p, z0 + 0.4, 1e-3, front);
+      if (inner) near = max(near, over * (0.4 + 0.6 * smoothstep(0.0, 0.6, loud)));
+      else halo = max(halo, over * smoothstep(0.3, 0.9, loud));
     }
   }
 

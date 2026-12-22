@@ -62,10 +62,11 @@ export const Content = {
 export const unlocked = <T extends { unlock?: Unlock }>(defs: readonly T[], career: Career): T[] =>
   defs.filter((d) => !d.unlock || d.unlock.when(career));
 
+const SINGLE: Record<string, string> = { enemie: 'enemy', dashe: 'dash' };
 /** What the card says at a given level. Throws if the text names a value that does not exist. */
 export function cardText(def: UpgradeDef, v: Record<string, number>): string {
   return def.text.replace(/\{(\w+)(%?)\}/g, (_, name: string, percent: string) => {
     if (!(name in v)) throw new Error(`${def.id}: the text uses {${name}} but values has no "${name}"`);
     return percent ? `${Math.round(v[name] * 100)}%` : `${+v[name].toFixed(1)}`;
-  });
+  }).replace(/(^|[^\d.])1 (second|metre|time|enemie|shot|soldier|jump|dashe)s\b/g, (_, before: string, one: string) => `${before}1 ${SINGLE[one] ?? one}`);
 }

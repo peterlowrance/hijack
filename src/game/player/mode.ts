@@ -24,7 +24,8 @@ export function setMode(w: World, next: PlayerMode): void {
 /** Back to moving freely, still with the current speed. */
 export const toFoot = (w: World): void => setMode(w, { k: 'foot' });
 
-function stopMoves(w: World): void {
+/** Breaks off a dash, a slide, a wall-run or a climb. */
+export function stopMoves(w: World): void {
   const { player: p } = w;
   if (p.dashUntil) finishDash(w);
   p.sliding = 0; p.wall = null; p.mantle = null; p.dashUntil = 0;

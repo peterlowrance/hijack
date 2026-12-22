@@ -69,6 +69,11 @@ export const INFANTRY_KINDS = Object.keys(KINDS) as InfantryKind[];
 /** Buffers: most alive at once, and bodies kept after that. */
 export const INFANTRY_CAPS = { trooper: [48, 24], climber: [80, 16], drone: [12, 6] } as const;
 
+/** How much less than a soldier each kind stands out until it attacks. */
+const MEEK: Record<KindDef['group'], number> = { trooper: 0, climber: 0.8, drone: 0.55 };
+/** Seconds a body keeps its colours, and takes to lose them. */
+const FRESH = 0.35, PALING = 1;
+
 const PITCH_SHARE: Record<string, number> = { spine1: 0.2, spine2: 0.6, cape1: 0.8, cape2: 0.4 };
 const FADE = 0.13;
 /** Slower than this is standing still, metres per second. */
@@ -88,7 +93,7 @@ class Trooper implements Figure {
   matrix = new THREE.Matrix4();
   low = new Layer();
   top = new Layer();
-  legs = 0; pitch = 0; flash = 0; visor = 0; seed = 0; wind = 0;
+  legs = 0; pitch = 0; flash = 0; heed = 0; seed = 0; wind = 0;
   tint = new THREE.Color(); tintStrength = 0;
   seen = 0;
   /** Share of the walk cycle. Driven by distance, so feet do not skate. */
@@ -157,7 +162,7 @@ export class InfantryView {
       const pen = new Pen(set, (bone) => (set.bones.indexOf(bone) < set.top ? 0 : PITCH_SHARE[bone] ?? 1));
       def.draw(pen);
       const [alive, dead] = INFANTRY_CAPS[def.group];
-      this.crowds[kind] = new Crowd(set, poses.textures[def.set], pen.build(), alive + dead, this.clock);
+      this.crowds[kind] = new Crowd(set, poses.textures[def.set], pen.build(), alive + dead, this.clock, MEEK[def.group]);
       this.crowds[kind].mesh.name = `infantry-${kind}`;
       this.group.add(this.crowds[kind].mesh);
     }
@@ -222,7 +227,8 @@ export class InfantryView {
     }
 
     t.flash = Math.max(i.flash ?? 0, t.flash - dt * 9);
-    t.visor = (i.warn ?? i.action === 'fire') && !frozen ? 1 : 0;
+    const striking = (i.warn || i.action === 'fire') && !frozen;
+    t.heed += ((striking ? 1 : 0) - t.heed) * Math.min(1, dt * (striking ? 24 : 7));
     this.dress(t, frozen ? 'ice' : i.status ?? null);
     this.crowds[i.kind].add(t);
   }
@@ -258,7 +264,6 @@ export class InfantryView {
     t.floor = fall.floor ?? (group === 'drone' ? t.pos.y - 1.2 : t.pos.y);
     t.age = 0;
     t.legs = 0;
-    t.visor = 0;
     t.flash = 1;
     t.squash = fall.how === 'stomp' ? 0.12 : 1;
     t.axis.set(dz, 0, -dx);
@@ -317,7 +322,7 @@ export class InfantryView {
     t.clock = t.seed * 10;
     t.stride = t.seed;
     t.gait = -1;
-    t.legs = t.flash = t.wind = t.tumble = 0;
+    t.legs = t.flash = t.heed = t.wind = t.tumble = 0;
     t.pitch = i.pitch ?? 0;
     this.byId.set(i.id, t);
     return t;
@@ -424,6 +429,7 @@ export class InfantryView {
     t.low.step(dt);
     t.top.step(dt);
     t.wind *= Math.max(0, 1 - dt * 3);
+    t.heed = Math.max(Math.min(t.heed, FRESH - t.age), 0) - Math.min(1, Math.max(0, t.age - FRESH) / PALING);
     t.pitch *= Math.max(0, 1 - dt * 10);
     t.flash = Math.max(0, t.flash - dt * 9);
     // Burnt bodies stay charred; other colours drain away.

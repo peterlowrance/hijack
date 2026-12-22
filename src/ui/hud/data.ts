@@ -219,6 +219,7 @@ export class HudReader {
     this.looked = -LOOK_EVERY; this.seat = 0; this.settledAt = view.tick;
     this.hand = view.player.hand; this.reloading = false; this.powerAt = 0;
     this.data.boss = null;
+    this.teacher.enter();
   }
   private wait(name: string): Wait { return (this.waits[name] ??= new Wait()); }
 

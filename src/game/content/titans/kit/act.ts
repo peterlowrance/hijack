@@ -95,7 +95,11 @@ export function charge({ do: act, find, body }: Doing, aim: Vec, o: Charge): num
       for (const them of find.near(add(body.pos, vec(0, 1.5, 0)), o.swath, undefined, met)) { met.push(them); o.each(them, dir); }
       if (body.tow !== run) return finish();
       if (!body.wall) { stuck = 0; return; }
-      if (stuck === 0) act.burst(add(add(body.pos, dir, body.radius + 0.8), vec(0, 2, 0)), 2.6, o.smash);
+      if (stuck === 0) {
+        // Whoever stands there has been run over already: this is for the wall.
+        const at = add(add(body.pos, dir, body.radius + 0.8), vec(0, 2, 0));
+        act.burst(at, 2.6, o.smash, { not: find.near(at, 2.6) });
+      }
       // Whatever it is did not give way.
       if (++stuck > 3) finish();
     });

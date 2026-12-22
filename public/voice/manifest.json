@@ -279,6 +279,281 @@
    "text": "That walking fortress is the Colossus! Last boss! Full speed at it!",
    "seconds": 5.2,
    "bytes": 185775
+  },
+  "colossus-half-cinder": {
+   "text": "The Colossus is half dead, dear. It'll make a wonderful bonfire!",
+   "seconds": 5,
+   "bytes": 107510
+  },
+  "colossus-beaten-lodestone": {
+   "text": "You killed the Colossus! The biggest machine there is, and it's mine!",
+   "seconds": 5.2,
+   "bytes": 109489
+  },
+  "rip-arm-lodestone": {
+   "text": "You tore its arm off! I'll copy that weapon onto every titan we steal!",
+   "seconds": 5.2,
+   "bytes": 110369
+  },
+  "rip-core-cinder": {
+   "text": "You pulled out its heart, dear! Your titans will explode even better now.",
+   "seconds": 5.2,
+   "bytes": 107174
+  },
+  "rip-legs-redline": {
+   "text": "You took its legs! Now you've got its moves, even on foot!",
+   "seconds": 5.1,
+   "bytes": 180484
+  },
+  "gamble-static": {
+   "text": "You took the risky deal! Big prize, big catch! Stay tuned, everyone!",
+   "seconds": 5.2,
+   "bytes": 146203
+  },
+  "gamble-whiteout": {
+   "text": "That deal helps and hurts you. You accepted without reading it.",
+   "seconds": 5.2,
+   "bytes": 109287
+  },
+  "death-whiteout": {
+   "text": "You died. I expected that. Try again, and aim this time.",
+   "seconds": 5.2,
+   "bytes": 112001
+  },
+  "death-cinder": {
+   "text": "You died, dear. Never mind, I always keep a backup.",
+   "seconds": 5.1,
+   "bytes": 109318
+  },
+  "death-static": {
+   "text": "You died! Connection lost, folks. We'll be back after a quick restart!",
+   "seconds": 5.2,
+   "bytes": 147895
+  },
+  "win-whiteout": {
+   "text": "You won. Every boss is dead. I am almost impressed.",
+   "seconds": 5.2,
+   "bytes": 114314
+  },
+  "win-lodestone": {
+   "text": "You beat every boss! All their machines belong to me now!",
+   "seconds": 5.1,
+   "bytes": 107243
+  },
+  "new-run-redline": {
+   "text": "New run, starting now! Why is everything always so slow to load?",
+   "seconds": 5.2,
+   "bytes": 177877
+  },
+  "new-run-cinder": {
+   "text": "Back for another go, dear? Lovely. I've kept the furnace warm.",
+   "seconds": 5,
+   "bytes": 109071
+  },
+  "mod-shock-gun-static": {
+   "text": "New gun mod! Shoot one enemy and lightning zaps the next one too!",
+   "seconds": 5.2,
+   "bytes": 143895
+  },
+  "mod-shock-move-static": {
+   "text": "Dash past anyone now and they get zapped! Static shock, get it?",
+   "seconds": 5.2,
+   "bytes": 154586
+  },
+  "mod-shock-steal-static": {
+   "text": "Rip a hatch off now and lightning zaps everyone nearby! Shocking, isn't it?",
+   "seconds": 5.2,
+   "bytes": 151680
+  },
+  "mod-shock-titan-static": {
+   "text": "Hit someone with your titan and lightning zaps their friends! We're going viral!",
+   "seconds": 5.1,
+   "bytes": 151737
+  },
+  "mod-shock-stomp-static": {
+   "text": "Titan stomps send out a ring of lightning now! That's surround sound!",
+   "seconds": 5.2,
+   "bytes": 145015
+  },
+  "mod-shock-eject-static": {
+   "text": "Eject now and a lightning storm hits the crash site! Terrible weather, folks!",
+   "seconds": 5.2,
+   "bytes": 152056
+  },
+  "mod-fire-gun-cinder": {
+   "text": "Here you are, dear. Now your bullets set people on fire.",
+   "seconds": 4.9,
+   "bytes": 107431
+  },
+  "mod-fire-move-cinder": {
+   "text": "Slide now, dear, and you'll leave flames behind you. Keeps the floor warm!",
+   "seconds": 5,
+   "bytes": 110483
+  },
+  "mod-fire-steal-cinder": {
+   "text": "Steal a titan now, dear, and its flames burn everyone standing nearby. Toasty!",
+   "seconds": 5,
+   "bytes": 107239
+  },
+  "mod-fire-titan-cinder": {
+   "text": "Your titan's shots leave the ground burning now. Mind the carpet, dear.",
+   "seconds": 5.1,
+   "bytes": 107764
+  },
+  "mod-fire-stomp-cinder": {
+   "text": "Titan stomps throw up flames now, dear. I call that a firewall!",
+   "seconds": 5,
+   "bytes": 109400
+  },
+  "mod-fire-eject-cinder": {
+   "text": "Your exploding titan leaves a burning crater now. Bring marshmallows, dear!",
+   "seconds": 5.2,
+   "bytes": 111257
+  },
+  "mod-frost-gun-whiteout": {
+   "text": "Keep shooting someone and they freeze solid. Even you can hit them then.",
+   "seconds": 5.2,
+   "bytes": 110160
+  },
+  "mod-frost-move-whiteout": {
+   "text": "Dash past someone now and they freeze. It saves you aiming.",
+   "seconds": 5.2,
+   "bytes": 107597
+  },
+  "mod-frost-steal-whiteout": {
+   "text": "Your grapple freezes titans now. They hold still while you steal them.",
+   "seconds": 5.2,
+   "bytes": 111879
+  },
+  "mod-frost-titan-whiteout": {
+   "text": "Your titan's shots freeze enemies now. At last, they will stop shouting.",
+   "seconds": 5.2,
+   "bytes": 110602
+  },
+  "mod-frost-stomp-whiteout": {
+   "text": "Stomp on frozen enemies and they shatter now. Sweep up afterwards.",
+   "seconds": 5.2,
+   "bytes": 112733
+  },
+  "mod-frost-eject-whiteout": {
+   "text": "Anyone who survives your titan exploding freezes now. Nobody leaves early.",
+   "seconds": 5.2,
+   "bytes": 110863
+  },
+  "mod-magnet-gun-lodestone": {
+   "text": "Your gun's last bullet now pulls enemies into a pile. Worth every penny!",
+   "seconds": 5.2,
+   "bytes": 111484
+  },
+  "mod-magnet-move-lodestone": {
+   "text": "Dash now, and enemies get dragged along behind you. Bring me everyone!",
+   "seconds": 5.1,
+   "bytes": 112797
+  },
+  "mod-magnet-steal-lodestone": {
+   "text": "Your grapple reaches much farther now. No titan is safely out of reach!",
+   "seconds": 5.2,
+   "bytes": 109883
+  },
+  "mod-magnet-titan-lodestone": {
+   "text": "Your titan's shots bend toward enemies now. No more wasted bullets!",
+   "seconds": 5.2,
+   "bytes": 109485
+  },
+  "mod-magnet-stomp-lodestone": {
+   "text": "Titan stomps pull everyone in, then squash them. Such good value!",
+   "seconds": 5.2,
+   "bytes": 109289
+  },
+  "mod-magnet-eject-lodestone": {
+   "text": "New mod! Now ejecting drags everyone into the explosion. Lovely!",
+   "seconds": 5.13,
+   "bytes": 106675
+  },
+  "mod-overdrive-gun-redline": {
+   "text": "Every kill makes your gun shoot faster now! So hurry up and kill!",
+   "seconds": 5.2,
+   "bytes": 183610
+  },
+  "mod-overdrive-move-redline": {
+   "text": "You've got an extra dash now! Use it! Now use it again!",
+   "seconds": 5.1,
+   "bytes": 175741
+  },
+  "mod-overdrive-steal-redline": {
+   "text": "Hatches rip off instantly now! Grab one, get in, go, go, go!",
+   "seconds": 5.2,
+   "bytes": 187572
+  },
+  "mod-overdrive-titan-redline": {
+   "text": "Hold the trigger and your titan shoots faster and faster! Never let go!",
+   "seconds": 5.1,
+   "bytes": 181826
+  },
+  "mod-overdrive-stomp-redline": {
+   "text": "Every titan stomp gives you your dash back! Stomp, dash, stomp, dash!",
+   "seconds": 5.2,
+   "bytes": 177444
+  },
+  "mod-overdrive-eject-redline": {
+   "text": "Ejecting throws you higher now! Time slows down, so pick a target fast!",
+   "seconds": 5.2,
+   "bytes": 186481
+  },
+  "duo-fire-frost-cinder": {
+   "text": "Shatter a frozen enemy now, dear, and out comes a big steam explosion!",
+   "seconds": 5.1,
+   "bytes": 110912
+  },
+  "duo-fire-frost-whiteout": {
+   "text": "Break a frozen enemy and it explodes into steam. Cinder ruined my ice.",
+   "seconds": 5.2,
+   "bytes": 111278
+  },
+  "duo-magnet-shock-static": {
+   "text": "Pulled enemies are wired together now! Hurt one, and they all feel it!",
+   "seconds": 5.2,
+   "bytes": 152754
+  },
+  "duo-magnet-shock-lodestone": {
+   "text": "My magnets grab enemies. Hurt one, and they all hurt! Thank me, not Static!",
+   "seconds": 5.2,
+   "bytes": 105749
+  },
+  "duo-overdrive-shock-redline": {
+   "text": "Move fast and your lightning charges up! See? My speed does the work!",
+   "seconds": 5.2,
+   "bytes": 178812
+  },
+  "duo-overdrive-shock-static": {
+   "text": "Running charges up your lightning! Redline did the running, I did the lightning!",
+   "seconds": 5.2,
+   "bytes": 148288
+  },
+  "duo-fire-shock-static": {
+   "text": "When a burning enemy dies, my lightning sets their friends on fire too!",
+   "seconds": 5.2,
+   "bytes": 148475
+  },
+  "duo-fire-shock-cinder": {
+   "text": "Burning enemies set others on fire when they die. Static only helps, dear.",
+   "seconds": 5.1,
+   "bytes": 107995
+  },
+  "duo-fire-magnet-lodestone": {
+   "text": "Pull burning enemies together and they explode! Cinder, I wanted those in one piece!",
+   "seconds": 5.2,
+   "bytes": 108669
+  },
+  "duo-fire-magnet-cinder": {
+   "text": "Pull burning enemies together, dear, and they become one big fireball. Lodestone's sulking.",
+   "seconds": 5.2,
+   "bytes": 111121
+  },
+  "duo-fire-overdrive-redline": {
+   "text": "Dash into a burning enemy and they explode! Keep up, Cinder!",
+   "seconds": 5.1,
+   "bytes": 173108
   }
  }
 }

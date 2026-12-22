@@ -27,6 +27,17 @@ describe('prompts', () => {
     expect(t.pick(calm, 0.3)?.id).toBe('grapple');
     expect(t.pick(calm, 1.5)).toBeNull();
   });
+  it('stops talking about the titan the moment you are thrown out of it', () => {
+    const t = walker(), m: Moment = { ...calm, place: 'titan', typing: true };
+    expect(t.pick(m, 0).id).toBe('type');
+    expect(t.pick({ ...m, place: 'air', typing: false }, 0.1)).toBeNull();
+  });
+  it('drops the last room\'s prompt in the next one, whose clock starts at zero again', () => {
+    const t = walker();
+    expect(t.pick({ ...calm, doorsOpen: true, doorInReach: 'Healing' }, 90).id).toBe('door');
+    t.enter();
+    expect(t.pick(calm, 0)).toBeNull();
+  });
   it('names the part and the door in front of you, however experienced you are', () => {
     const t = walker();
     expect(t.pick({ ...calm, place: 'wreck', parts: true, partInReach: 'Harpoon', holding: 0.4 }, 0)).toMatchObject({ id: 'part', text: 'Tear off Harpoon', progress: 0.4, rip: true });

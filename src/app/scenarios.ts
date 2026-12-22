@@ -1,5 +1,6 @@
 // Ready-made situations, opened with ?scenario=<name>. They use the same doors
 // into the game as a player does, plus the simulation's own spawn functions.
+import { destroy } from '../game/core/damage';
 import { applyStatus } from '../game/core/status';
 import { takeTitan } from '../game/core/holder';
 import { Content } from '../game/core/registry';
@@ -15,16 +16,17 @@ import { biomeOf } from '../game/run/rooms';
 import type { Session, Start } from '../game/run/session';
 import type { RunState } from '../game/run/state';
 
-export const SCENARIOS = ['title', 'arena', 'titan', 'cockpit', 'boss', 'stress'] as const;
+export const SCENARIOS = ['title', 'arena', 'titan', 'cockpit', 'boss', 'clear', 'stress'] as const;
 export type ScenarioId = (typeof SCENARIOS)[number];
 export const isScenario = (id: string | null): id is ScenarioId => (SCENARIOS as readonly string[]).includes(id);
 
 /**
- * What the address asks for.
+ * What the address asks for. `clear` wins every fight by itself a moment after it starts,
+ * to get at what comes after: cards, doors, a boss's wreck (room=3) or the end of a run (room=15).
  *   scenario  one of SCENARIOS
  *   seed      number
  *   arena     arena id, e.g. shipyard.drydock
- *   room      0 to 15
+ *   room      0 to 15. 3, 7, 11 and 15 are the bosses
  *   titan     titan id, for titan and cockpit
  *   boss      boss id, optionally with its parts: icebreaker:icebreaker.harpoon,icebreaker.encore
  *   gun       up to two weapon ids, with commas
@@ -75,7 +77,16 @@ export function stage(ask: Ask, game: Session): ((w: World) => void) | null {
     const t = titanAt(w, ask.titan, pilot.pos, pilot.yaw);
     if (t) { takeTitan(w, t); setMode(w, { k: 'titan', titan: t, code: null }); }
   } else if (ask.scenario === 'stress') return stress(w);
+  else if (ask.scenario === 'clear') return (now) => { if (now.tick > 60 && game.phase === 'fight') win(now); };
   return null;
+}
+
+/** Everyone falls over, and nobody else is coming. */
+function win(w: World): void {
+  const f = w.fight;
+  Object.assign(f, { wave: Math.max(0, f.waves.length - 1), purse: 0, owed: 0, eliteDue: false });
+  f.arrivals.length = f.pods.length = 0;
+  for (const a of [...w.actors]) if (a.alive && a.team === 'enemy') destroy(w, a, w.player.holder);
 }
 
 const ahead = (w: World, metres: number): Vec => add(w.player.pilot.pos, forward(w.player.pilot.yaw), metres);

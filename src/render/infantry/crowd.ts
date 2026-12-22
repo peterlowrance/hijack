@@ -62,7 +62,8 @@ export interface Figure {
   tint: THREE.Color;
   tintStrength: number;
   flash: number;
-  visor: number;
+  /** 1 = about to strike, 0 = ordinary, -1 = dead and part of the ground. */
+  heed: number;
   seed: number;
   wind: number;
 }
@@ -77,8 +78,8 @@ export class Crowd {
   private misc: THREE.InstancedBufferAttribute;
   private live: THREE.BufferAttribute[];
 
-  constructor(readonly set: PoseSet, texture: THREE.DataTexture, geometry: THREE.BufferGeometry, readonly capacity: number, clock: { value: number }) {
-    const { ink, depth } = crowdMaterials(set, texture, clock);
+  constructor(readonly set: PoseSet, texture: THREE.DataTexture, geometry: THREE.BufferGeometry, readonly capacity: number, clock: { value: number }, meek: number) {
+    const { ink, depth } = crowdMaterials(set, texture, clock, meek);
     const lane = (name: string) => {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
       a.setUsage(THREE.DynamicDrawUsage);
@@ -112,7 +113,7 @@ export class Crowd {
     f.top.write(this.top.array as Float32Array, at, f.pitch);
     const look = this.look.array, misc = this.misc.array;
     look[at] = f.tint.r; look[at + 1] = f.tint.g; look[at + 2] = f.tint.b; look[at + 3] = f.tintStrength;
-    misc[at] = f.flash; misc[at + 1] = f.visor; misc[at + 2] = f.seed; misc[at + 3] = f.wind;
+    misc[at] = f.flash; misc[at + 1] = f.heed; misc[at + 2] = f.seed; misc[at + 3] = f.wind;
   }
 
   end(): void {

@@ -147,7 +147,8 @@ function decide(s: Scene, t: Actor, m: TitanMind, def: TitanDef, skill: Skill, o
   const reach = def.ai.prefer[1] * 1.25;
   switch (m.phase) {
     case 'hunt': case 'rest': {
-      if (s.hold) return;
+      // Nor does it start on someone who cannot be hurt.
+      if (s.hold || w.tick < target.safeUntil) return;
       if (tooClose(t, target)) m.close++; else m.close = 0;
       if (m.close > ticks(0.35) && w.tick >= m.nextStomp && t.grounded) return startStomp(w, t, m, skill);
       if (!over || !o.sees || w.tick - m.born < GRACE || s.attacking >= TURNS) return;

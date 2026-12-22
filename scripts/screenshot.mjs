@@ -8,13 +8,15 @@
 //   --hold <code>    hold a key down for the whole --wait window (e.g. KeyW)
 //   --seed <n>       deterministic run: seeds the game (window.seed) and Math.random
 //   --scenario a,b   open the game in these situations, one after another: title, arena,
-//                    titan, cockpit, boss, stress. Several write shots/name-<scenario>.png.
-//                    A scenario may carry more of the address: "boss&boss=icebreaker"
+//                    titan, cockpit, boss, clear, stress. Several write shots/name-<scenario>.png.
+//                    A scenario may carry more of the address, and its own ticks:
+//                    "boss&boss=icebreaker&ticks=300"
 //   --ticks <n>      run exactly n ticks of the game (60 = 1 s) before the picture
 //   --fps            measure average FPS over 2s and print it
 //   --out <path>     screenshot path (default shots/latest.png)
 //   --preview        serve the production build instead of the dev server
-//   --check          assert zero console errors, warn on high render counts
+//   --check          assert zero console errors, warn on high render counts.
+//                    Without --scenario it tours the whole game
 //
 // Render counts are guides and never fail the check. The hard performance limit
 // is frame rate in a real Chrome: scripts/fps.mjs.
@@ -39,14 +41,25 @@ const opt = (name, dflt) => {
 };
 const has = (name) => args.includes(`--${name}`);
 
-const out = resolve(opt('out', 'shots/latest.png'));
+// What --check looks at when no scenario is named: all four bosses, one in each biome, a bot
+// playing from one room into the next, and the screens after a fight, a boss and a run.
+const TOUR = [
+  'title',
+  'cockpit&titan=furnace&ticks=120',
+  ...['icebreaker', 'distiller', 'stormcaller', 'colossus'].map((b) => `boss&boss=${b}&ticks=400`),
+  'arena&bot=expert&seed=7&ticks=9000',
+  'clear&room=0&ticks=400', 'clear&room=3&ticks=260', 'clear&room=15&ticks=400',
+  'stress&ticks=300',
+];
+
+const out = resolve(opt('out', has('check') ? 'shots/check.png' : 'shots/latest.png'));
 const waitMs = parseInt(opt('wait', '1000'), 10);
 const keys = opt('keys', '');
 const hold = opt('hold', '');
 const click = opt('click', '');
 const seed = opt('seed', '');
 const ticks = parseInt(opt('ticks', '0'), 10);
-const scenarios = opt('scenario', '').split(',');
+const scenarios = opt('scenario', has('check') ? TOUR.join(',') : '').split(',');
 mkdirSync(dirname(out), { recursive: true });
 
 // Ask the OS for a free port so we can never collide with another dev server.
@@ -117,7 +130,12 @@ try {
   for (const scenario of scenarios) {
     problems.length = 0;
     if (scenarios.length > 1) console.log(`\n=== ${scenario} ===`);
-    const file = scenarios.length > 1 ? out.replace(/(\.png)?$/, `-${scenario.split('&')[0]}.png`) : out;
+    const [first, ...more] = scenario.split('&'), asked = new URLSearchParams(more.join('&'));
+    const steps = parseInt(asked.get('ticks') ?? '', 10) || ticks;
+    asked.delete('ticks');
+    // Two of the same scenario get different names: boss-distiller, clear-3.
+    const label = [first, ...[...asked.values()].map((v) => v.replace(/[^\w.-]/g, '-'))].join('-');
+    const file = scenarios.length > 1 ? out.replace(/(\.png)?$/, `-${label}.png`) : out;
     await page.goto(scenario ? `${url}?scenario=${scenario}` : url, { waitUntil: 'load', timeout: 60000 });
     await page
       .waitForFunction(() => window.__gameReady === true, null, { timeout: 90000 })
@@ -135,7 +153,7 @@ try {
       await page.mouse.click(x, y);
     }
 
-    if (ticks) await page.evaluate((ms) => window.advanceTime(ms), (ticks * 1000) / 60);
+    if (steps) await page.evaluate((ms) => window.advanceTime(ms), (steps * 1000) / 60);
     if (hold) await page.keyboard.down(toKey(hold));
     await page.waitForTimeout(waitMs);
     if (hold) await page.keyboard.up(toKey(hold));

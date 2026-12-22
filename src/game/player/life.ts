@@ -6,7 +6,7 @@ import { DT } from '../core/tuning';
 import { copy, vec } from '../core/vec';
 import { out, type World } from '../core/world';
 import { blastOf, hurtPilot } from './exit';
-import { endSlow, refill, setMode, toFoot } from './mode';
+import { endSlow, refill, setMode, stopMoves, toFoot } from './mode';
 import { offTheWall } from './steal';
 import { PILOT as P } from './tuning';
 
@@ -42,13 +42,15 @@ export function stepDead(w: World): void {
   blastOf(w, 'revive', null).burst(copy(b.pos), P.reviveRadius, 10, { push: P.revivePush, proc: 0 });
 }
 
-/** Sky City has edges. Falling off costs health, not the run. */
+/** Sky City has edges. Falling off costs health, not the run: your crew winches you back up, whatever you were in the middle of. */
 export function stepPit(w: World): void {
   const { player: p } = w, { pilot: b } = p;
   if (b.seat || b.pos.y >= P.pit) return;
   teleport(b, p.own.firm);
   b.vel = vec();
-  if (p.mode.k !== 'foot') toFoot(w);
+  b.tow = null;
+  stopMoves(w);
+  toFoot(w);
   hurtPilot(w, P.pitHurt);
   p.own.safeNext = P.climbSafe;
 }

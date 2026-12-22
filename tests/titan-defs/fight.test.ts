@@ -241,6 +241,13 @@ describe('ults', () => {
   });
 });
 
+it('a charge that ends against a wall breaks the wall, not everyone standing near it', () => {
+  const s = drive('duelist', [wall(0, -20, vec(12, 4, 0.5))]), foe = dummy(s.w, vec(3.4, 0, -18.5), { hp: 1e5 });
+  s.look(vec(0, 5, -40)).ult().run(3);
+  expect(lost(foe)).toBeGreaterThan(0);
+  expect(lost(foe)).toBeLessThan(5000);
+});
+
 describe('powers cut short', () => {
   it.each(Content.titans.all.map((d) => d.id))('%s: leaving half way frees the titan and stops the power', (id) => {
     const s = drive(id);

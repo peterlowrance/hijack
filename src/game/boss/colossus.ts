@@ -270,6 +270,8 @@ function vents(w: World, a: Actor, f: Fortress): void {
   warn(w, a, 0.9, copy(at), DOWN, COLOSSUS.vent);
   act.after(0.9, () => act.burst(at, COLOSSUS.vent, COLOSSUS.ventDamage, { push: 5 }));
 }
+/** Just above the roof of the keep, metres. */
+const LOOKOUT = 25;
 const VENTS = [vec(-3.6, DECK, -6), vec(3.6, DECK, -6), vec(-3.8, DECK, 0), vec(3.8, DECK, 0), vec(-3.6, DECK, 6), vec(3.6, DECK, 6), vec(0, DECK, -8.5), vec(0, DECK, 8.5)];
 
 function standUp(w: World, a: Actor, f: Fortress): void {
@@ -350,6 +352,8 @@ function layHull(w: World, a: Actor, f: Fortress): void {
 
 function openHeart(w: World, a: Actor, f: Fortress): void {
   a.boss.phase = 2;
+  // Its own deck and rails are in the way of every other gun it has: from here on it shoots from the top of the keep.
+  a.eye = LOOKOUT;
   open(a, (p) => p.kind === 'heart' || p.kind === 'part');
   w.solids.remove(f.hull.pop());
   enter(w, a, f, 'heart', 9999);

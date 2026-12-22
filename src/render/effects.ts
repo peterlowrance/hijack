@@ -10,9 +10,9 @@ import { between, findBody, floorUnder, playerBody, type Barrel, type Body, type
 /** Which element's marks a status floats over a body. Acid borrows fire's licks. */
 const MARKS: Record<StatusId, Element> = { shocked: 'shock', burning: 'fire', frozen: 'frost', pulled: 'magnet', hasted: 'overdrive', melted: 'fire' };
 /** Shots that are a bar of light rather than a bullet. */
-const BEAMS = new Set(['railgun']);
-const FLAMES = new Set(['furnace']);
-const BLADES = new Set(['duelist']);
+const BEAMS = new Set(['railgun', 'railgun.power']);
+const FLAMES = new Set(['furnace', 'furnace.power']);
+const BLADES = new Set(['duelist', 'duelist.power']);
 /** What the areas are made of that belong to no element. Whatever is not here is acid. */
 const WORKS: Record<string, Element> = {
   furnace: 'fire', 'furnace.power': 'fire', bomber: 'fire', 'distiller.molten-boots': 'fire', 'furnace.scorched-earth': 'fire',

@@ -61,7 +61,7 @@ const RULES: readonly Rule[] = [
   { id: 'door', keys: ['use'], text: (m) => `Go through: ${m.doorInReach}`, when: (m) => !!m.doorInReach && m.place !== 'titan' },
   { id: 'type', keys: WASD, text: 'Press the arrows in order', until: 3, when: (m) => m.typing },
   { id: 'code', keys: ['code'], hold: true, text: 'Enter the code: your titan blows up and launches you clear', until: 6, when: (m) => m.place === 'titan' && (m.doomed || m.hullLow) && !m.typing },
-  { id: 'wreck', keys: [], rip: true, text: 'Climb the wreck. Tear off one glowing part and keep it', until: 4, when: (m) => m.parts && m.place !== 'titan' },
+  { id: 'wreck', keys: [], rip: true, text: 'Climb the wreck. Tear off one glowing part and keep it', when: (m) => m.parts && m.place !== 'titan' },
   { id: 'climbout', keys: ['use'], hold: true, text: 'Climb out. Doors are too small for a titan', until: 4, when: (m) => m.doorsOpen && m.place === 'titan' },
   { id: 'doors', keys: [], text: 'Pick a door. The sign shows what you win behind it', until: 3, when: (m) => m.doorsOpen },
   { id: 'stunned', keys: ['alt'], rip: true, text: 'That titan is stunned. Grapple to it and steal it', until: 5, when: (m) => m.stunned && m.titanAhead },
@@ -83,6 +83,8 @@ const RULES: readonly Rule[] = [
 
 /** A shown prompt stays at least this long, so it can be read. */
 const LEAST_SECONDS = 1.2;
+/** These say what a titan can do. Out of the seat they are wrong at once. */
+const SEATED: ReadonlySet<LessonId> = new Set(['drive', 'stomp', 'power', 'arms', 'code', 'type', 'climbout']);
 
 export class Teacher {
   private readonly shown: Lesson = { id: 'move', keys: [], hold: false, text: '', rip: false, progress: null };
@@ -95,12 +97,14 @@ export class Teacher {
   learned(id: LessonId): void {
     this.done[id] = (this.done[id] ?? 0) + 1;
   }
-  /** What to show now. `now` is in seconds and only ever goes up. The same object comes back every time. */
+  /** A new room, where the clock starts again at zero. */
+  enter(): void { this.current = null; }
+  /** What to show now. `now` is in seconds and only goes up within a room. The same object comes back every time. */
   pick(m: Moment, now: number): Lesson | null {
     const best = RULES.find((r) => (this.done[r.id] ?? 0) < (r.until ?? Infinity) && r.when(m)) ?? null;
     const urgent = best && this.current && RULES.indexOf(best) < RULES.indexOf(this.current);
     // Finishing the thing being taught clears it at once; otherwise it gets its moment.
-    const finished = this.current && (this.done[this.current.id] ?? 0) >= (this.current.until ?? Infinity);
+    const finished = this.current && ((this.done[this.current.id] ?? 0) >= (this.current.until ?? Infinity) || (SEATED.has(this.current.id) && m.place !== 'titan'));
     if (best !== this.current && (!this.current || urgent || finished || now - this.since >= LEAST_SECONDS)) {
       this.current = best;
       this.since = now;

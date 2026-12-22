@@ -1,3 +1,4 @@
+import { Content } from '../../game/core/registry';
 import type { Results } from '../../game/run/session';
 import { h } from '../dom';
 import { placeName, runMap } from './doors';
@@ -20,7 +21,13 @@ export function story(r: ResultsData['results']): string {
   if (r.won) return 'You brought down the Colossus, the last and biggest of them all.';
   const place = placeName(r.biome);
   if (r.quit) return `You walked away from the ${place}.`;
-  return r.killedBy ? `${/^[AEIOU]/i.test(r.killedBy) ? 'An' : 'A'} ${r.killedBy} got you in the ${place}.` : `You fell in the ${place}.`;
+  return r.killedBy ? `${who(r.killedBy)} got you in the ${place}.` : `You fell in the ${place}.`;
+}
+/** There are many Rifle Grunts, one Icebreaker, and acid is just acid. */
+function who(name: string): string {
+  if (name === 'Acid' || name.startsWith('The ')) return name;
+  if (Content.bosses.all.some((b) => b.name === name)) return `The ${name}`;
+  return `${/^[AEIOU]/i.test(name) ? 'An' : 'A'} ${name}`;
 }
 
 export function resultsScreen(d: ResultsData): Screen {

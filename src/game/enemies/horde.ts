@@ -60,6 +60,9 @@ export class Horde {
 
   constructor(private readonly w: World) {}
 
+  /** Reads the arena now, so the first tick of the fight does not have to. */
+  prepare(): void { this.survey(); }
+
   /** Once a tick, before anyone thinks. */
   update(troops: readonly Actor[]): void {
     const { w } = this, { holder, pilot } = w.player, body = holder.body;

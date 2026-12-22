@@ -1,20 +1,18 @@
 // What the ground itself does. An arena marks a box by its look: 'acid' burns
 // whoever stands in it, 'ice' keeps a slide going. Below the arena is a fall.
 import { destroy, hurtSolid, strike } from '../core/damage';
-import { landed, newHolder } from '../core/holder';
+import { newHolder } from '../core/holder';
 import { applyStatus } from '../core/status';
 import { ticks } from '../core/tuning';
 import type { Actor, Holder, Owned } from '../core/types';
 import { copy, set, vec, type Vec } from '../core/vec';
-import { newIntent, out, type World } from '../core/world';
-import { teleport } from '../collision/capsule';
+import { newIntent, type World } from '../core/world';
 import type { Solid } from '../collision/solids';
+import { PILOT } from '../player/tuning';
 
 export const HAZARD = {
   /** Health per second in acid. Titans are tougher, but their plating softens: they take more from everything. */
   acid: { person: 14, titan: 24, melt: 2 },
-  /** Falling out of the arena costs this much, and never the last of your health. */
-  fall: 20,
   /** Share of a slide's usual friction that is left on ice. */
   iceFriction: 0.12,
 } as const;
@@ -82,7 +80,7 @@ export function stepHazards(w: World, h: Hazards): void {
   for (const a of w.actors) if (a.pos.y < h.bottom - LOST && a.kind !== 'pilot' && a.alive) lose(w, h, a);
   if (!pilot.alive) return;
   if (!pilot.seat) {
-    if (pilot.pos.y < h.bottom - LOST) rescue(w, h, pilot);
+    if (pilot.pos.y < h.bottom - LOST) pullUp(w, h.safe);
     else if (pilot.groundTicks > 10 && w.tick % 15 === 0 && !under(pilot, h.acid)) set(h.safe, pilot.pos);
   }
   if (w.arena) hold(holder.body, w.arena.size);
@@ -115,17 +113,11 @@ function lose(w: World, h: Hazards, a: Actor): void {
   destroy(w, a, a.team === 'enemy' ? w.player.holder : h.nature);
 }
 
-/** Your crew winches you back to where you last stood. */
-function rescue(w: World, h: Hazards, pilot: Actor): void {
-  const cost = Math.min(HAZARD.fall, pilot.hp - 1);
-  set(h.nature.body.pos, h.safe);
-  if (cost > 0) strike(w, h.nature, pilot, cost, { proc: 0 });
-  teleport(pilot, vec(h.safe.x, h.safe.y + 0.3, h.safe.z));
-  set(pilot.vel, vec());
-  pilot.tow = null;
-  if (w.player.mode.k !== 'foot') out(w, { t: 'mode', from: w.player.mode.k, to: 'foot' });
-  w.player.mode = { k: 'foot' };
-  landed(w, h.safe);
+/** Some floors are lower than others, so only this module knows that you are gone. The player module does the rest. */
+function pullUp(w: World, safe: Vec): void {
+  const { pilot, own } = w.player;
+  set(own.firm, vec(safe.x, safe.y + 0.3, safe.z));
+  pilot.pos.y = Math.min(pilot.pos.y, PILOT.pit - 1);
 }
 
 /** Nobody the player drives leaves over the edge, however hard they were launched. Outward speed is lost, height is kept. */

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Content } from '../../src/game/core/registry';
 import { ELEMENT_COLORS, SIGNAL_COLOR } from '../../src/render/ink/palettes';
 import { changes, CREW, ELEMENT, RIP, upgradeFace } from '../../src/ui/look';
+import { story } from '../../src/ui/screens/results';
 import { neighbour } from '../../src/ui/screens/stack';
 import { DEFAULT_KEYS, defaultSettings, readSettings, rebind, refuseKey } from '../../src/ui/settings';
 
@@ -64,5 +65,15 @@ describe('moving through a menu with the arrow keys', () => {
     expect(neighbour(boxes, 0, 1, 0)).toBe(2);
     expect(neighbour(boxes, 2, -1, 0)).toBe(0);
     expect(neighbour(boxes, 1, 0, 1)).toBe(-1);
+  });
+});
+
+describe('how a run ended, in one sentence', () => {
+  const ended = (killedBy: string | null): string => story({ won: false, quit: false, biome: 'refinery', killedBy } as never);
+  it('knows a soldier from the one and only boss, and from a pool of acid', () => {
+    expect(ended('Artillery')).toBe('An Artillery got you in the Overgrown Refinery.');
+    expect(ended('Distiller')).toBe('The Distiller got you in the Overgrown Refinery.');
+    expect(ended('The Colossus')).toBe('The Colossus got you in the Overgrown Refinery.');
+    expect(ended('Acid')).toBe('Acid got you in the Overgrown Refinery.');
   });
 });

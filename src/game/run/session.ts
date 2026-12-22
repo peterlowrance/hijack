@@ -18,6 +18,7 @@ import { TICK_RATE, ticks } from '../core/tuning';
 import { BIOMES, type BiomeId, type BossId, type TitanId } from '../core/vocab';
 import { drain, type World } from '../core/world';
 import { startFight } from '../director';
+import { prepareEnemies } from '../enemies';
 import { Btn, type InputFrame } from '../input';
 import { giveGun } from '../player';
 import { BOOST_SLOTS, boostsOf, MODES, rulesOf } from './modes';
@@ -82,6 +83,8 @@ export interface Start {
 const DOOR_REACH = 3.5, GATE_REACH = 5;
 /** Bosses do not scale with the room like titans do. Set so that a boss outlasts the build that meets it: about a minute for a bot, longer for a person. */
 const BOSS_HULL: Record<BossId, number> = { icebreaker: 1.6, distiller: 1.8, stormcaller: 2, colossus: 1 };
+/** The first fight of a run waits this long for the player to move or shoot, and then this long before anyone attacks. */
+const LOOK_ROUND = 20, HEAD_START = 1.5;
 const WON_SECONDS = 1.5, DOWN_SECONDS = 2.5, BASE_REROLLS = 1, HP = 100;
 
 export class Session {
@@ -98,6 +101,8 @@ export class Session {
   private career: Career;
   private scorer: Scorer;
   private since = 0;
+  /** The player has not touched anything in the first room yet. */
+  private waiting = false;
   /** What was going on when the player went down. */
   private before: Phase = 'fight';
   private owed: Reward[] = [];
@@ -168,6 +173,10 @@ export class Session {
   step(input: InputFrame): readonly SimEvent[] {
     if (!this.running) return [];
     const w = this.world;
+    if (this.waiting && (input.moveX || input.moveZ || input.held || input.pressed)) {
+      this.waiting = false;
+      w.player.pilot.safeUntil = Math.min(w.player.pilot.safeUntil, w.tick + ticks(HEAD_START));
+    }
     stepWorld(w, input);
     const events = drain(w);
     this.scorer.read(w, events);
@@ -192,7 +201,10 @@ export class Session {
     run.seenArenas.push(run.arena);
     this.world = buildWorld(run);
     startFight(this.world, spec);
+    prepareEnemies(this.world);
     for (const a of this.world.actors) if (a.boss) a.hp = a.maxHp = Math.round(Content.bosses.get(a.def).hp * BOSS_HULL[a.def as BossId]);
+    this.waiting = run.room === 0;
+    if (this.waiting) this.world.player.pilot.safeUntil = ticks(LOOK_ROUND);
     this.scorer = new Scorer(this.tally);
     // Everyone who is here before the first tick, the player included.
     this.scorer.meet(this.world);

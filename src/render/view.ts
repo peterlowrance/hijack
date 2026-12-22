@@ -163,6 +163,19 @@ export class View {
     this.rig.cut();
   }
 
+  /** Draws the new room a few times unseen and waits for the graphics card, so its first uploads do not fall into the fight. */
+  async settle(w: WorldView, look: Readonly<LiveLook>): Promise<void> {
+    const gl = this.renderer.getContext(), pixel = new Uint8Array(4);
+    // All the way round: whatever is behind the player has to be there as well.
+    for (let i = 0; i < 4; i++) {
+      this.sync(w, 1, 0, { yaw: look.yaw + (i + 1) * (Math.PI / 2), pitch: look.pitch });
+      this.draw(0);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      await breath();
+    }
+    this.rig.cut();
+  }
+
   private clear(): void {
     for (const p of this.parts) p.clear?.();
     this.recent.length = 0;

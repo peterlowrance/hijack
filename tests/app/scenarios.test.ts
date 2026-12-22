@@ -16,7 +16,7 @@ function open(query: string, ticks = 0) {
 }
 
 describe('scenarios', () => {
-  it.each(SCENARIOS.filter((s) => s !== 'title'))('%s starts and keeps running', (s) => {
+  it.each(SCENARIOS.filter((s) => s !== 'title' && s !== 'clear'))('%s starts and keeps running', (s) => {
     const { w, game } = open(`?scenario=${s}`, 120);
     expect(w.tick).toBe(120);
     expect(game.phase).toBe('fight');
@@ -38,6 +38,15 @@ describe('scenarios', () => {
   it('fills every cap in the stress scene, and keeps it full', () => {
     const { count } = open('?scenario=stress', 240);
     for (const kind of ['trooper', 'swarm', 'drone', 'titan', 'boss'] as const) expect(count(kind), kind).toBeGreaterThan(CAPS[kind] * 0.8);
+  });
+
+  it('clear leads straight to the cards, to the wreck of a boss, and to the end of the run', () => {
+    expect(open('?scenario=clear', 400).game.phase).toBe('cards');
+    expect(open('?scenario=clear&room=3', 200).game.phase).toBe('wreck');
+    const { game } = open('?scenario=clear&room=15', 400);
+    expect(game.phase).toBe('cards');
+    game.choose(0);
+    expect(game.results?.won).toBe(true);
   });
 
   it('says what is wrong with an id that does not exist', () => {

@@ -105,7 +105,7 @@ export class Shell {
     this.screens.show(cardScreen({
       ...offerWords(game.offer),
       cards: game.cards.map((c) => ({ ...c, slot: c.kind === 'part' ? (Content.upgrades.get(c.id) as PartDef).slot : undefined })),
-      rerolls: game.run.rerolls, onPick: (i) => this.app.choose(i), onReroll: () => this.app.reroll(),
+      rerolls: game.offer.kind === 'part' ? null : game.run.rerolls, onPick: (i) => this.app.choose(i), onReroll: () => this.app.reroll(),
     }));
   }
   results(): void {
@@ -139,8 +139,8 @@ export class Shell {
       } else if (n.t === 'doors') {
         const { doors } = game.world.arena;
         this.hud.signs(game.doors.slice(0, doors.length).map((d, i) => doorSign(d, game.doorText(i), i, add(doors[i].at, vec(0, SIGN)))));
-        this.hud.shout('Clear', 'The doors are open. Their signs show what you win next');
-      } else if (n.t === 'wreck') this.hud.shout('It is down', 'Climb the wreck and tear off one glowing part');
+        this.hud.shout('Clear', 'The doors are open');
+      } else if (n.t === 'wreck') this.hud.shout('It is down');
       else if (n.t === 'revived') this.hud.shout('Back on your feet', n.left ? `You can do that ${n.left} more ${n.left === 1 ? 'time' : 'times'}` : 'That was the last time');
     }
   }

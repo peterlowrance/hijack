@@ -41,7 +41,7 @@ export default arena({
     b.prop('flag', vec(-51, 0, 31), 0);
     b.prop('flag', vec(51, 0, -31), 0);
 
-    b.spawn('pilot', vec(-50, 0, 0));
+    b.spawn('pilot', vec(-50, 0, -20));
     // The first one is where the boss waits.
     spawns(b, 'titan', [[8, 0], [-38, -12], [-38, 14], [38, -14], [38, 14], [0, -36], [0, 36], [38, -30], [-18, 8], [-8, 18], [24, -16]]);
     spawns(b, 'infantry', [

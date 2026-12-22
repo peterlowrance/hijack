@@ -1,0 +1,159 @@
+import * as THREE from 'three';
+import { shared } from '../ink/material';
+import { SurfaceClass } from '../ink/shaders';
+
+export type RoundShape = 'bolt' | 'ball' | 'shell';
+
+// A round in flight: a solid head in three flat tones, and a trail of speed lines behind it
+// that says where it is going. Everything is an opaque cut-out, like the other effects; the
+// ink pipeline draws the contour. Far off it is small and quiet. Close to the aim point it
+// is a ring, so whoever you are shooting at shows through it.
+//   iRound = trail in lengths of the head, loudness of the contour 0..1, 1 = prints in the enemy's inks
+
+const vertex = /* glsl */ `
+attribute vec3 iRound;
+attribute float along; // 0 = head, else share of the trail
+uniform float uPixel;
+flat varying vec3 vColor;
+flat varying float vLoud, vPainted, vHollow, vFar;
+flat varying vec2 vCentre;
+varying vec3 vView;
+varying vec2 vTrail; // along 0..1, across -1..1
+
+void main() {
+  mat4 toView = modelViewMatrix * instanceMatrix;
+  vec4 mid = toView[3];
+  float far = max(length(mid.xyz), 0.01);
+  vec4 middle = projectionMatrix * mid;
+  vec2 screen = middle.xy / max(middle.w, 0.01);
+  vec2 half_ = 540.0 * vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
+  vCentre = (screen + 1.0) * half_ * uPixel;
+  vColor = instanceColor;
+  vPainted = iRound.z;
+  vFar = far;
+  vLoud = iRound.y * (1.0 - 0.75 * smoothstep(10.0, 32.0, far));
+  vHollow = step(0.0, middle.w) * smoothstep(7.0, 13.0, far) * (1.0 - smoothstep(26.0, 62.0, length(screen * half_)));
+
+  // Never thinner than a line, and never a wall in front of your face.
+  float tall = length(toView[1].xyz), upp = far / (projectionMatrix[1][1] * 540.0);
+  float size = clamp(1.0, 2.6 * upp / tall, max(0.085 * far / tall, 2.6 * upp / tall));
+  vec4 v;
+  vTrail = vec2(along, position.y);
+  if (along > 0.0) {
+    float u = (along - 0.02) / 0.98;
+    vec3 run = toView[2].xyz;
+    vec3 p = mid.xyz - run * (0.3 + u * iRound.x);
+    vec3 side = cross(run, p);
+    side = length(side) > 1e-5 ? normalize(side) : vec3(1.0, 0.0, 0.0);
+    v = vec4(p + side * position.y * min(tall, length(toView[0].xyz)) * size * 0.8, 1.0);
+    if (iRound.x <= 0.0) v = vec4(0.0, 0.0, 1.0, 1.0);
+  } else v = toView * vec4(position.xy * size, position.z, 1.0);
+  vView = v.xyz;
+  gl_Position = projectionMatrix * v;
+}`;
+
+const fragment = /* glsl */ `
+layout(location = 0) out highp vec4 gColor;
+layout(location = 1) out highp vec4 gInfo;
+uniform vec3 uRamp[4];
+uniform float uPixel, uDotSize;
+flat varying vec3 vColor;
+flat varying float vLoud, vPainted, vHollow, vFar;
+flat varying vec2 vCentre;
+varying vec3 vView;
+varying vec2 vTrail;
+
+bool dots(float coverage) {
+  vec2 p = mat2(0.7071, -0.7071, 0.7071, 0.7071) * (gl_FragCoord.xy - vCentre) / (uDotSize * uPixel * 0.6);
+  return length(fract(p) - 0.5) < sqrt(max(coverage, 0.0)) * 0.72;
+}
+void put(vec3 col, float loud, vec2 n) {
+  gColor = vec4(col, 1.0);
+  gInfo = vec4(n, 0.5, mix(${(SurfaceClass.quiet / 255).toFixed(4)}, ${(SurfaceClass.enemy / 255).toFixed(4)}, loud));
+}
+void main() {
+  // The last metres before it hits: it thins out instead of blinding you.
+  if (vFar < 2.4 && !dots(smoothstep(0.6, 2.4, vFar) * 1.25)) discard;
+  vec3 light = vPainted > 0.5 ? uRamp[3] : mix(vColor, vec3(1.0, 0.98, 0.86), 0.72);
+  vec3 body = vPainted > 0.5 ? uRamp[2] : vColor;
+  vec3 shade = vPainted > 0.5 ? uRamp[1] : vColor * vec3(0.55, 0.42, 0.42);
+
+  if (vTrail.x > 0.0) {
+    // Three tapering strokes that break up towards the end.
+    float u = vTrail.x, lane = vTrail.y * 1.5, stroke = abs(fract(lane) - 0.5) * 2.0, id = floor(lane);
+    if (vHollow > 0.4 && length(gl_FragCoord.xy - vCentre) < 14.0 * uPixel) discard;
+    float reach = id == 0.0 || id == -1.0 ? 1.0 : 0.6;
+    if (u > reach || stroke > 1.0 - 0.75 * u / reach) discard;
+    if (fract(u * 5.0 + id * 0.37) > 1.15 - u * 0.6) discard;
+    put(u < 0.35 ? body : shade, vLoud * 0.35 * (1.0 - u), vec2(0.5));
+    return;
+  }
+  if (!gl_FrontFacing) discard;
+  vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
+  if (dot(n, normalize(-vView)) > mix(1.1, 0.62, vHollow)) discard;
+  float l = dot(n, vec3(-0.3, 0.86, 0.42));
+  vec3 col = l > 0.62 ? light : l > 0.3 ? (dots((l - 0.3) / 0.32) ? light : body) : l > -0.05 ? body : l > -0.4 ? (dots((-0.05 - l) / 0.35) ? shade : body) : shade;
+  n /= abs(n.x) + abs(n.y) + abs(n.z);
+  put(col, vLoud, n.xy * 0.5 + 0.5);
+}`;
+
+const outline = (...points: [number, number][]): THREE.Vector2[] => points.map(([r, z]) => new THREE.Vector2(r, z));
+/** One unit in radius and one long, nose at +z. */
+function head(shape: RoundShape): THREE.BufferGeometry {
+  if (shape === 'ball') return new THREE.IcosahedronGeometry(1, 1);
+  const lathe = shape === 'bolt'
+    ? new THREE.LatheGeometry(outline([0, -0.5], [0.5, -0.46], [1, 0.02], [0.72, 0.3], [0, 0.5]), 7)
+    : new THREE.LatheGeometry(outline([0, -0.5], [0.8, -0.5], [1, -0.4], [1, 0.12], [0.55, 0.36], [0, 0.5]), 9);
+  return lathe.rotateX(Math.PI / 2).toNonIndexed();
+}
+
+function shapeOf(shape: RoundShape): THREE.BufferGeometry {
+  const solid = head(shape).getAttribute('position'), position = [...solid.array], along = new Array<number>(solid.count).fill(0);
+  const STEPS = 4;
+  for (let i = 0; i < STEPS; i++) {
+    const a = 0.02 + (0.98 * i) / STEPS, b = 0.02 + (0.98 * (i + 1)) / STEPS;
+    for (const [u, y] of [[a, -1], [b, -1], [b, 1], [a, -1], [b, 1], [a, 1]]) { position.push(0, y, 0); along.push(u); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('along', new THREE.Float32BufferAttribute(along, 1));
+  return g;
+}
+
+let ink: THREE.ShaderMaterial | null = null;
+const material = (): THREE.ShaderMaterial => (ink ??= new THREE.ShaderMaterial({
+  name: 'fx-round', glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: vertex, fragmentShader: fragment,
+  uniforms: { uRamp: shared.ramps.enemy, uPixel: shared.pixel, uDotSize: shared.dotSize },
+}));
+
+/** Every round of one shape, in one draw call. Place them with `setMatrixAt`: x and y are its radius, z its length. */
+export class Rounds extends THREE.InstancedMesh {
+  private readonly round: THREE.InstancedBufferAttribute;
+
+  constructor(shape: RoundShape, most: number) {
+    super(shapeOf(shape), material(), most);
+    this.setColorAt(0, new THREE.Color(1, 1, 1));
+    this.round = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3);
+    this.geometry.setAttribute('iRound', this.round);
+    for (const a of [this.instanceMatrix, this.instanceColor, this.round]) a.setUsage(THREE.DynamicDrawUsage);
+    this.frustumCulled = false;
+    this.count = 0;
+  }
+
+  /** `trail` in lengths of the head. `loud` 1 gets the thick contour of something that is after you, 0 a thin one. No colour prints in the enemy's inks. */
+  dress(i: number, color: THREE.Color | null, trail: number, loud: number): void {
+    if (color) this.setColorAt(i, color);
+    this.round.setXYZ(i, trail, loud, color ? 0 : 1);
+  }
+
+  /** Sends this frame's rounds to the graphics card. */
+  flush(): void {
+    this.visible = this.count > 0;
+    if (!this.count) return;
+    for (const a of [this.instanceMatrix, this.instanceColor, this.round]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.count * a.itemSize);
+      a.needsUpdate = true;
+    }
+  }
+}
