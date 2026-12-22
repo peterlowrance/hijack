@@ -12,6 +12,7 @@ const THREATS = {
   acid: { keys: [], text: () => 'Acid burns you. Get off it' },
   slam: { keys: ['dash'], text: (who) => `${who} is about to slam the ground. Dash away` },
   rocket: { keys: ['dash'], text: () => 'Rocket coming at you. Dash aside' },
+  engineer: { keys: ['fire'], text: () => 'An engineer is repairing that titan. Kill them first' },
   sniper: { keys: [], text: () => 'A sniper is aiming at you. Take cover' },
   drone: { keys: ['dash'], text: () => 'A drone is diving at you. Dash aside' },
   aim: { keys: ['dash'], text: (who) => `${who} is about to attack. Dash sideways` },
@@ -110,7 +111,7 @@ const WASD: KeyAction[] = ['forward', 'left', 'back', 'right'];
 const threat = (id: ThreatId): Rule => ({
   id, keys: THREATS[id].keys, danger: true, shows: 4, text: (m) => THREATS[id].text(m.threats[id] ?? ''), when: (m) => m.threats[id] !== undefined,
 });
-const LESSER: readonly ThreatId[] = ['shield', 'bite', 'swarm', 'guns'];
+const LESSER: readonly ThreatId[] = ['engineer', 'shield', 'bite', 'swarm', 'guns'];
 const GRAVE = (Object.keys(THREATS) as ThreatId[]).filter((id) => !LESSER.includes(id));
 
 /** The two halves of the signature move. Each comes round only a few times in a fight and is over in seconds, so

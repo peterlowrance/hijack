@@ -114,7 +114,18 @@ function kill(w: World, blow: Settled): void {
   if (frozen) tell(w, from, 'shatter', { target: t, at: copy(t.pos) }, cause);
 }
 
-/** Heals a person. Titans are never repaired; inside one, this heals the pilot. */
+/**
+ * A moment of an engineer's beam on a titan: hull back, and a stun that wears off twice as fast. Not on one whose
+ * hatch is already coming off, and never on the player's.
+ */
+export function repair(w: World, by: Actor, t: Actor, hull: number, seconds: number): void {
+  const m = w.player.mode;
+  if (!t.alive || t.team !== by.team || t.doomAt !== null || (m.k === 'latched' && m.titan === t)) return;
+  t.hp = Math.min(t.maxHp, t.hp + hull);
+  if (t.kneelUntil > w.tick) t.kneelUntil -= ticks(seconds);
+}
+
+/** Heals a person. Nothing the player has repairs a titan; inside one, this heals the pilot. */
 export function heal(w: World, h: Holder, amount: number, source: string | null = null): void {
   const who = h.isPlayer ? w.player.pilot : h.body;
   if (!who.alive || who.titan) return;

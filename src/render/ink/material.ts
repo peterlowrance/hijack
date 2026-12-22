@@ -173,6 +173,7 @@ function build(
       uHatch: { value: 0 },
       uOpacity: { value: 1 },
       uFlash: { value: 0 },
+      uWear: { value: new THREE.Vector2() },
       uCore: { value: 1 },
       uClass: { value: SurfaceClass.scenery / 255 },
       uFlat: { value: false },
@@ -215,6 +216,14 @@ export function inkCrackMaterial(color?: THREE.ColorRepresentation): THREE.Shade
 /** 0..1 white-out for a hit. Use one material per unit, or instance colours for crowds. */
 export function setInkFlash(material: THREE.ShaderMaterial, amount: number): void {
   material.uniforms.uFlash.value = amount;
+}
+
+/**
+ * 0..1 burns and chipped paint on a lit material, wherever the geometry's 'inkBurn' is not 0.
+ * That attribute, a whole number, and `seed` decide where; more only ever adds to what is there.
+ */
+export function setInkWear(material: THREE.ShaderMaterial, amount: number, seed: number): void {
+  (material.uniforms.uWear.value as THREE.Vector2).set(amount, seed);
 }
 
 /** Recolours a 'glow' material, for example when its element changes. */

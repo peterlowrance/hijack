@@ -6,7 +6,7 @@ export const BIOMES = ['shipyard', 'refinery', 'skycity', 'graveyard'] as const;
 export const BOSSES = ['icebreaker', 'distiller', 'stormcaller', 'colossus'] as const;
 export const TITANS = ['minigun', 'railgun', 'furnace', 'artillery', 'duelist', 'bulwark', 'tesla', 'bomber'] as const;
 export const GUNS = ['shotgun', 'burst', 'handcannon', 'nailgun', 'grenade', 'bow'] as const;
-export const ENEMIES = ['grunt', 'shield', 'climber', 'rocket', 'drone', 'sniper'] as const;
+export const ENEMIES = ['grunt', 'shield', 'climber', 'rocket', 'drone', 'sniper', 'engineer'] as const;
 
 /** How a glory kill is done. Only looks different: from above it is a stomp, a drone is torn in two, and the rest take turns. */
 export type Finisher = 'punch' | 'uppercut' | 'throw' | 'stomp' | 'tear';
@@ -40,6 +40,7 @@ export const STATS = {
   'grapple.range': { min: 0.5, max: 3 },
   'rip.time': { min: 0, max: 3 },
   'stun.power': { min: 0.5, max: 4 },
+  'glory.reach': { min: 0.5, max: 2.5 },
   'launch.height': { min: 0.5, max: 2 },
   taken: { min: 0.2, max: 3 },
   /** On top of that, for the person and not for a titan. */

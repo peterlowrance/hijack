@@ -478,6 +478,22 @@ export class Pen {
     }
   }
 
+  /** What is left where something was torn off, facing +y: a black hole in a crown of bent metal, with loose wires hanging out. */
+  torn(r: number, reach = r * 0.8, wires = 3): void {
+    this.lathe('frame', [[r * 0.96, -0.1], [r * 0.9, 0.05], [r * 0.5, 0.07], [0, -0.02]], 10);
+    for (let i = 0; i < 9; i++) {
+      const t = (i / 9) * Math.PI * 2 + 0.3, long = reach * (0.35 + 0.65 * (((i * 5) % 9) / 8)), w = r * 0.4;
+      this.at([Math.sin(t) * r * 0.86, -0.04, Math.cos(t) * r * 0.86], [0, t, 0], () => this.at([0, 0, 0], [0.45 - 0.35 * (i % 3), 0, 0], () => {
+        this.prism(i % 3 ? 'armour' : 'armourDark', [[-w, 0], [w, 0], [w * (i % 2 ? 0.5 : -0.3), long]], -0.035, 0.035, 0);
+      }));
+    }
+    for (let i = 0; i < wires; i++) {
+      const t = i * 2.3 + 0.8, x = Math.sin(t) * r, z = Math.cos(t) * r;
+      this.hose('frame', [[x * 0.3, 0, z * 0.3], [x * 0.6, reach * 0.9, z * 0.6], [x * 1.25, reach * (0.75 - i * 0.2), z * 1.25]], 0.045, 6, 5);
+      this.at([x * 1.25, reach * (0.75 - i * 0.2), z * 1.25], [0, 0, 0], () => this.ball('glow', 0.07, 5));
+    }
+  }
+
   /** Magenta collar about the local y axis: marks a weak point. */
   mark(r: number, y: number): void {
     this.lathe('signal', [[r, y], [r, y + r * 0.22], [r * 0.86, y + r * 0.34], [r * 0.64, y + r * 0.34], [r * 0.58, y + r * 0.1]], 10);

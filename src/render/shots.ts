@@ -26,6 +26,7 @@ const STYLES: Record<string, Style> = {
   grenade: { shape: 'shell', wide: 0.13, long: 0.26, trail: 0.12, tumble: true },
   bow: { shape: 'bolt', wide: 0.05, long: 1.3, color: 0xffb04a },
   grunt: { shape: 'bolt', wide: 0.075, long: 1.0, color: 0xff4a2a },
+  engineer: { shape: 'bolt', wide: 0.075, long: 0.8, color: 0xff4a2a },
   shield: { shape: 'bolt', wide: 0.075, long: 1.0, color: 0xff4a2a },
   sniper: { shape: 'bolt', wide: 0.09, long: 2.4, color: 0xff2a1c },
   rocket: { shape: 'rocket', wide: 0.15, long: 1.1, color: 0xff3b22, trail: 0.3 },

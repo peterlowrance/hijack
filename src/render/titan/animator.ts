@@ -142,6 +142,8 @@ export class TitanAnimator {
   block = false;
   /** Head down behind the shield; move the root quickly to go with it. */
   charge = false;
+  /** The leg it can hardly stand on, by its place in the rig: 0 left, 1 right. Null walks normally. */
+  lame: number | null = null;
   /** Staggered: down on one knee until cleared. */
   kneeling = false;
   /** Ground height at a world position. */
@@ -182,6 +184,9 @@ export class TitanAnimator {
   private kneel = 0;
   private kneelDown = false;
   private guard = 0;
+  /** 0..1, how much it limps, and on which leg. */
+  private hurt = 0;
+  private hurtLeg = 0;
   private fireGlow = 0;
   private jet = 0;
   private airborne = 0;
@@ -203,6 +208,8 @@ export class TitanAnimator {
   private keyTo: Key | null = null;
   private keyMix = 0;
 
+  private readonly arcs: THREE.Bone[];
+
   private limp: { from: BonePose[]; to: BonePose[] } | null = null;
 
   private readonly pilotHome = new THREE.Vector3();
@@ -213,6 +220,7 @@ export class TitanAnimator {
   private readonly pitch = new Spring(1.5, 0.45);
   private readonly roll = new Spring(1.4, 0.45);
   private readonly sway = new Spring(1.6, 0.8);
+  private readonly sag = new Spring(2.2, 0.6);
   private readonly surge = new Spring(1.6, 0.8);
   private readonly chestPitch = new Spring(1.9, 0.4);
   private readonly chestRoll = new Spring(1.7, 0.4);
@@ -230,6 +238,7 @@ export class TitanAnimator {
       def, foot: new THREE.Vector3(), yaw: 0, pitch: 0, from: new THREE.Vector3(), fromYaw: 0, t: 0, dur: 0, lift: 0,
       mode: 'planted' as const, ankle: new THREE.Vector3(),
     }));
+    this.arcs = [...titan.nodes].filter(([name]) => name.startsWith('arcs')).map(([, bone]) => bone);
     this.quad = this.legs.length > 2;
     this.arms = blueprint.arms.map((def) => ({
       def,
@@ -673,10 +682,12 @@ export class TitanAnimator {
   }
 
   private lift(l: LegState, seconds: number, height: number): void {
+    // The bad leg barely clears the ground, and the good one hurries to take the weight off it.
+    const bad = l === this.legs[this.hurtLeg];
     l.mode = 'step';
     l.t = 0;
-    l.dur = seconds;
-    l.lift = height;
+    l.dur = seconds * (1 + this.hurt * (bad ? 0.12 : -0.22));
+    l.lift = height * (1 - (bad ? 0.5 * this.hurt : 0));
     l.from.copy(l.foot);
     l.fromYaw = l.yaw;
   }
@@ -705,6 +716,11 @@ export class TitanAnimator {
       n++;
     }
     const lifted = n < this.legs.length;
+    if (this.lame !== null) this.hurtLeg = this.lame;
+    this.hurt = lerp(this.hurt, this.lame === null ? 0 : 1, damp(3, dt));
+    // It gives way whenever the bad leg has to carry the body. Only the hips drop: the feet stay where they are.
+    const weak = this.hurt * (quad ? 0.5 : 1), giving = this.sag.step(lifted && this.legs[this.hurtLeg].mode === 'planted' ? 1 : 0, dt);
+    const tilt = -(this.hurtLeg ? -1 : 1) * weak * (0.02 + 0.075 * giving);
     const swayed = this.sway.step(n && lifted ? (sx / n) * (quad ? 0.24 : this.stompLeg ? 0.42 : 0.26) : 0, dt);
     const surged = this.surge.step(n && lifted && quad ? (sz / n) * 0.24 : 0, dt);
 
@@ -720,7 +736,7 @@ export class TitanAnimator {
       this.onEvent({ type: 'collapse', position: this.lastPos, strength: 0.8 });
     } else if (this.kneel < 0.5) this.kneelDown = false;
 
-    let drop = (this.brace ? 0.4 : 0) + act.drop * act.w + (this.charge ? 0.16 : this.guard * 0.18);
+    let drop = weak * (0.05 + 0.17 * giving) + (this.brace ? 0.4 : 0) + act.drop * act.w + (this.charge ? 0.16 : this.guard * 0.18);
     let lean2 = act.pitch * act.w + (this.charge ? 0.22 : 0);
     let hipZ = act.fwd * act.w + (this.charge ? 0.25 : 0);
     if (this.stompTime >= 0) {
@@ -734,9 +750,9 @@ export class TitanAnimator {
 
     const bob = this.dip.step(0, dt);
     const pitch = this.pitch.step(clamp(velZ * 0.018, -0.08, 0.12) + lean2 * 0.4, dt);
-    const roll = this.roll.step(clamp(-velX * 0.02, -0.08, 0.08) + (lifted && !quad ? -swayed * 0.1 : 0), dt);
+    const roll = this.roll.step(clamp(-velX * 0.02, -0.08, 0.08) + (lifted && !quad ? -swayed * 0.1 : 0) + tilt * 0.4, dt);
     const cPitch = this.chestPitch.step(lean + clamp(velZ * 0.014, -0.05, 0.1) + lean2 + knelt * 0.3, dt);
-    const cRoll = this.chestRoll.step(clamp(this.yawRate * 0.05, -0.1, 0.1) + (lifted && !quad ? swayed * 0.12 : 0), dt);
+    const cRoll = this.chestRoll.step(clamp(this.yawRate * 0.05, -0.1, 0.1) + (lifted && !quad ? swayed * 0.12 : 0) + tilt, dt);
     const breathe = Math.sin(this.time * 1.5) * 0.012;
 
     hips.position.set(
@@ -1066,13 +1082,14 @@ export class TitanAnimator {
     this.flame('flameR', this.fireGlow, 2.1);
     this.flame('jetFlameL', this.jet, 1.3);
     this.flame('jetFlameR', this.jet, 4.2);
-    const arcs = titan.nodes.get('arcs');
-    if (arcs) {
-      // Lightning jumps between shapes rather than moving.
-      const beat = Math.floor(this.time * 18);
-      arcs.scale.setScalar(this.fireGlow > 0.3 && beat % 4 ? 1 : 0);
-      arcs.rotation.y = (beat % 2) * Math.PI;
-    }
+    // Lightning jumps between shapes rather than moving.
+    const beat = Math.floor(this.time * 18);
+    this.arcs.forEach((arcs, i) => {
+      // One bundle turns round; of several, a different one is dark each time.
+      const lit = this.fireGlow > 0.3 && beat % 4 && (this.arcs.length === 1 || beat % this.arcs.length !== i);
+      arcs.scale.setScalar(lit ? 1 : 0);
+      if (this.arcs.length === 1) arcs.rotation.y = (beat % 2) * Math.PI;
+    });
 
     if (titan.nodes.has('rackL')) {
       const tilt = this.rackTilt.step(this.current === 'salvo' ? 1 : 0, dt);

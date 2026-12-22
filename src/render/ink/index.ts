@@ -1,6 +1,6 @@
 export { createInkPipeline, type InkFront, type InkOptions, type InkPipeline, type InkStats } from './pipeline';
 export {
-  inkCrackMaterial, inkMaterial, inkScreenMaterial, inkify, setInkColor, setInkFlash, setInkRamp, setPalette,
+  inkCrackMaterial, inkMaterial, inkScreenMaterial, inkify, setInkColor, setInkFlash, setInkRamp, setInkWear, setPalette,
   type InkMaterialOptions, type SurfaceRole,
 } from './material';
 export {

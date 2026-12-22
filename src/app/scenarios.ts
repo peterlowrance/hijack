@@ -116,7 +116,7 @@ function stress(w: World): (w: World) => void {
       spawn(w, { kind, def: id, team: 'enemy', at, hp: def?.hp ?? 30, volumes: def?.volumes, start: def?.start, yaw: i });
     }
   };
-  fill('trooper', ['grunt', 'shield', 'rocket', 'sniper'], 24);
+  fill('trooper', ['grunt', 'shield', 'rocket', 'sniper', 'engineer'], 24);
   fill('swarm', ['climber'], 20);
   fill('drone', ['drone'], 22);
   for (let i = 0; hasRoom(w, 'titan'); i++) titanAt(w, Content.titans.all[i % Content.titans.all.length].id, ring(i * 3 + 2, 18, 26), i);

@@ -58,13 +58,13 @@ export class Shell {
     this.screens.show(loadingScreen('The game could not start', `${why}. Reload the page to try again.`));
   }
 
-  title(): void {
+  title(titan: { name: string; stolen: number }): void {
     const { app } = this;
     this.hud.show(false);
     this.screens.show(titleScreen({
-      career: app.save.career,
+      career: app.save.career, titan,
       // The first run has nothing to choose yet.
-      onPlay: () => (app.save.career.runs ? this.setup() : app.begin()),
+      onPlay: () => (app.save.career.runs ? this.setup() : app.launch()),
       onUnlocks: () => this.screens.push(unlocksScreen({ items: lockables(app.save.career), onBack: () => this.screens.pop() })),
       onSettings: () => this.settings(),
     }));
@@ -76,7 +76,7 @@ export class Shell {
       boosts: BOOSTS.map((b) => ({ id: b.id, name: b.name, text: b.text, how: b.how, open: b.when(save.career) })), picked: save.boosts, slots: BOOST_SLOTS,
       modes: MODES.map((m) => ({ name: m.name, text: m.text })), opened: save.opened, mode: save.mode,
       trophy: save.trophy && Content.parts.has(save.trophy) ? Content.parts.get(save.trophy).name : null,
-      onStart: (choice) => app.begin(undefined, choice),
+      onStart: (choice) => app.launch(choice),
       onBack: () => this.screens.pop(),
     }));
   }
@@ -87,6 +87,11 @@ export class Shell {
     this.hud.settings(s);
   }
 
+  /** Nothing over the picture at all. */
+  bare(): void {
+    this.screens.show(null);
+    this.hud.show(false);
+  }
   /** Back to the game: no menu, HUD on. */
   play(): void {
     this.screens.show(null);

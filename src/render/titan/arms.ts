@@ -100,6 +100,7 @@ function pauldron(b: Builder, kind: PauldronKind, side: Side, at: V3): string | 
       });
     }
   });
+  b.wound(name, side === 'R', () => pen.at([-0.12, kind === 'dome' ? 0.12 : -0.04, 0], [0, 0, -0.75], () => pen.torn(kind === 'disc' ? 0.34 : 0.46, 0.5)));
   b.socket(`shoulder${side}`, name, mirrorPos([0.1, 0.66, 0], side));
   return name;
 }

@@ -3,6 +3,7 @@ import { Content } from '../game/core/registry';
 import { layoutArena } from '../game/arena/layout';
 import { Bot } from '../game/bot';
 import { add, pitchOf, sub, yawOf } from '../game/core/vec';
+import type { ArenaLayout } from '../game/core/types';
 import { createWorld, eyeOf, type World, type WorldView } from '../game/core/world';
 import { Session, type Start } from '../game/run/session';
 import { readSave, type Save } from '../game/run/save';
@@ -14,6 +15,7 @@ import { Clock } from './clock';
 import { Controls } from './controls';
 import { FeatReader, freezeFor } from './feel';
 import { Listener } from './mouse';
+import { Poster, sitterOf } from './poster';
 import { isShow, stage, startOf, type Ask } from './scenarios';
 import { Shell } from './shell';
 import { Sound } from './sound';
@@ -54,6 +56,8 @@ export class App {
   private seconds = 0;
   private seedNext: number | null = null;
   private entering = false;
+  /** What is behind the title, while that is up. */
+  private poster: Poster | null = null;
   private onScreen: Speaker | null = null;
   /** Seconds the crew's line on the radio still runs. */
   private onAir = 0;
@@ -82,6 +86,9 @@ export class App {
       this.pause();
     });
     addEventListener('pointerdown', () => this.sound.wake());
+    addEventListener('pointermove', (e) => {
+      if (this.poster) { this.poster.mouse.x = (e.clientX / innerWidth) * 2 - 1; this.poster.mouse.y = (e.clientY / innerHeight) * 2 - 1; }
+    });
     // A hidden tab stops drawing, and with it everything that ends a sound. Do not come back to a fight already lost.
     document.addEventListener('visibilitychange', () => { this.sound.sleep(document.hidden); if (document.hidden) this.pause(); });
   }
@@ -95,9 +102,24 @@ export class App {
     await this.view.load(first, (done) => this.shell.loading(done * 0.95));
     await sound;
     this.shell.loading(1);
-    await this.show(createWorld({ seed: 1, arena: first }));
-    if (this.playsAtOnce) this.begin(this.ask.seed ?? 1);
-    else { this.sound.title(); this.shell.title(); }
+    if (this.playsAtOnce) { await this.show(createWorld({ seed: 1, arena: first })); this.begin(this.ask.seed ?? 1); }
+    else await this.hang(first);
+  }
+
+  /** The title, with a titan standing in this place behind it. */
+  private async hang(arena: ArenaLayout): Promise<void> {
+    this.poster = new Poster(arena, sitterOf(this.save.career, isShow(this.ask) ? 0 : (freshSeed() % 997) / 997));
+    this.view.bare = true;
+    await this.show(this.poster.world);
+    this.sound.title();
+    this.shell.title(this.poster.sitter);
+  }
+  /** From the title into a run: at the hatch first, then behind the curtain. */
+  launch(start?: Omit<Start, 'seed'>): void {
+    if (!this.poster) { this.begin(undefined, start); return; }
+    this.shell.bare();
+    this.sound.engine.play('grapple_fire');
+    this.poster.leap(() => this.begin(undefined, start));
   }
 
   private get playsAtOnce(): boolean {
@@ -123,7 +145,8 @@ export class App {
   /** Start a run. Without a seed every run is a new one. */
   begin(seed = this.seedNext ?? freshSeed(), start: Omit<Start, 'seed'> = {}): void {
     this.seedNext = null;
-    this.shell.play();
+    // From the title the picture stays as it is until the curtain is shut.
+    if (this.poster) this.shell.bare(); else this.shell.play();
     const asked = startOf(this.ask, seed);
     this.game.begin({ ...asked, ...start, seed });
     this.bot = this.ask.bot && new Bot(this.ask.bot, seed);
@@ -159,12 +182,13 @@ export class App {
     this.game.quit();
   }
   toTitle(): void {
+    // Where the run ended is where the next titan is waiting. It is built already.
+    const { arena } = this.shown;
     this.game.toTitle();
     this.paused = false;
     this.letGo();
-    this.sound.title();
     this.voice.stop();
-    this.shell.title();
+    void this.shell.curtain(() => this.hang(arena));
   }
   choose(i: number): void {
     this.game.choose(i);
@@ -263,14 +287,21 @@ export class App {
 
   /** A new size wipes the canvas, and behind the title nothing else would draw it again. */
   private refresh(): void {
-    if (!this.shown) return;
+    if (!this.shown || this.poster) return;
     this.view.sync(this.shown, this.alpha, 0, this.controls.look);
     this.redraw();
   }
 
   private draw(dt: number): void {
-    const w = this.shown;
-    // Behind the title there is nothing to move, so one picture is enough.
+    const w = this.shown, { poster } = this;
+    if (poster) {
+      if (w !== poster.world) return;
+      const { alpha, ...look } = poster.frame(dt);
+      this.view.sync(w, alpha, dt, look);
+      this.view.draw(this.seconds);
+      this.frames++;
+      return;
+    }
     if (w && (this.game.world || !this.frames)) {
       const feats = this.feats.read(this.events, w);
       if (this.events.length) {
@@ -334,6 +365,7 @@ export class App {
   private async show(w: World): Promise<void> {
     this.entering = true;
     this.shown = null;
+    if (w !== this.poster?.world) { this.poster = null; this.view.bare = false; }
     await this.view.enter(w, w.arena);
     const { pilot } = w.player, seat = pilot.seat;
     this.controls.face(seat ? seat.yaw : pilot.yaw);

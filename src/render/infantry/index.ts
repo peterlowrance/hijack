@@ -4,6 +4,7 @@ import { bonePoint, Crowd, Layer, type Figure } from './crowd';
 import { PITCH_PIVOT } from './material';
 import { climber } from './models/climber';
 import { drone } from './models/drone';
+import { engineer } from './models/engineer';
 import { grunt } from './models/grunt';
 import { Pen } from './models/pen';
 import { rocketTrooper } from './models/rocket';
@@ -13,7 +14,7 @@ import type { PoseLibrary, PoseSet, SetId } from './poses';
 
 export { loadPoses, type PoseLibrary } from './poses';
 
-export type InfantryKind = 'grunt' | 'shield' | 'rocket' | 'sniper' | 'climber' | 'drone';
+export type InfantryKind = 'grunt' | 'shield' | 'rocket' | 'sniper' | 'climber' | 'drone' | 'engineer';
 export type InfantryAction = 'idle' | 'run' | 'aim' | 'fire' | 'reload' | 'hit' | 'frozen' | 'thrown' | 'dead';
 export type InfantryStatus = 'shocked' | 'burning' | 'chilled' | 'pulled' | 'dazed';
 
@@ -68,6 +69,7 @@ const KINDS: Record<InfantryKind, KindDef> = {
   sniper: { set: 'sniper', draw: sniper, group: 'trooper' },
   climber: { set: 'climber', draw: climber, group: 'climber' },
   drone: { set: 'drone', draw: drone, group: 'drone' },
+  engineer: { set: 'rifle', draw: engineer, group: 'trooper' },
 };
 export const INFANTRY_KINDS = Object.keys(KINDS) as InfantryKind[];
 /** Buffers: most alive at once, and bodies kept after that. */

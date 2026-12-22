@@ -27,6 +27,7 @@ const SQUADS: readonly Squad[] = [
   { lead: { drone: 2 }, more: 'drone', most: 2, where: 'air', weight: 2.6, cap: 8 },
   { lead: { sniper: 1 }, where: 'perch', weight: 2.6, cap: 3 },
   { lead: { sniper: 1, shield: 1 }, where: 'perch', weight: 1, cap: 3 },
+  { lead: { engineer: 1, grunt: 1 }, more: 'grunt', most: 2, where: 'ground', weight: 2.4, cap: 2 },
 ];
 
 /** Enemies met in this biome or an earlier one. */

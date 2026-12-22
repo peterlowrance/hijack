@@ -6,7 +6,7 @@ import { LooseParts } from './loose';
 import { bolt, Looks, prepareModels, type PartModel } from './models';
 import { Theft } from './theft';
 import { between, clamp01, ease, findBody, floorUnder, inside, LedgeEase, shotReach, wrap, type Body, type Frame, type ViewPart } from './part';
-import { blueprintFor, sculpt, Titan, TITAN_RECIPES, titanMaterials, type MaterialFactory, type SurfaceRole, type TitanAction, type TitanRecipe } from './titan';
+import { blueprintFor, sculpt, Titan, TITAN_RECIPES, titanMaterials, type MaterialFactory, type SurfaceRole, type TitanAction, type TitanRecipe, Wear } from './titan';
 
 /** Weapons that keep going while the trigger is down, and the kick or swing of the others. */
 const SUSTAINED = new Set(['minigun', 'furnace', 'tesla', 'stormcaller']);
@@ -17,8 +17,6 @@ const POUND_LANDS = 0.6;
 const recipeOf = (a: Body): TitanRecipe => (a.kind === 'boss' ? Looks.bosses.get(a.def).recipe : TITAN_RECIPES[a.def as keyof typeof TITAN_RECIPES]) as TitanRecipe;
 /** Everything that can walk in here. The Colossus is no titan: see bosses.ts. */
 const everyBody = (): TitanRecipe[] => [...Object.values(TITAN_RECIPES), ...BOSSES.filter((id) => id !== 'colossus').map((id: BossId) => Looks.bosses.get(id).recipe)] as TitanRecipe[];
-/** Armour falls off as the hull goes. */
-const SHED = [0.75, 0.5, 0.25];
 /** Seconds a dead boss takes to go limp, and to hit the ground. */
 const LIMP = 0.8, FALL = 1.1;
 
@@ -32,7 +30,7 @@ interface Entry {
   actAt: number;
   /** Tick the ult it is winding up goes off. */
   ultAt: number | null;
-  shed: number;
+  wear: Wear;
   /** Drawn only as a shadow: the player is inside. */
   mine: boolean;
   aim: THREE.Vector3;
@@ -106,7 +104,7 @@ export class TitansView implements ViewPart {
     model.root.position.set(a.pos.x, a.pos.y, a.pos.z);
     const elite = !a.boss && a.fitted.some(({ def }) => def.kind === 'elite');
     const e: Entry = {
-      id: a.id, model, skins, body: a, firedAt: -1e9, flash: 0, actAt: a.act.at, ultAt: null, shed: 0, mine: false,
+      id: a.id, model, skins, body: a, firedAt: -1e9, flash: 0, actAt: a.act.at, ultAt: null, wear: new Wear(model, a.id), mine: false,
       aim: new THREE.Vector3(), parts: a.boss ? bolt(model, a.boss.parts.map((p) => p.id), 'live') : new Map(), crest: elite ? eliteCrest() : null,
       down: 0, ledge: new LedgeEase(),
     };
@@ -290,11 +288,8 @@ export class TitansView implements ViewPart {
     // A boss raises both fists while its ult winds up and brings them down on the strike.
     if (a.boss && a.ultAt !== null && a.ultAt !== e.ultAt) anim.play('pound', Math.max(0.5, (a.ultAt - w.tick) / 60) / POUND_LANDS);
     e.ultAt = a.ultAt;
-    if (a.alive && !e.mine && e.shed < SHED.length && a.hp < a.maxHp * SHED[e.shed]) {
-      e.shed++;
-      const { plates } = e.model;
-      if (plates.length > 3) this.shedPlate(e, plates[(a.id * 5 + e.shed * 7) % plates.length], 6);
-    }
+    // From the seat nobody sees a plate go, only that it is missing afterwards.
+    if (a.alive) e.wear.sync(a.hp / a.maxHp, gameDt, e.mine ? undefined : (piece) => this.shedPlate(e, piece, 6));
     e.flash = ease(e.flash, 0, 11, gameDt);
     const glare = Math.max(e.flash, frozen ? 0.5 : 0, a.doomAt !== null && a.alive && w.tick % 20 < 5 ? 0.35 : 0), white = glare < 0.01 ? 0 : glare;
     if (!e.mine) {
@@ -335,6 +330,11 @@ export class TitansView implements ViewPart {
     if (!e) return false;
     e.model.node('chest').getWorldPosition(out);
     return true;
+  }
+
+  /** Where a battered titan smokes from: the hole a piece left, or its chest. False if it is not drawn. */
+  hole(id: number, out: THREE.Vector3): boolean {
+    return this.entries.get(id)?.wear.hole(out) || this.chest(id, out);
   }
 
   clear(): void {

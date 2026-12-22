@@ -28,5 +28,3 @@ wide 07-weapons/nailgun.jpg          nailgun
 wide 07-weapons/grenade-launcher.jpg grenade
 wide 07-weapons/arc-bow.jpg          bow
 
-# Behind the title screen.
-cut 01-direction/e-print-leap.jpg 1536:864:0:0 1536:864 80 title

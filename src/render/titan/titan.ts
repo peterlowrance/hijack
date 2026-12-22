@@ -6,7 +6,7 @@ import { Builder, finish, type Mounts, type TitanBlueprint } from './blueprint';
 import { buildLegs } from './legs';
 import { Pen } from './pen';
 import { buildTorso } from './torso';
-import { setInkFlash } from '../ink';
+import { setInkFlash, setInkWear } from '../ink';
 import { SURFACE_ROLES } from './types';
 import type { MaterialFactory, SeatId, SurfaceRole, TitanRecipe, V3, WeakPointDef } from './types';
 
@@ -118,6 +118,7 @@ export class Titan {
       this.nodes.get(s.node).add(o);
       this.sockets.set(s.name, o);
     }
+    for (const wound of bp.wounds.values()) this.node(wound).scale.setScalar(0);
     // Vertices are stored in node space, so every bind matrix is the identity.
     this.skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
     for (const [role, geometry] of bp.geometry) {
@@ -155,10 +156,25 @@ export class Titan {
     return this.blueprint.restX.get(name);
   }
 
-  /** Make a node and everything on it vanish without leaving debris. */
+  /** Make a node and everything on it vanish without leaving debris. Shows the wound under it, if it has one. */
   remove(name: string): void {
     this.node(name).scale.setScalar(0);
     this.gone.add(name);
+    const wound = this.blueprint.wounds.get(name);
+    if (wound) this.node(wound).scale.setScalar(1);
+  }
+
+  /** Puts back what came off. */
+  restore(name: string): void {
+    this.node(name).scale.setScalar(1);
+    this.gone.delete(name);
+    const wound = this.blueprint.wounds.get(name);
+    if (wound) this.node(wound).scale.setScalar(0);
+  }
+
+  /** 0..1, how burnt the armour is, on this titan only. `seed` decides where. */
+  burn(amount: number, seed: number): void {
+    for (const role of ['armour', 'armourDark'] as const) setInkWear(this.materials(role) as THREE.ShaderMaterial, amount, seed);
   }
 
   /** 0..1 white-out for a hit, on this titan only. */
@@ -217,6 +233,7 @@ export class Titan {
       const pos: number[] = [];
       const nor: number[] = [];
       const part: number[] = [];
+      const burns: number[] = [];
       const v = new THREE.Vector3();
       for (const n of taken) {
         const range = ranges.get(n);
@@ -230,6 +247,7 @@ export class Titan {
           v.fromBufferAttribute(src.attributes.normal, i).applyMatrix3(nm).normalize();
           nor.push(v.x, v.y, v.z);
           part.push(src.attributes.inkPart.getX(i));
+          burns.push(src.attributes.inkBurn.getX(i));
         }
       }
       if (!pos.length) continue;
@@ -237,6 +255,7 @@ export class Titan {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
       g.setAttribute('inkPart', new THREE.Float32BufferAttribute(part, 1));
+      g.setAttribute('inkBurn', new THREE.Float32BufferAttribute(burns, 1));
       const mesh = new THREE.Mesh(g, this.materials(role));
       mesh.name = role;
       mesh.castShadow = role !== 'glass' && role !== 'glow';

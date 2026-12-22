@@ -14,7 +14,7 @@ import { hashWorld } from '../../src/game/core/hash';
 import { board, box, circling, deploy, run, tick, until, yard } from './scene';
 
 const lost = (a: Actor): number => a.maxHp - a.hp;
-const IDS: EnemyId[] = ['grunt', 'shield', 'climber', 'rocket', 'drone', 'sniper'];
+const IDS: EnemyId[] = ['grunt', 'shield', 'climber', 'rocket', 'drone', 'sniper', 'engineer'];
 const place = (id: EnemyId, z = -16) => vec(0, id === 'drone' ? 4 : 0, z);
 const mine = (w: World) => new Verbs(w, w.player.holder, { cause: null, action: 'gun', element: null, source: null });
 
@@ -66,7 +66,7 @@ describe('every enemy', () => {
   it('plays out the same for the same seed', () => {
     const play = () => {
       const { w } = yard([box(6, -8, 6, 3, 2)], { hp: 1e5, seed: 11 });
-      for (let i = 0; i < 18; i++) deploy(w, IDS[i % 6], vec((i % 6) * 4 - 10, i % 6 === 4 ? 4 : 0, -18 - i));
+      for (let i = 0; i < 18; i++) deploy(w, IDS[i % 7], vec((i % 6) * 4 - 10, i % 6 === 4 ? 4 : 0, -18 - i));
       run(w, 12, circling(6, 9));
       return hashWorld(w);
     };

@@ -59,7 +59,7 @@ const TITAN_SHOT: Record<string, SfxId> = {
 const GUN_SHOT: Record<string, SfxId> = {
   shotgun: 'shotgun', burst: 'burst', handcannon: 'handcannon', nailgun: 'nailgun', grenade: 'grenade', bow: 'bow',
 };
-const ENEMY_SHOT: Record<string, SfxId> = { grunt: 'e_rifle', shield: 'e_rifle', rocket: 'e_rocket' };
+const ENEMY_SHOT: Record<string, SfxId> = { grunt: 'e_rifle', shield: 'e_rifle', rocket: 'e_rocket', engineer: 'e_rifle' };
 const WARNING: Record<string, SfxId> = {
   sniper: 'warn_sniper', rocket: 'warn_rocket', drone: 'warn_drone', climber: 'warn_swarm',
   icebreaker: 'warn_boss', distiller: 'warn_boss', stormcaller: 'warn_boss', colossus: 'warn_boss',

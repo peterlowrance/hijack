@@ -92,7 +92,8 @@ export const inkVertex = /* glsl */ `
 uniform float uSalt;
 uniform float uParts;
 uniform bool uAnchorObject;
-attribute float inkPart; // reads as 0 where the geometry has none
+attribute float inkPart; // these two read as 0 where the geometry has none
+attribute float inkBurn;
 
 varying vec3 vViewPos;
 varying vec3 vWorldPos;
@@ -102,8 +103,10 @@ varying vec3 vAnchorN;
 varying vec3 vInstance;
 varying vec2 vMapUv;
 flat varying float vId;
+flat varying float vBurn;
 
 void main() {
+  vBurn = inkBurn;
   #include <batching_vertex>
   #include <beginnormal_vertex>
   #include <morphinstance_vertex>
@@ -171,6 +174,7 @@ uniform float uHatch;
 uniform float uStudio;
 uniform float uOpacity;
 uniform float uFlash;
+uniform vec2 uWear;      // battle damage: how much, and a seed for where
 uniform float uPixel;    // screen height / 1080
 uniform float uDotSize;
 uniform float uClass;
@@ -195,6 +199,7 @@ varying vec3 vAnchorN;
 varying vec3 vInstance;
 varying vec2 vMapUv;
 flat varying float vId;
+flat varying float vBurn;
 
 const float CLASS_SCENERY = ${(SurfaceClass.scenery / 255).toFixed(4)};
 
@@ -216,6 +221,33 @@ float inkStreak(vec2 uv, float unitsPerPixel) {
   float l = floor(n);
   float a = exp2(l);
   return mix(inkNoise(p * a * vec2(0.07, 1.0)), inkNoise(p * a * vec2(0.14, 2.0)), n - l);
+}
+
+vec4 inkHash4(vec3 c) {
+  vec4 p = fract(c.xyzx * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+  p += dot(p, p.wzxy + 33.33);
+  return fract((p.xxyz + p.yzzw) * p.zywx);
+}
+
+// Burns glued to a body: ragged balls of soot scattered through its space, cut open by its surface.
+// 1 in the middle, 0 at the rim, below that how far outside.
+float inkBurnt(vec3 at) {
+  vec3 q = at / 1.5 + vec3(vBurn * 7.31, uWear.y, vBurn * 3.17);
+  vec3 base = floor(q - 0.5);
+  float most = -1.0;
+  for (int i = 0; i < 8; i++) {
+    vec3 c = base + vec3(i & 1, (i >> 1) & 1, i >> 2);
+    vec4 h = inkHash4(c);
+    float grown = uWear.x - h.w;
+    if (grown <= 0.0) continue;
+    vec3 d = q - c - 0.22 - 0.56 * h.xyz;
+    float l = length(d) + 1e-4;
+    vec3 way = d / l;
+    float ragged = inkNoise(vec2(way.x * 2.6 + way.z * 1.7, way.y * 2.6 - way.z * 1.3) * 1.5 + h.xy * 40.0);
+    float r = (0.22 + 0.3 * min(1.0, grown * 1.6)) * (0.45 + 1.1 * ragged);
+    most = max(most, 1.0 - l / r);
+  }
+  return most;
 }
 
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -358,6 +390,14 @@ void main() {
     float w = fwidth(crisp) + 0.004;
     float black = smoothstep(0.27 + w, 0.27 - w, crisp + (streak - 0.5) * 0.16 * uHatch);
     col = mix(col, uRamp[0], black * (1.0 - clamp(fog, 0.0, 1.0))); // no black in the distance
+
+    if (uWear.x * vBurn > 0.0) {
+      float burnt = inkBurnt(vAnchor);
+      // Soot in dots, then paint chipped to bright metal, then a hole burnt solid black.
+      col = mix(col, uRamp[0], inkPrint(D, clamp((burnt + 0.45) * 1.1, 0.0, 0.5)));
+      col = mix(col, uRamp[3], step(0.0, burnt));
+      col = mix(col, uRamp[0], step(0.13, burnt + (streak - 0.5) * 0.12));
+    }
 
     // Coloured light from muzzle flashes and explosions: one flat wash, dotted at the rim.
     #if NUM_POINT_LIGHTS > 0

@@ -129,7 +129,7 @@ class Wait {
 }
 
 /** Attacks worth a marker. Riflemen are not: there are forty of them. */
-const LOUD: Record<string, IconName> = { rocket: 'rocket', sniper: 'sniper', drone: 'drone' };
+const LOUD: Record<string, IconName> = { rocket: 'rocket', sniper: 'sniper', drone: 'drone', engineer: 'wrench' };
 const HURT_TICKS = 48, MARKERS = 12, METERS = 4, LOOK_EVERY = 6;
 /** Metres at which a titan still gets its name, and ticks its bars stay up after you look away. */
 const NAMED = 90, STICKY = 75;
@@ -211,6 +211,7 @@ export class HudReader {
         }
         this.warnings.delete(ev.target);
       } else if (ev.t === 'shrugged') this.shruggedAt = tick;
+      else if (ev.t === 'dazed') this.warnings.delete(ev.who);   // whatever they were about to do is off
       else if (ev.t === 'heal') { if (ev.source === 'glory') t.learned('glory'); if (ev.by === me || ev.by === body) beat.heal++; }
       else if (ev.t === 'warn') { if (this.loud(view, ev.who)) this.warnings.set(ev.who, { from: tick, until: tick + ev.seconds * TICK_RATE, radius: ev.radius }); }
       else if (ev.t === 'stolen') { beat.steal++; t.learned('rip'); if (ev.chain > 1) t.learned('stayup'); }
@@ -235,7 +236,8 @@ export class HudReader {
 
   private loud(w: WorldView, id: number): boolean {
     const a = w.actors.find((x) => x.id === id);
-    return !!a && (a.kind === 'titan' || a.kind === 'boss' || a.def in LOUD);
+    // An engineer's pistol is nothing; the beam is.
+    return !!a && (a.kind === 'titan' || a.kind === 'boss' || (a.def in LOUD && (a.def !== 'engineer' || a.troop?.state === 'hook')));
   }
   private hurtFrom(at: Vec, tick: number): void {
     // Several shots from one place are one mark, refreshed.
@@ -429,7 +431,8 @@ export class HudReader {
       if (a.titan) {
         if (!x.radius) out.aim ??= the(nameOf(a));
         else if (inside(a.pos, x.radius + a.radius + 2)) out.slam ??= the(nameOf(a));
-      } else if (onFoot) out[a.def as 'rocket' | 'sniper' | 'drone'] = '';
+      } else if (a.def === 'engineer') out.engineer = '';
+      else if (onFoot) out[a.def as 'rocket' | 'sniper' | 'drone'] = '';
       else if (a.def === 'rocket') out.rockets = '';
     }
     for (const [what, x] of this.hurtBy) {

@@ -5,6 +5,7 @@ import { cast, shielded, type Hit } from '../collision/cast';
 import { heal, hurtSolid, strike } from './damage';
 import { foes } from './holder';
 import { applyStatus, clearStatus } from './status';
+import { Content } from './registry';
 import { plan, tell } from './triggers';
 import { DT, LIMITS, ticks } from './tuning';
 import type { Actor, Cause, Holder, How, Land } from './types';
@@ -216,6 +217,11 @@ export class Verbs {
   }
   heal(amount: number): void {
     heal(this.w, this.h, amount, this.made.source);
+  }
+  /** Every gun you carry is full again. */
+  reload(): void {
+    if (!this.h.isPlayer) return;
+    for (const g of this.w.player.guns) { g.ammo = Content.weapons.get(g.id).mag ?? 0; g.reloadUntil = 0; }
   }
   /** Dash again at once, on foot or in a titan. */
   refillDash(): void {

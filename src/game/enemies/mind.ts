@@ -40,7 +40,7 @@ export class Mind {
   /** This brain has said what the body is visibly doing. Otherwise it runs or stands. */
   shown = false;
   /** Seconds since this one last thought. */
-  private dt = 1 / 60;
+  dt = 1 / 60;
   private readonly way = vec();
 
   constructor(readonly w: World, readonly horde: Horde) {}
@@ -179,6 +179,40 @@ export class Mind {
     rig.routeAt = 0;
     rig.routeLength = nav.seek(nav.nearest(body.pos.x, body.pos.y, body.pos.z, 2), VIEW_SEARCH, accept, rig.route);
     return rig.routeLength > 0;
+  }
+  /** Find somewhere within `reach` of a body with a clear line to its chest. Then call `follow`. */
+  findNear(to: Actor, reach: number): boolean {
+    const { horde, w, rig, body } = this;
+    if (horde.searchedAt === w.tick || !horde.map.nav.count) return false;
+    horde.searchedAt = w.tick;
+    const { nav } = horde.map, chest = { x: to.pos.x, y: to.pos.y + to.height * 0.6, z: to.pos.z }, room = to.radius + 3;
+    let looks = 0;
+    const accept = (n: number): boolean => {
+      const x = nav.x[n], z = nav.z[n], d = Math.hypot(x - chest.x, z - chest.z);
+      if (d > reach || d < room || looks >= VIEW_LOOKS || this.claimed(x, z)) return false;
+      looks++;
+      return w.solids.clear(chest, { x, y: nav.y[n] + 1.5, z });
+    };
+    rig.routeAt = 0;
+    rig.routeLength = nav.seek(nav.nearest(body.pos.x, body.pos.y, body.pos.z, 2), VIEW_SEARCH, accept, rig.route);
+    return rig.routeLength > 0;
+  }
+  /** The nearest titan of ours within `far` metres that a repair would do any good; within beam range it must be in plain sight. */
+  patient(far: number): Actor | null {
+    const { w, body } = this, eye = eyeOf(body);
+    let best: Actor | null = null, near = far;
+    for (const t of w.actors) {
+      if (t.kind !== 'titan' || !t.alive || t.team !== body.team || t.doomAt !== null || (t.hp > t.maxHp * 0.97 && w.tick >= t.kneelUntil) || t.act.id === 'drop') continue;
+      const d = Math.hypot(t.pos.x - body.pos.x, t.pos.y - body.pos.y, t.pos.z - body.pos.z);
+      if (d < near && (far === Infinity || w.solids.clear(eye, { x: t.pos.x, y: t.pos.y + t.height * 0.6, z: t.pos.z }))) { near = d; best = t; }
+    }
+    return best;
+  }
+  /** Turn to somebody other than the target. */
+  lookAt(to: Actor, rate = 9): void {
+    const { rig, body } = this;
+    rig.aimX = to.pos.x - body.pos.x; rig.aimZ = to.pos.z - body.pos.z; rig.aimY = to.pos.y + to.height * 0.6 - body.pos.y - body.eye;
+    this.track(rate);
   }
   private claimed(x: number, z: number): boolean {
     for (const o of this.horde.troops) {

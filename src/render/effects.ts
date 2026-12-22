@@ -7,6 +7,7 @@ import { FX_COLORS, type Fx } from './fx';
 import { ELEMENT_COLORS } from './ink';
 import { ROAR, sincePower } from './front';
 import { lookOut } from './throws';
+import { WEAR } from './titan';
 import { between, findBody, floorUnder, inside, playerBody, type Barrel, type Body, type Frame, type ViewPart } from './part';
 
 /** Which element's marks a status floats over a body. Acid borrows fire's licks. */
@@ -37,6 +38,9 @@ interface Tether { a: number; b: number; until: number; element: Element | null 
 
 const p = new THREE.Vector3(), r = new THREE.Vector3(), d = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
+/** The green of repairs, as of health. */
+const MEND = 0x2bff88;
+
 /** Turns what happened into ink: flashes, explosions, dust, lightning. Everything that goes on for longer is read from the world. */
 export class EffectsView implements ViewPart {
   private readonly tethers: Tether[] = [];
@@ -54,11 +58,12 @@ export class EffectsView implements ViewPart {
   private readonly random = createSeededRandom(11);
   private frame = 0;
 
-  /** `barrel` finds the visible end of a body's gun; `chest` the middle of a titan. */
+  /** `barrel` finds the visible end of a body's gun; `chest` the middle of a titan, `hole` where a battered one smokes from. */
   constructor(
     readonly fx: Fx,
     private readonly barrel: Barrel,
     private readonly chest: (titan: number, out: THREE.Vector3) => boolean,
+    private readonly hole: (titan: number, out: THREE.Vector3) => boolean,
   ) {}
 
   event(ev: SimEvent, w: WorldView): void {
@@ -309,6 +314,29 @@ export class EffectsView implements ViewPart {
     this.sizes.delete(ev.target);
   }
 
+  /** An engineer at work: a green beam from the lance to the titan, sparks where it lands. */
+  private mending(w: WorldView, alpha: number, time: number): void {
+    const { fx } = this;
+    for (const a of w.actors) {
+      if (!a.alive || a.def !== 'engineer' || (a.troop?.state !== 'mend' && a.troop?.state !== 'hook')) continue;
+      let to: Body | null = null, near = 20;
+      for (const t of w.actors) if (t.kind === 'titan' && t.alive && t.team === a.team && t.doomAt === null) { const l = Math.hypot(t.pos.x - a.pos.x, t.pos.z - a.pos.z); if (l < near && (t.hp < t.maxHp || t.kneelUntil > w.tick)) { near = l; to = t as Body; } }
+      if (!to) continue;
+      between(a as Body, alpha, p); between(to, alpha, r);
+      p.y += a.eye * 0.85; r.y += to.height * 0.55;
+      const l = Math.hypot(r.x - p.x, r.z - p.z) || 1, full = a.troop.state === 'mend' ? 1 : 0.5;
+      p.x += ((r.x - p.x) / l) * 0.7; p.z += ((r.z - p.z) / l) * 0.7;
+      // To its skin, not its middle.
+      r.x -= ((r.x - p.x) / l) * to.radius * 0.8; r.z -= ((r.z - p.z) / l) * to.radius * 0.8;
+      // Three strands winding round each other: thin ones on their own get lost across an arena. One while it is still catching.
+      for (let i = 0; i < (full === 1 ? 3 : 1); i++) fx.grapple(p, r, full === 1 ? Math.sin(time * 11 + i * 2.1) * 0.9 : 0, MEND);
+      if (full === 1 && time >= this.mendAt) { fx.sparks(r, UP, 9, MEND, 6); this.sparked = true; }
+    }
+    if (this.sparked) { this.mendAt = time + 0.12; this.sparked = false; }
+  }
+  private mendAt = 0;
+  private sparked = false;
+
   sync(f: Frame): void {
     const { fx } = this, { w, alpha, time } = f;
     this.frame++;
@@ -341,6 +369,7 @@ export class EffectsView implements ViewPart {
     }
     if (this.zones.size > w.zones.length) for (const [id, n] of this.zones) if (n.seen !== this.frame) this.zones.delete(id);
 
+    this.mending(w, alpha, time);
     if (time >= this.fumeAt) { this.fumeAt = time + 0.12; this.simmer(w); }
 
     // Marks over anything with a status, a few times a second.
@@ -352,10 +381,18 @@ export class EffectsView implements ViewPart {
         if (camera.position.distanceToSquared(p.set(a.pos.x, a.pos.y + a.height * 0.6, a.pos.z)) > 55 * 55) continue;
         for (const id of a.status.keys()) fx.status(MARKS[id], p, a.size === 'infantry' ? 0.35 : 1.2);
       }
+      const beat = Math.floor(time / 0.16);
       for (const a of w.actors as readonly Body[]) {
-        if (!a.alive || a.doomAt === null || a === me || !this.chest(a.id, p)) continue;
-        fx.smoke(p, 1.5, 2, 1.1, 0x15151c);
-        fx.sparks(p, UP, 5, FX_COLORS.gun, 10);
+        if (!a.alive || a === me) continue;
+        if (a.doomAt !== null) {
+          if (!this.hole(a.id, p)) continue;
+          fx.smoke(p, 1.5, 2, 1.1, 0x15151c);
+          fx.sparks(p, UP, 5, FX_COLORS.gun, 10);
+        } else if (a.kind === 'titan' && a.hp < a.maxHp * WEAR.dying && this.hole(a.id, p)) {
+          // A thin black trail, and a short circuit every second or so.
+          fx.smoke(p, 0.9, 1, 1.5, 0x15151c);
+          if ((beat + a.id * 3) % 7 === 0) fx.sparks(p, UP, 8, FX_COLORS.gun, 8);
+        }
       }
     }
   }

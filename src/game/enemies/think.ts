@@ -8,7 +8,7 @@ import { hordeOf, type Horde } from './horde';
 import { Mind, show } from './mind';
 
 /** How close the player's titan may come before each of them runs, in metres. Climbers and drones never do. */
-const NERVE: Record<string, number> = { grunt: 13, shield: 8, rocket: 7, sniper: 10 };
+const NERVE: Record<string, number> = { grunt: 13, shield: 8, rocket: 7, sniper: 10, engineer: 9 };
 /** A stomp frightens people this much further away. */
 const STOMP_FRIGHT = 7;
 /** Seconds of courage after a panic, so soldiers near a titan still fight it. */

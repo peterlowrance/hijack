@@ -3,6 +3,7 @@
 // else it is a punch, which wears them down too.
 import { gapTo, middle, moveCapsule } from '../collision/capsule';
 import { heal, strike } from '../core/damage';
+import { stat } from '../core/stats';
 import { DT, TUNING } from '../core/tuning';
 import type { Actor } from '../core/types';
 import { add, dot, forward, len, scale, sub, vec } from '../core/vec';
@@ -22,7 +23,7 @@ export function findMelee(w: World): Actor | null {
   for (const a of w.actors) {
     if (!a.alive || a.size !== 'infantry' || a.team === pilot.team || a.kind === 'pilot') continue;
     const down = dazed(w, a), gap = gapTo(a, middle(pilot));
-    if (gap > (down ? P.gloryReach : P.punchReach)) continue;
+    if (gap > (down ? P.gloryReach * stat(w.player.holder, 'glory.reach') : P.punchReach)) continue;
     const at = middle(a), line = sub(at, eye), off = Math.acos(Math.max(-1, Math.min(1, dot(line, aim) / (len(line) || 1))));
     // Right on top of somebody, the angle to their middle says little.
     if (off > P.meleeCone && gap > 0.6) continue;

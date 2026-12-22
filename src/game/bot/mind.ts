@@ -154,7 +154,7 @@ export class Mind {
       // Even with its heart open: nobody nearly dead keeps at it with a soldier about to heal from.
       if (s.kind === 'boss') cost = lying && hurt > 0.45 ? 0 : cost * 0.5 + (hurt > 0.45 ? 12 : 60);
       if (s.kind === 'drone' || s.def === 'climber') cost *= 0.8;
-      if ((s.def === 'sniper' || s.def === 'rocket') && this.skill.picks) cost *= 0.75;
+      if ((s.def === 'sniper' || s.def === 'rocket' || s.def === 'engineer') && this.skill.picks) cost *= 0.75;
       if (s.id === this.target?.id) cost *= 0.7;
       if (cost < least) { least = cost; best = s; }
     }

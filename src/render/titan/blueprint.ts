@@ -25,6 +25,7 @@ export class Builder {
   readonly weakPoints: WeakPointDef[] = [];
   readonly plates: string[] = [];
   readonly effects = new Set<string>();
+  readonly wounds = new Map<string, string>();
   readonly pistons: PistonDef[] = [];
   readonly legs: LegDef[] = [];
   readonly arms: ArmDef[] = [];
@@ -48,6 +49,15 @@ export class Builder {
   effect(name: string, parent: string, pos: V3): string {
     this.effects.add(name);
     return this.node(name, parent, pos);
+  }
+
+  /** What a piece leaves behind once it is off: drawn in the piece's own space, and folded away until then. */
+  wound(piece: string, mirror: boolean, draw: () => void): void {
+    const { parent, pos, rot } = this.nodes.find((n) => n.name === piece), name = `wound:${piece}`;
+    this.effect(name, parent, pos);
+    this.nodes.at(-1).rot = rot;
+    this.wounds.set(piece, name);
+    this.pen.on(name, mirror, draw);
   }
 
   socket(name: string, node: string, pos: V3, rot: V3 = [0, 0, 0]): void {
@@ -104,6 +114,8 @@ export interface TitanBlueprint {
   sockets: SocketDef[];
   weakPoints: WeakPointDef[];
   plates: string[];
+  /** Piece to the node of what shows where it was. */
+  wounds: ReadonlyMap<string, string>;
   pistons: PistonDef[];
   legs: LegDef[];
   arms: ArmDef[];
@@ -122,6 +134,9 @@ export interface TitanBlueprint {
   coarseTriangles: number;
 }
 
+/** What never burns: you have to be able to find these two on any wreck. */
+const CLEAN = /^(hatch|pilot)/;
+
 /** Merges what `b` drew, and appends the same recipe as drawn by the coarse pen. */
 export function finish(b: Builder, coarse: Pen): TitanBlueprint {
   const geometry = new Map<SurfaceRole, THREE.BufferGeometry>();
@@ -138,6 +153,7 @@ export function finish(b: Builder, coarse: Pen): TitanBlueprint {
     const weight: number[] = [];
     const byNode = new Map<string, NodeRange>();
     const part: number[] = [];
+    const burns: number[] = [];
     b.nodes.forEach((node, index) => {
       const bucket = b.pen.nodes.get(node.name)?.get(role);
       if (!bucket) return;
@@ -154,6 +170,7 @@ export function finish(b: Builder, coarse: Pen): TitanBlueprint {
       for (let i = 0; i < count; i++) {
         box.expandByPoint(new THREE.Vector3(bucket.p[i * 3], bucket.p[i * 3 + 1], bucket.p[i * 3 + 2]));
         part.push(bucket.k[i]);
+        burns.push(CLEAN.test(node.name) ? 0 : index + 1);
         bone.push(index, 0, 0, 0);
         weight.push(1, 0, 0, 0);
       }
@@ -169,6 +186,7 @@ export function finish(b: Builder, coarse: Pen): TitanBlueprint {
       }
       for (let i = 0; i < bucket.k.length; i++) {
         part.push(bucket.k[i]);
+        burns.push(CLEAN.test(node.name) ? 0 : index + 1);
         bone.push(index, 0, 0, 0);
         weight.push(1, 0, 0, 0);
       }
@@ -180,6 +198,7 @@ export function finish(b: Builder, coarse: Pen): TitanBlueprint {
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
     g.setAttribute('inkPart', new THREE.Float32BufferAttribute(part, 1));
+    g.setAttribute('inkBurn', new THREE.Float32BufferAttribute(burns, 1));
     g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(bone, 4));
     g.setAttribute('skinWeight', new THREE.Uint8BufferAttribute(weight, 4));
     g.setDrawRange(0, full);
@@ -188,7 +207,7 @@ export function finish(b: Builder, coarse: Pen): TitanBlueprint {
   }
 
   return {
-    recipe: b.recipe, nodes: b.nodes, parents: new Map(b.nodes.map((n) => [n.name, n.parent])), restX: new Map(b.nodes.map((n) => [n.name, n.rot[0]])), sockets: b.sockets, weakPoints: b.weakPoints, plates: b.plates,
+    recipe: b.recipe, nodes: b.nodes, parents: new Map(b.nodes.map((n) => [n.name, n.parent])), restX: new Map(b.nodes.map((n) => [n.name, n.rot[0]])), sockets: b.sockets, weakPoints: b.weakPoints, plates: b.plates, wounds: b.wounds,
     pistons: b.pistons, legs: b.legs, arms: b.arms, geometry, detail, ranges, bounds, triangles, coarseTriangles,
   };
 }

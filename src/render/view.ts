@@ -70,7 +70,7 @@ export class View {
     this.ink = createInkPipeline(this.renderer);
     this.fx = new Fx({ seed: 1, lights: EFFECT_LIGHTS });
     this.front = new FrontView();
-    this.effects = new EffectsView(this.fx, this.barrel, (id, out) => this.titans.chest(id, out));
+    this.effects = new EffectsView(this.fx, this.barrel, (id, out) => this.titans.chest(id, out), (id, out) => this.titans.hole(id, out));
     this.bosses = new BossesView(this.fx);
     const shots = new ShotsView(this.fx, this.barrel), warnings = new WarningsView(this.fx, this.barrel);
     this.scene.add(this.scenery.group, this.titans.group, this.bosses.group, shots.group, warnings.group, this.fx.group);
@@ -249,8 +249,11 @@ export class View {
     screen.danger = pilot.seat ? 0 : Math.max(0, 1 - pilot.hp / pilot.maxHp / 0.35) * 0.6;
   }
 
+  /** Without hands or cockpit: for the title. */
+  bare = false;
+
   draw(seconds: number): void {
-    this.ink.render(this.scene, this.rig.camera, seconds, this.front.first.front);
+    this.ink.render(this.scene, this.rig.camera, seconds, this.bare ? undefined : this.front.first.front);
     const { stats } = this.ink, n = this.recent.length < 120 ? this.recent.push({ drawCalls: 0, triangles: 0 }) - 1 : this.turn++ % 120;
     this.recent[n].drawCalls = stats.drawCalls;
     this.recent[n].triangles = stats.triangles;
