@@ -1,0 +1,136 @@
+import * as THREE from 'three';
+import { inkMaterial } from '../ink';
+import type { PoseSet } from './poses';
+
+/** Height above the hips that the upper body tilts around when aiming up or down. */
+export const PITCH_PIVOT = 0.36;
+
+// The whole animation system on the GPU side. Every vertex hangs on one bone.
+// Its transform is read from the pose texture between two rows, faded from the
+// row it was on before the last clip change, and set on the legs' hip joint.
+//   rig  = bone, share of aim pitch, cloth looseness, paint
+//   iLow = row, previous row, fade, heading of the legs
+//   iTop = row, previous row, fade, aim pitch
+//   iLook = status colour, strength (below 0: charred)
+//   iMisc = flash, visor glow, id seed, wind
+const poseFunctions = /* glsl */ `
+uniform highp sampler2D uPoses;
+uniform float uClock;
+attribute vec4 rig;
+attribute vec4 iLow;
+attribute vec4 iTop;
+attribute vec4 iLook;
+attribute vec4 iMisc;
+
+vec3 poseTurn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+vec4 poseMix(vec4 a, vec4 b, float k) { return normalize(mix(a, dot(a, b) < 0.0 ? -b : b, k)); }
+
+void poseBone(vec3 at, int bone, out vec4 q, out vec3 p) {
+  int row = int(at.x);
+  float k = at.x - float(row);
+  int x = bone * 2;
+  q = poseMix(texelFetch(uPoses, ivec2(x, row), 0), texelFetch(uPoses, ivec2(x, row + 1), 0), k);
+  p = mix(texelFetch(uPoses, ivec2(x + 1, row), 0).xyz, texelFetch(uPoses, ivec2(x + 1, row + 1), 0).xyz, k);
+  if (at.z > 0.0) {
+    q = poseMix(q, texelFetch(uPoses, ivec2(x, int(at.y)), 0), at.z);
+    p = mix(p, texelFetch(uPoses, ivec2(x + 1, int(at.y)), 0).xyz, at.z);
+  }
+}
+vec3 poseHips(vec3 at) {
+  int row = int(at.x), x = POSE_HIPS;
+  vec3 p = mix(texelFetch(uPoses, ivec2(x, row), 0).xyz, texelFetch(uPoses, ivec2(x, row + 1), 0).xyz, at.x - float(row));
+  return at.z > 0.0 ? mix(p, texelFetch(uPoses, ivec2(x, int(at.y)), 0).xyz, at.z) : p;
+}
+
+/** Moves a point and a direction from the drawn stance into the pose. */
+void pose(inout vec3 point, inout vec3 dir) {
+  int bone = int(rig.x + 0.5);
+  bool top = bone >= POSE_TOP;
+  vec4 q; vec3 p;
+  poseBone(top ? iTop.xyz : iLow.xyz, bone, q, p);
+  point = poseTurn(q, point) + p;
+  dir = poseTurn(q, dir);
+  float h = 0.5 * iLow.w;
+  vec4 heading = vec4(0.0, sin(h), 0.0, cos(h));
+  if (top) {
+    float a = -0.5 * iTop.w * rig.y;
+    vec4 tilt = vec4(sin(a), 0.0, 0.0, cos(a));
+    point.y -= ${PITCH_PIVOT.toFixed(2)};
+    point = poseTurn(tilt, point);
+    dir = poseTurn(tilt, dir);
+    point.y += ${PITCH_PIVOT.toFixed(2)};
+    point += poseTurn(heading, poseHips(iLow.xyz));
+  } else {
+    point = poseTurn(heading, point);
+    dir = poseTurn(heading, dir);
+  }
+  // Loose cloth: hems flutter, more so at speed.
+  float beat = uClock * (5.0 + 5.0 * iMisc.w) + iMisc.z * 31.0;
+  point.xz += rig.z * (0.012 + 0.045 * iMisc.w) * vec2(sin(beat + point.y * 9.0), sin(beat * 1.3 + point.x * 14.0));
+}`;
+
+/** Replaces text in the ink shader and says so if the ink shader has moved on. */
+function patch(source: string, swaps: [find: string, put: string][]): string {
+  for (const [find, put] of swaps) {
+    if (!source.includes(find)) throw new Error(`infantry: the ink shader no longer contains "${find}"`);
+    source = source.replace(find, () => put);
+  }
+  return source;
+}
+
+export interface CrowdMaterials {
+  ink: THREE.ShaderMaterial;
+  depth: THREE.ShaderMaterial;
+}
+
+/** The enemy ink look, posed from a texture, and the shadow material that matches it. */
+export function crowdMaterials(set: PoseSet, texture: THREE.DataTexture, clock: { value: number }): CrowdMaterials {
+  const uniforms = { uPoses: { value: texture }, uClock: clock };
+  const defines = { POSE_TOP: String(set.top), POSE_HIPS: String(set.bones.length * 2), POSE_HELD: String(set.muzzle ? set.bones.indexOf('weapon') : 999) };
+
+  const ink = inkMaterial('armour', { ramp: 'enemy', parts: true });
+  Object.assign(ink.uniforms, uniforms);
+  Object.assign(ink.defines, defines);
+  ink.name = 'ink-crowd';
+  ink.vertexShader = patch(ink.vertexShader, [
+    ['varying vec3 vViewPos;', `${poseFunctions}\nflat varying vec4 vLook;\nflat varying float vSmall;\nvarying vec3 vMark;\nvarying vec3 vViewPos;`],
+    ['#include <skinbase_vertex>', 'vec3 posed = position;\n  pose(posed, objectNormal);\n  vLook = iLook;\n  vMark = vec3(rig.w, iMisc.xy);'],
+    ['#include <skinnormal_vertex>', ''],
+    ['#include <skinning_vertex>', 'transformed = posed;'],
+    // Ids must not change as a body moves, or lines between its parts flicker. Far off,
+    // the parts share one id: a figure that small would be all outline.
+    ['vId = fract(', `// How far away it looks, in metres through a normal 72 degree lens.
+  vSmall = length((modelViewMatrix * instanceMatrix[3]).xyz) * 1.376 / projectionMatrix[1][1];
+  float near = step(vSmall, 11.0);
+  vId = fract(sin(iMisc.z * 91.7 + inkPart * near * 34.1 + (int(rig.x + 0.5) >= POSE_HELD ? 5.3 : 0.0)) * 4375.85);
+  float unusedId = fract(`],
+  ]);
+  ink.fragmentShader = patch(ink.fragmentShader, [
+    ['varying vec3 vViewPos;', 'flat varying vec4 vLook;\nflat varying float vSmall;\nvarying vec3 vMark;\nvarying vec3 vViewPos;'],
+    // Far off, dark cloth lightens and folds stop drawing creases, so enemies stay red instead of black.
+    ['+ uValue;', '+ uValue + (vMark.x < 1.5 ? vMark.x * (vMark.x > -0.5 ? 1.0 - 0.55 * smoothstep(7.0, 15.0, vSmall) : 1.0) : 0.0);\n    tone = max(tone, 0.0);'],
+    ['inkOct(N)', 'inkOct(normalize(mix(N, vec3(0.0, 0.0, 1.0), smoothstep(6.0, 12.0, vSmall) * 0.85)))'],
+    ['col = mix(col, uKey, max(uFlash, 1.0 - vInstance.r));', `
+    if (vMark.x > 1.5) col = mix(uRamp[0], uKey, step(0.5, vMark.z));
+    // A status repaints the body in two tones of its colour and leaves the blacks alone.
+    float lum = dot(col, vec3(0.3, 0.59, 0.11));
+    vec3 dyed = mix(vLook.rgb * 0.62, mix(vLook.rgb, vec3(1.0), 0.65), smoothstep(0.45, 0.6, lum));
+    // Negative strength chars it: black, with the colour glowing on what faces the light.
+    if (vLook.a < 0.0) dyed = mix(uRamp[0], mix(vLook.rgb, vec3(1.0, 0.95, 0.6), 0.5 + 0.5 * vLook.a), smoothstep(0.5, 0.58, lum));
+    col = mix(col, dyed, (vLook.a < 0.0 ? 1.0 : vLook.a) * step(0.1, lum));
+    col = mix(col, uKey, vMark.y);`],
+  ]);
+
+  const depth = new THREE.ShaderMaterial({
+    name: 'crowd-shadow', uniforms, defines,
+    vertexShader: /* glsl */ `
+      ${poseFunctions}
+      void main() {
+        vec3 posed = position, unused = vec3(0.0, 1.0, 0.0);
+        pose(posed, unused);
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(posed, 1.0);
+      }`,
+    fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }',
+  });
+  return { ink, depth };
+}

@@ -5,6 +5,8 @@ import type { SurfaceRole, V2, V3 } from './types';
 export interface Bucket {
   p: number[];
   n: number[];
+  /** Primitive number per vertex, so the ink pass can draw lines between merged pieces. */
+  k: number[];
 }
 
 /** One slice of a hull: a rectangle w by d with its corners cut by c, centred on x, z. */
@@ -81,6 +83,7 @@ export class Pen {
   readonly nodes = new Map<string, Map<SurfaceRole, Bucket>>();
   private m = new THREE.Matrix4();
   private bucketMap: Map<SurfaceRole, Bucket>;
+  private part = 0;
 
   /** Draw on a node. `mirror` flips x, so a left limb can be reused on the right. */
   on(node: string, mirror: boolean, draw: () => void): void {
@@ -131,9 +134,13 @@ export class Pen {
     this.under(new THREE.Matrix4().compose(from, q, new THREE.Vector3(1, 1, 1)), () => draw(len));
   }
 
+  private next(): void {
+    this.part = (this.part % 61) + 1;
+  }
+
   private tri(role: SurfaceRole, a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, normals?: THREE.Vector3[]): void {
     let bucket = this.bucketMap.get(role);
-    if (!bucket) this.bucketMap.set(role, (bucket = { p: [], n: [] }));
+    if (!bucket) this.bucketMap.set(role, (bucket = { p: [], n: [], k: [] }));
     const flip = this.m.determinant() < 0;
     _a.copy(a).applyMatrix4(this.m);
     _b.copy(flip ? c : b).applyMatrix4(this.m);
@@ -142,6 +149,7 @@ export class Pen {
     if (_n.lengthSq() < 1e-14) return;
     _n.normalize();
     bucket.p.push(_a.x, _a.y, _a.z, _b.x, _b.y, _b.z, _c.x, _c.y, _c.z);
+    bucket.k.push(this.part, this.part, this.part);
     if (!normals) {
       for (let i = 0; i < 3; i++) bucket.n.push(_n.x, _n.y, _n.z);
       return;
@@ -155,6 +163,7 @@ export class Pen {
 
   /** Skin between rings of equal length, counter-clockwise about the direction of travel. */
   loft(role: SurfaceRole, rings: THREE.Vector3[][], capStart = true, capEnd = true, inward = false): void {
+    this.next();
     const put = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) =>
       inward ? this.tri(role, a, c, b) : this.tri(role, a, b, c);
     for (let r = 0; r + 1 < rings.length; r++) {
@@ -278,6 +287,7 @@ export class Pen {
    * `open` leaves an end uncapped so a bore can show through it.
    */
   lathe(role: SurfaceRole, profile: V2[], seg = 14, inward = false, open?: 'start' | 'end'): void {
+    this.next();
     const p = profile;
     const pt = (r: number, y: number, i: number) => {
       const t = (i / seg) * Math.PI * 2;
@@ -322,6 +332,16 @@ export class Pen {
     if (open !== 'end' && !(inward && r1 > r0)) cap(r1, y1, true);
   }
 
+  /** Faceted ball about the current origin. */
+  ball(role: SurfaceRole, r: number, seg = 10): void {
+    const profile: V2[] = [];
+    for (let i = 0; i <= 6; i++) {
+      const t = -Math.PI / 2 + (i / 6) * Math.PI;
+      profile.push([Math.max(0, Math.cos(t) * r), Math.sin(t) * r]);
+    }
+    this.lathe(role, profile, seg);
+  }
+
   /** Bevelled cylinder from y0 up to y1. */
   cyl(role: SurfaceRole, r: number, y0: number, y1: number, seg = 14, bevel = 0.03): void {
     this.lathe(role, [[r - bevel, y0], [r, y0 + bevel], [r, y1 - bevel], [r - bevel, y1]], seg);
@@ -334,6 +354,7 @@ export class Pen {
 
   /** Hose through points. */
   hose(role: SurfaceRole, points: V3[], r: number, steps = 10, seg = 7): void {
+    this.next();
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
     const frames = curve.computeFrenetFrames(steps, false);
     const rings: THREE.Vector3[][] = [];

@@ -49,9 +49,9 @@ function pillar(b: Builder, side: Side, k: number, slim: boolean): void {
   const { pen, recipe } = b;
   const mirror = side === 'R';
   const reverse = !!recipe.legs.reverse;
-  const { hipHeight, spread } = recipe.stance;
+  const { hipHeight, spread, crouch = 0, stride = 0 } = recipe.stance;
   const ankle = 0.52;
-  const span = hipHeight - 0.1 - ankle;
+  const span = hipHeight + crouch - 0.1 - ankle;
   const thighLen = span * 0.56;
   const shinLen = span * 0.56;
   const w = slim ? 0.68 * k : k;
@@ -61,7 +61,7 @@ function pillar(b: Builder, side: Side, k: number, slim: boolean): void {
   const shin = b.node(`shin${side}`, thigh, [0, -thighLen, 0]);
   const footNode = b.node(`foot${side}`, shin, [0, -shinLen, 0]);
   b.legs.push({
-    id: side, thigh, shin, foot: footNode, hip: mirrorPos([hipHalf, -0.1, 0], side), rest: mirrorPos([spread, 0, 0.05], side),
+    id: side, thigh, shin, foot: footNode, hip: mirrorPos([hipHalf, -0.1, 0], side), rest: mirrorPos([spread, 0, 0.05 + (mirror ? -stride : stride)], side),
     yaw: (mirror ? -1 : 1) * 0.16, thighLen, shinLen, ankle, pole: reverse ? [0, 0.1, -1] : mirrorPos([0.22, 0, 1], side), front: reverse ? -1 : 1, group: mirror ? 1 : 0,
   });
 

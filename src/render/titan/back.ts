@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { Builder, Mounts } from './blueprint';
 import { mirrorPoly, rect } from './pen';
 import type { BackKind } from './types';
@@ -30,82 +31,123 @@ const BACKS: Record<BackKind, Draw> = {
     const { pen } = b;
     for (const side of ['L', 'R'] as const) {
       const sx = side === 'L' ? 1 : -1;
-      const rack = b.plate(`rack${side}`, 'chest', [sx * (m.deckSpread + 0.35), m.deck[1] + 0.75, m.deck[2] + 0.1], [-0.18, sx * 0.05, 0]);
+      const at: [number, number, number] = [sx * (m.deckSpread + 1.3), m.deck[1] + 1.2, m.deck[2] + 0.15];
+      const rack = b.plate(`rack${side}`, 'chest', at, [-0.14, sx * 0.04, sx * -0.07]);
       pen.on(rack, side === 'R', () => {
-        pen.prism('armour', rect(1.3, 1.2, 0.16), -0.75, 0.75, 0.1);
-        pen.at([0, 0, 0.75], [0, 0, 0], () => {
-          pen.frame('armourDark', rect(1.22, 1.12, 0.14), rect(1.04, 0.94, 0.08), -0.05, 0.1, 0.03);
-          for (let i = 0; i < 9; i++) pen.at([-0.33 + (i % 3) * 0.33, -0.3 + Math.floor(i / 3) * 0.3, 0], [Math.PI / 2, 0, 0], () => {
-            pen.lathe('armourDark', [[0.145, 0], [0.145, 0.05], [0.115, 0.05]], 12, false, 'end');
-            pen.lathe('frame', [[0.115, 0.045], [0, 0.03]], 12);
+        pen.prism('armour', rect(1.7, 1.6, 0.18), -0.8, 0.8, 0.1);
+        pen.at([0, 0, 0.8], [0, 0, 0], () => {
+          pen.frame('armourDark', rect(1.66, 1.56, 0.18), rect(1.46, 1.36, 0.1), -0.05, 0.12, 0.03);
+          for (let i = 0; i < 9; i++) pen.at([-0.46 + (i % 3) * 0.46, -0.43 + Math.floor(i / 3) * 0.43, 0], [Math.PI / 2, 0, 0], () => {
+            pen.lathe('armour', [[0.2, 0], [0.2, 0.07], [0.165, 0.07]], 12, false, 'end');
+            pen.lathe('frame', [[0.165, 0.06], [0, 0.035]], 12);
           });
         });
-        pen.at([0.65, 0, 0], [0, Math.PI / 2, 0], () => {
-          pen.seam([[-0.5, 0.2], [0.1, 0.2], [0.25, -0.05], [0.55, -0.05]], 0.03);
-          pen.ticks(-0.4, -0.4, 5, 0.24, 0.09);
+        pen.at([0.85, 0, 0], [0, Math.PI / 2, 0], () => {
+          pen.seam([[-0.6, 0.3], [0.1, 0.3], [0.3, -0.05], [0.65, -0.05]], 0.04);
+          pen.ticks(-0.5, -0.55, 5, 0.32, 0.11);
         });
-        pen.acrossX([-0.2, -0.75, -0.1], () => pen.cyl('frame', 0.2, -0.3, 0.3, 10));
-        pen.at([0.65, 0.42, -0.45], [0, 0, -Math.PI / 2], () => pen.mark(0.14, -0.02));
-        pen.hull('frame', [{ y: -1.05, w: 0.4, d: 0.5 }, { y: -0.55, w: 0.5, d: 0.6 }], 0.04);
+        pen.box('armourDark', 0.5, 0.14, 1.0, [-0.3, 0.86, -0.1], [0, 0, 0], 0.04);
+        pen.acrossX([-0.3, -0.92, -0.15], () => pen.cyl('frame', 0.24, -0.4, 0.4, 10));
       });
-      b.weak(`rack${side}`, rack, [0, 0, 0], 0.8, 'shoot');
+      b.weak(`rack${side}`, rack, [0, 0, 0], 1.0, 'shoot');
+      b.socket(`rack${side}`, rack, [0, 0, 0.95]);
+      // Launch blast over the tubes.
+      const flash = b.effect(`rackFlame${side}`, rack, [0, 0, 0.95]);
+      pen.on(flash, false, () => pen.at([0, 0, 0], [Math.PI / 2, 0, 0], () => {
+        pen.lathe('glow', [[0.55, 0], [0.8, 0.35], [0.3, 0.7], [0, 1.9]], 7);
+        for (let i = 0; i < 5; i++) pen.at([0, 0, 0], [0, (i / 5) * Math.PI * 2, 0.9], () => pen.lathe('glow', [[0.22, 0.3], [0.3, 0.8], [0, 1.7]], 5));
+      }));
     }
-    pen.on('chest', false, () => antenna(b, 0.3, m.deck[1] + 0.2, 0, 1.2));
+    pen.on('chest', false, () => {
+      // Bare struts, with daylight between the racks and the body.
+      pen.both(() => {
+        const x = m.deckSpread + 1.0;
+        pen.along([0.5, m.deck[1] - 0.2, m.deck[2]], [x, m.deck[1] + 0.3, m.deck[2]], (l) => pen.hull('frame', [{ y: -l, w: 0.36, d: 0.4 }, { y: 0, w: 0.5, d: 0.56 }], 0.05));
+        pen.hose('armourDark', [[0.7, m.deck[1] - 0.6, m.deck[2] - 0.3], [1.3, m.deck[1] - 0.2, m.deck[2] - 0.4], [x, m.deck[1] + 0.3, m.deck[2] - 0.2]], 0.09, 8, 6);
+      });
+      antenna(b, 0.3, m.deck[1] + 0.1, 0.1, 1.9, 0);
+      pen.at([0.3, m.deck[1] + 2.02, 0.1], [0, 0, 0], () => pen.ball('glow', 0.07, 6));
+      pen.hull('armour', [{ y: m.deck[1] - 0.1, w: 0.8, d: 0.7, z: -0.3 }, { y: m.deck[1] + 0.34, w: 0.56, d: 0.5, z: -0.35 }], 0.06);
+    });
   },
   tanks(b, m) {
     const { pen } = b;
     for (const side of ['L', 'R'] as const) {
       const sx = side === 'L' ? 1 : -1;
-      const tank = b.plate(`tank${side}`, 'chest', [sx * 0.78, m.back[1] + 0.3, m.back[2] - 0.3], [0.12, 0, sx * -0.12]);
+      const tank = b.plate(`tank${side}`, 'chest', [sx * 1.12, m.back[1] + 1.25, m.back[2] + 0.25], [-0.08, 0, sx * -0.42]);
       pen.on(tank, side === 'R', () => {
-        pen.lathe('armour', [[0, -1.12], [0.3, -1.04], [0.48, -0.82], [0.5, -0.5]], 16);
-        pen.lathe('armour', [[0.5, -0.42], [0.5, 0.5], [0.46, 0.8], [0.26, 1.06], [0, 1.14]], 16);
-        for (const y of [-0.46, 0.44]) pen.lathe('frame', [[0.49, y - 0.09], [0.56, y - 0.06], [0.56, y + 0.06], [0.49, y + 0.09]], 16);
-        pen.lathe('signal', [[0.1, 1.05], [0.16, 1.1], [0.16, 1.24], [0.1, 1.28]], 10);
-        pen.hose('frame', [[0.3, 1.0, 0.1], [0.5, 1.2, 0.4], [0.5, 0.8, 0.8]], 0.07);
+        pen.lathe('armour', [[0, -1.3], [0.4, -1.18], [0.64, -0.9], [0.66, -0.5]], 14);
+        pen.lathe('armour', [[0.66, -0.4], [0.68, 0.62], [0.6, 0.98], [0.34, 1.22], [0.2, 1.26]], 14);
+        for (const y of [-0.45, 0.56]) pen.lathe('frame', [[0.65, y - 0.1], [0.75, y - 0.07], [0.75, y + 0.07], [0.65, y + 0.1]], 14);
+        // Neck and filler cap on top.
+        pen.lathe('armourDark', [[0.28, 1.2], [0.28, 1.56], [0.36, 1.62], [0.36, 1.82], [0.26, 1.86]], 12);
+        pen.lathe('frame', [[0.2, 1.865], [0, 1.84]], 10);
+        pen.hose('frame', [[0.4, 0.95, 0.3], [0.65, 1.35, 0.6], [0.6, 0.7, 0.95]], 0.09);
       });
-      b.weak(`tank${side}`, tank, [0, 0, 0], 0.7, 'shoot');
+      b.weak(`tank${side}`, tank, [0, 0, 0], 0.85, 'shoot');
     }
-    // Chimneys that carry the silhouette above the shoulders.
-    pen.on('chest', false, () => pen.both(() => pen.at([0.5, m.deck[1] - 0.1, -0.7], [-0.14, 0, -0.1], () => {
-      pen.lathe('armourDark', [[0.2, 0], [0.2, 0.8], [0.28, 0.9], [0.28, 1.12], [0.22, 1.16]], 12);
-      pen.lathe('glow', [[0.2, 1.165], [0, 1.1]], 12);
-    })));
+    pen.on('chest', false, () => pen.at([0, m.deck[1] + 0.35, -1.15], [-0.1, 0, 0], () => {
+      pen.lathe('armourDark', [[0.24, 0], [0.24, 0.85], [0.34, 0.95], [0.34, 1.2], [0.26, 1.24]], 12);
+      pen.lathe('glow', [[0.24, 1.245], [0, 1.16]], 12);
+    }));
   },
   coils(b, m) {
     const { pen } = b;
+    const tops: THREE.Vector3[] = [];
     pen.on('chest', false, () => {
-      for (const [x, z, h, lean] of [[0.42, 0.25, 1.55, -0.08], [-0.42, 0.25, 1.55, -0.08], [0.36, -0.42, 2.0, 0.12], [-0.36, -0.42, 2.0, 0.12]]) {
-        pen.at([x, m.deck[1] - 0.12, m.deck[2] + z], [-lean, 0, -Math.sign(x) * 0.14], () => {
-          pen.cyl('armourDark', 0.3, 0, 0.22, 12);
-          pen.cyl('frame', 0.12, 0.1, h, 10, 0.02);
+      for (const [x, z, h, lean] of [[0.5, 0.2, 1.6, -0.06], [-0.5, 0.2, 1.6, -0.06], [0.44, -0.55, 2.05, 0.1], [-0.44, -0.55, 2.05, 0.1]]) {
+        const base: [number, number, number] = [x, m.deck[1] - 0.12, m.deck[2] + z];
+        const rot: [number, number, number] = [-lean, 0, -Math.sign(x) * 0.2];
+        tops.push(new THREE.Vector3(0, h + 0.3, 0).applyEuler(new THREE.Euler(...rot)).add(new THREE.Vector3(...base)));
+        pen.at(base, rot, () => {
+          pen.cyl('armourDark', 0.36, 0, 0.24, 12);
+          pen.cyl('frame', 0.15, 0.1, h, 10, 0.02);
           for (let i = 0; i < 6; i++) {
-            const y = 0.36 + (i * (h - 0.66)) / 6;
-            const r = 0.27 - i * 0.012;
-            pen.lathe('armour', [[r * 0.7, y - 0.07], [r, y - 0.03], [r, y + 0.03], [r * 0.7, y + 0.07]], 12);
+            const y = 0.4 + (i * (h - 0.66)) / 6;
+            const r = 0.34 - i * 0.008;
+            pen.lathe('armour', [[r * 0.62, y - 0.075], [r, y - 0.035], [r, y + 0.035], [r * 0.62, y + 0.075]], 12);
           }
-          pen.lathe('glow', [[0.12, h - 0.06], [0.23, h + 0.02], [0.25, h + 0.12], [0.17, h + 0.24], [0, h + 0.28]], 12);
+          // Open collar at the top, where the lightning leaves.
+          pen.lathe('armour', [[0.18, h - 0.14], [0.34, h], [0.34, h + 0.3], [0.26, h + 0.3], [0.22, h + 0.1]], 12);
+          pen.lathe('glow', [[0.23, h + 0.14], [0, h + 0.26]], 10);
         });
       }
-      pen.both(() => antenna(b, 0.95, m.deck[1] - 0.3, m.deck[2] - 0.2, 0.9, -0.4));
+      pen.both(() => antenna(b, 1.0, m.deck[1] - 0.3, m.deck[2] - 0.3, 1.0, -0.45));
+    });
+    const arcs = b.effect('arcs', 'chest', [0, 0, 0]);
+    pen.on(arcs, false, () => {
+      for (const [i, j] of [[0, 2], [2, 3], [3, 1], [1, 0], [0, 3]]) {
+        const points: [number, number, number][] = [];
+        for (let k = 0; k <= 4; k++) {
+          const p = tops[i].clone().lerp(tops[j], k / 4);
+          if (k % 4) p.add(new THREE.Vector3(((k * 7 + i) % 3 - 1) * 0.28, k % 2 ? 0.42 : -0.18, ((k * 5 + j) % 3 - 1) * 0.28));
+          points.push([p.x, p.y, p.z]);
+        }
+        for (let k = 0; k < 4; k++) pen.hose('glow', [points[k], points[k + 1]], 0.045, 1, 3);
+      }
     });
   },
   jets(b, m) {
     const { pen } = b;
     for (const side of ['L', 'R'] as const) {
       const sx = side === 'L' ? 1 : -1;
-      const jet = b.plate(`jet${side}`, 'chest', [sx * 0.62, m.back[1] + 0.35, m.back[2] - 0.3], [0.3, 0, sx * 0.22]);
+      const jet = b.plate(`jet${side}`, 'chest', [sx * 0.95, m.back[1] + 0.85, m.back[2] - 0.45], [0.34, 0, sx * -0.36]);
       pen.on(jet, side === 'R', () => {
-        pen.lathe('armour', [[0.44, -0.5], [0.52, -0.3], [0.52, 0.5], [0.42, 0.85]], 14);
-        pen.lathe('armourDark', [[0.4, 0.84], [0.46, 0.9], [0.38, 1.05]], 14, false, 'end');
-        pen.lathe('frame', [[0.3, 0.8], [0.38, 1.055]], 14, true);
-        pen.lathe('armourDark', [[0.56, -1.05], [0.5, -0.86], [0.36, -0.5]], 14, false, 'start');
-        pen.lathe('glow', [[0, -0.75], [0.52, -1.055]].reverse() as [number, number][], 14, true);
-        pen.lathe('signal', [[0.5, -0.86], [0.57, -0.82], [0.57, -0.72], [0.47, -0.68]], 14);
+        pen.lathe('armour', [[0.6, -0.7], [0.72, -0.45], [0.72, 0.85], [0.56, 1.35]], 14);
+        pen.lathe('armourDark', [[0.54, 1.34], [0.62, 1.42], [0.52, 1.64]], 14, false, 'end');
+        pen.lathe('frame', [[0.42, 1.28], [0.52, 1.645]], 14, true);
+        pen.lathe('armourDark', [[0.78, -1.5], [0.7, -1.24], [0.48, -0.7]], 14, false, 'start');
+        pen.lathe('glow', [[0, -1.1], [0.72, -1.505]].reverse() as [number, number][], 14, true);
+        pen.lathe('signal', [[0.69, -1.24], [0.79, -1.18], [0.79, -1.04], [0.66, -0.98]], 14);
+        for (const y of [-0.1, 0.55]) pen.lathe('frame', [[0.72, y - 0.08], [0.78, y - 0.05], [0.78, y + 0.05], [0.72, y + 0.08]], 14);
         // Stub wing.
-        pen.at([0.45, 0.1, 0], [0, 0, 0], () => pen.prism('armour', [[0, -0.35], [1.25, 0.5], [1.35, 0.86], [1.05, 0.8], [0, 0.5]], -0.07, 0.07, 0.04));
+        pen.at([0.62, 0.1, 0], [0, 0, 0], () => pen.prism('armour', [[0, -0.55], [1.2, 0.6], [1.3, 1.25], [0.95, 1.2], [0, 0.65]], -0.09, 0.09, 0.05));
       });
-      b.weak(`jet${side}`, jet, [0, -0.5, 0], 0.6, 'shoot');
+      b.weak(`jet${side}`, jet, [0, -0.7, 0], 0.8, 'shoot');
+      const flame = b.effect(`jetFlame${side}`, jet, [0, -1.45, 0]);
+      pen.on(flame, false, () => {
+        pen.lathe('glow', [[0, -3.4], [0.3, -2.5], [0.66, -1.6], [0.5, -1.0], [0.62, -0.55], [0.6, 0]], 7);
+      });
     }
   },
   mast(b, m) {
@@ -121,17 +163,22 @@ const BACKS: Record<BackKind, Draw> = {
           });
         });
       });
-      antenna(b, 0.4, m.deck[1], m.deck[2], 1.4);
-      antenna(b, 0.55, m.deck[1] - 0.1, m.deck[2] - 0.1, 0.9, -0.3);
+      antenna(b, 0.4, m.deck[1], m.deck[2], 1.9);
+      antenna(b, 0.55, m.deck[1] - 0.1, m.deck[2] - 0.1, 1.2, -0.3);
+      // Ranging lens slung under the cockpit.
+      pen.at([0, -0.04, 1.02], [Math.PI / 2, 0, 0], () => {
+        pen.lathe('armourDark', [[0.34, -0.4], [0.36, 0.06], [0.28, 0.14], [0.22, 0.14], [0.2, 0.06]], 12);
+        pen.lathe('frame', [[0.2, 0.055], [0.1, 0.1], [0, 0.11]], 12);
+      });
     });
   },
   fins(b, m) {
     b.pen.on('chest', false, () => {
-      b.pen.both(() => b.pen.at([0.45, m.deck[1] - 0.2, m.deck[2]], [0, 0, -0.4], () => {
-        b.pen.sidePrism('armour', [[0.1, 0], [0.0, 0.5], [-0.9, 1.35], [-0.75, 0.4], [-0.5, -0.1]], -0.06, 0.06, 0.04);
+      b.pen.both(() => b.pen.at([0.45, m.deck[1] - 0.2, m.deck[2]], [0, 0, -0.45], () => {
+        b.pen.sidePrism('armour', [[0.1, 0], [0.0, 0.6], [-1.4, 2.0], [-0.95, 0.5], [-0.5, -0.1]], -0.06, 0.06, 0.04);
       }));
-      antenna(b, 0.12, m.deck[1], m.deck[2], 1.0, -0.5);
-      antenna(b, -0.12, m.deck[1], m.deck[2], 0.8, -0.6);
+      antenna(b, 0.12, m.deck[1], m.deck[2], 1.6, -0.4);
+      antenna(b, -0.12, m.deck[1], m.deck[2], 1.2, -0.55);
     });
   },
 };

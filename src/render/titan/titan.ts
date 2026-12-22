@@ -6,6 +6,7 @@ import { Builder, finish, type TitanBlueprint } from './blueprint';
 import { buildLegs } from './legs';
 import { Pen } from './pen';
 import { buildTorso } from './torso';
+import { setInkFlash } from '../ink';
 import { SURFACE_ROLES } from './types';
 import type { MaterialFactory, SurfaceRole, TitanRecipe, WeakPointDef } from './types';
 
@@ -80,7 +81,8 @@ export class Titan {
       const mesh = new THREE.SkinnedMesh(geometry, materials(role));
       mesh.name = role;
       mesh.bind(this.skeleton, new THREE.Matrix4());
-      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 3, 0), 7);
+      // Generous: it has to hold a blade mid-swing and a pilot in mid-air.
+      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 3.5, 0), 10);
       mesh.castShadow = role !== 'glass' && role !== 'glow';
       mesh.receiveShadow = role !== 'glow';
       this.root.add(mesh);
@@ -96,10 +98,26 @@ export class Titan {
   }
 
   isAttached(name: string): boolean {
-    for (let n: string | null = name; n; n = this.blueprint.nodes.find((d) => d.name === n).parent) {
+    for (let n: string | null = name; n; n = this.blueprint.parents.get(n)) {
       if (this.gone.has(n)) return false;
     }
     return true;
+  }
+
+  /** The angle a node was built at, for parts that swing about it. */
+  restRotationX(name: string): number {
+    return this.blueprint.restX.get(name);
+  }
+
+  /** Make a node and everything on it vanish without leaving debris. */
+  remove(name: string): void {
+    this.node(name).scale.setScalar(0);
+    this.gone.add(name);
+  }
+
+  /** 0..1 white-out for a hit, on this titan only. */
+  flash(amount: number): void {
+    for (const mesh of this.meshes.values()) setInkFlash(mesh.material as THREE.ShaderMaterial, amount);
   }
 
   /** Armour that can still be broken off. */
@@ -152,6 +170,7 @@ export class Titan {
       const src = this.blueprint.geometry.get(role);
       const pos: number[] = [];
       const nor: number[] = [];
+      const part: number[] = [];
       const v = new THREE.Vector3();
       for (const n of taken) {
         const range = ranges.get(n);
@@ -164,12 +183,14 @@ export class Titan {
           pos.push(v.x, v.y, v.z);
           v.fromBufferAttribute(src.attributes.normal, i).applyMatrix3(nm).normalize();
           nor.push(v.x, v.y, v.z);
+          part.push(src.attributes.inkPart.getX(i));
         }
       }
       if (!pos.length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      g.setAttribute('inkPart', new THREE.Float32BufferAttribute(part, 1));
       const mesh = new THREE.Mesh(g, this.materials(role));
       mesh.name = role;
       mesh.castShadow = role !== 'glass' && role !== 'glow';
@@ -177,8 +198,7 @@ export class Titan {
       object.add(mesh);
     }
     // A zero-scaled bone collapses its triangles, so the shared geometry is untouched.
-    top.scale.setScalar(0);
-    this.gone.add(name);
+    this.remove(name);
     object.updateMatrixWorld(true);
     const sphere = bounds.getBoundingSphere(new THREE.Sphere());
     return {
@@ -203,6 +223,7 @@ export function sculpt(materials: MaterialFactory, draw: (pen: Pen) => void): TH
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(bucket.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(bucket.n, 3));
+    g.setAttribute('inkPart', new THREE.Float32BufferAttribute(bucket.k, 1));
     const mesh = new THREE.Mesh(g, materials(role));
     mesh.name = role;
     mesh.castShadow = true;

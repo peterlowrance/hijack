@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { InkRampColors } from '../ink';
 
 /**
  * What a surface is, not what it looks like. 'signal' is the reserved hot
@@ -15,8 +16,8 @@ export type Side = 'L' | 'R';
 
 export type TorsoKind = 'bulk' | 'lean' | 'boiler' | 'saucer';
 export type LegKind = 'pillar' | 'strider' | 'quad';
-export type ArmKind = 'minigun' | 'fist' | 'railgun' | 'flamer' | 'blade' | 'shield' | 'shotgun' | 'bombs' | 'none';
-export type PauldronKind = 'dome' | 'slab' | 'fin' | 'none';
+export type ArmKind = 'minigun' | 'fist' | 'claw' | 'talon' | 'bracer' | 'railgun' | 'flamer' | 'blade' | 'shield' | 'shotgun' | 'bombs' | 'none';
+export type PauldronKind = 'dome' | 'slab' | 'fin' | 'disc' | 'bombs' | 'none';
 export type BackKind = 'exhausts' | 'racks' | 'tanks' | 'coils' | 'jets' | 'mast' | 'fins';
 
 export interface ArmRecipe {
@@ -24,8 +25,17 @@ export interface ArmRecipe {
   pauldron: PauldronKind;
 }
 
-/** Lit colour per role, plus the one shadow colour the whole titan falls into. */
-export type TitanPalette = Record<SurfaceRole, number> & { shade: number };
+/**
+ * The titan's own four flat inks, [ink, shade, mid, light], and the colour of
+ * its energy parts. `value` shifts how much of the armour prints in `light`.
+ */
+export interface TitanPaint {
+  body: InkRampColors;
+  /** Second family for 'armourDark' plates; defaults to `body`. */
+  dark?: InkRampColors;
+  glow: number;
+  value: number;
+}
 
 export interface TitanRecipe {
   id: string;
@@ -36,9 +46,13 @@ export interface TitanRecipe {
   armL: ArmRecipe;
   armR: ArmRecipe;
   back: { kind: BackKind };
-  /** Metres and radians. `lean` pitches the torso forward at rest. */
-  stance: { hipHeight: number; spread: number; lean: number };
-  palette: TitanPalette;
+  /**
+   * Metres and radians. `lean` pitches the torso forward at rest. `crouch` is
+   * spare leg length, so the knees stay bent. `stride` puts the left foot
+   * forward and the right one back.
+   */
+  stance: { hipHeight: number; spread: number; lean: number; crouch?: number; stride?: number };
+  paint: TitanPaint;
 }
 
 export interface NodeDef {
@@ -79,6 +93,8 @@ export interface ArmDef {
   pauldron: string | null;
   /** The weapon points down the forearm at the aim target. */
   aims: boolean;
+  /** Elbow to muzzle, metres. */
+  reach: number;
   /** Node that spins with the cannon, if any. */
   spin: string | null;
 }

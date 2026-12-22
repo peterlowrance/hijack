@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { INK_PALETTES, SIGNAL_COLOR, SIGNAL_HOT, type InkPalette, type InkRamp } from './palettes';
+import { INK_PALETTES, SIGNAL_COLOR, SIGNAL_HOT, type InkPalette, type InkRamp, type InkRampColors } from './palettes';
 import { SurfaceClass, inkFragment, inkVertex } from './shaders';
 
 export type SurfaceRole = 'armour' | 'armourDark' | 'frame' | 'glass' | 'signal' | 'glow';
@@ -7,6 +7,10 @@ export type SurfaceRole = 'armour' | 'armourDark' | 'frame' | 'glass' | 'signal'
 export interface InkMaterialOptions {
   /** Ink family. 'enemy' and 'hero' also get the contour-and-halo contrast treatment. */
   ramp?: InkRamp;
+  /** Its own four inks instead of the biome's, for a titan's cockpit. Takes the contrast treatment of `ramp`. */
+  colors?: InkRampColors;
+  /** How much distance flattens it, 0..1. Defaults to 1, less for enemies, 0 for hero. */
+  fog?: number;
   /** Paint value: shifts tone, about -0.4 (dark) to 0.3 (light). */
   value?: number;
   /** Large worn or snowy patches, 0..1. */
@@ -17,7 +21,7 @@ export interface InkMaterialOptions {
   opacity?: number;
   /** 'glow' colour (see ELEMENT_COLORS) or 'glass' tint. */
   color?: THREE.ColorRepresentation;
-  /** 'glow' only: 0..1, how small the white-hot core is. 1 removes it. */
+  /** 'glow' and 'signal': 0..1, how small the hot highlight is. 1 removes it, which big flat faces need. */
   core?: number;
   /** One flat normal per triangle. */
   flat?: boolean;
@@ -90,6 +94,7 @@ const VALUE: Record<SurfaceRole, number> = {
 };
 
 let salt = 0;
+const hot = { value: put(vec(), SIGNAL_HOT) };
 
 /**
  * Works on Mesh, SkinnedMesh, InstancedMesh and BatchedMesh. Reuse materials:
@@ -101,15 +106,6 @@ let salt = 0;
 export function inkMaterial(role: SurfaceRole, options: InkMaterialOptions = {}): THREE.ShaderMaterial {
   const family = options.ramp ?? 'scenery';
   const moving = options.moving ?? (family === 'enemy' || family === 'hero');
-  const defines: Record<string, string> = {};
-  if (role === 'glow') defines.INK_GLOW = '';
-  if (role === 'signal') defines.INK_SIGNAL = '';
-  if (role === 'glass') defines.INK_GLASS = '';
-  if (options.flat) defines.INK_FLAT = '';
-  if (options.parts) defines.INK_PARTS = '';
-  if (options.map) defines.INK_MAP = '';
-  if (moving) defines.INK_ANCHOR_OBJECT = '';
-
   const cls =
     role === 'signal' ? SurfaceClass.signal
     : role === 'glow' ? SurfaceClass.glow
@@ -123,41 +119,97 @@ export function inkMaterial(role: SurfaceRole, options: InkMaterialOptions = {})
     : role === 'glass' && options.color === undefined ? shared.glass
     : { value: put(vec(), options.color ?? 0xffffff) };
 
-  const material = new THREE.ShaderMaterial({
-    name: `ink-${role}`,
+  return build(role, {
+    uRamp: options.colors ? { value: options.colors.map((c) => put(vec(), c)) } : shared.ramps[family],
+    uColor: color,
+    // Enemies resist fog so they stay dark against pale distance.
+    uFogScale: { value: options.fog ?? (family === 'enemy' ? 0.3 : family === 'hero' ? 0 : 1) },
+    uValue: { value: VALUE[role] + (family === 'enemy' ? 0.02 : 0) + (options.value ?? 0) },
+    uPatch: { value: options.patch ?? (family === 'ground' ? 0.5 : family === 'scenery' || family === 'accent' ? 0.12 : 0) },
+    uStudio: { value: family === 'enemy' ? 0.85 : family === 'hero' ? 0.4 : 0 },
+    uHatch: { value: options.hatch ?? 1 },
+    uOpacity: { value: options.opacity ?? (role === 'glass' ? 0.3 : 1) },
+    uCore: { value: options.core ?? 0.75 },
+    uClass: { value: cls / 255 },
+    uFlat: { value: options.flat ?? false },
+    uParts: { value: options.parts ? 1 : 0 },
+    uAnchorObject: { value: moving },
+    uMap: { value: options.map ?? null },
+    uMapStrength: { value: options.map ? options.mapStrength ?? 0.6 : 0 },
+  }, options.side);
+}
+
+/**
+ * Only the surface type is compiled in; every other choice is a uniform. That keeps the
+ * number of different shaders small enough to build them all at the loading screen.
+ */
+function build(
+  surface: SurfaceRole | 'screen' | 'crack', uniforms: Record<string, THREE.IUniform>, side: THREE.Side = THREE.FrontSide,
+): THREE.ShaderMaterial {
+  const lit = surface === 'armour' || surface === 'armourDark' || surface === 'frame';
+  return new THREE.ShaderMaterial({
+    name: `ink-${surface}`,
     glslVersion: THREE.GLSL3,
     vertexShader: inkVertex,
     fragmentShader: inkFragment,
-    defines,
+    defines: lit ? {} : { [`INK_${surface.toUpperCase()}`]: '' },
     lights: true,
-    side: options.side ?? THREE.FrontSide,
+    side,
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
-      uRamp: shared.ramps[family],
-      uColor: color,
-      uColorHot: { value: put(vec(), SIGNAL_HOT) },
+      uRamp: shared.ramps.scenery,
+      uColor: { value: vec() },
+      uColorHot: hot,
       uFogColor: shared.fogColor,
       uFog: shared.fog,
       uKey: shared.key,
       uPixel: shared.pixel,
       uDotSize: shared.dotSize,
       uTime: shared.time,
-      // Enemies resist fog so they stay dark against pale distance.
-      uFogScale: { value: family === 'enemy' ? 0.3 : family === 'hero' ? 0 : 1 },
-      uValue: { value: VALUE[role] + (family === 'enemy' ? 0.02 : 0) + (options.value ?? 0) },
-      uPatch: { value: options.patch ?? (family === 'ground' ? 0.5 : family === 'scenery' || family === 'accent' ? 0.12 : 0) },
-      uStudio: { value: family === 'enemy' ? 0.85 : family === 'hero' ? 0.4 : 0 },
-      uHatch: { value: options.hatch ?? 1 },
-      uOpacity: { value: options.opacity ?? (role === 'glass' ? 0.3 : 1) },
+      uFogScale: { value: 0 },
+      uValue: { value: 0 },
+      uPatch: { value: 0 },
+      uStudio: { value: 0 },
+      uHatch: { value: 0 },
+      uOpacity: { value: 1 },
       uFlash: { value: 0 },
-      uCore: { value: options.core ?? 0.75 },
-      uClass: { value: cls / 255 },
+      uCore: { value: 1 },
+      uClass: { value: SurfaceClass.scenery / 255 },
+      uFlat: { value: false },
+      uParts: { value: 0 },
+      uAnchorObject: { value: true },
       uSalt: { value: (salt = (salt + 1) % 997) },
-      uMap: { value: options.map ?? null },
-      uMapStrength: { value: options.mapStrength ?? 0.6 },
+      uMap: { value: null },
+      uMapStrength: { value: 0 },
+      ...uniforms,
     },
   });
-  return material;
+}
+
+/**
+ * A television on the dash. `map` is shown in one colour with scan lines and tearing.
+ * Set `uniforms.uSignal` from 0 (static) to 1 (clear). Video and canvas textures must keep
+ * the default NoColorSpace.
+ */
+export function inkScreenMaterial(o: { map?: THREE.Texture; color: THREE.ColorRepresentation; lines?: number }): THREE.ShaderMaterial {
+  return build('screen', {
+    uMap: { value: o.map ?? null },
+    uColor: { value: put(vec(), o.color) },
+    uSignal: { value: 1 },
+    uLines: { value: o.lines ?? 60 },
+  });
+}
+
+/**
+ * Broken glass. The geometry's uv says when each point breaks (x, 0..1) and how densely it is
+ * dotted (y, 1 for a solid crack). Raise `uniforms.uDamage` from 0 to 1 and the cracks grow.
+ */
+export function inkCrackMaterial(color?: THREE.ColorRepresentation): THREE.ShaderMaterial {
+  return build('crack', {
+    uColor: color === undefined ? shared.glass : { value: put(vec(), color) },
+    uClass: { value: SurfaceClass.glass / 255 },
+    uDamage: { value: 0 },
+  }, THREE.DoubleSide);
 }
 
 /** 0..1 white-out for a hit. Use one material per unit, or instance colours for crowds. */

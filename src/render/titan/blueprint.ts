@@ -24,6 +24,7 @@ export class Builder {
   readonly sockets: SocketDef[] = [];
   readonly weakPoints: WeakPointDef[] = [];
   readonly plates: string[] = [];
+  readonly effects = new Set<string>();
   readonly pistons: PistonDef[] = [];
   readonly legs: LegDef[] = [];
   readonly arms: ArmDef[] = [];
@@ -39,6 +40,12 @@ export class Builder {
   plate(name: string, parent: string, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]): string {
     this.plates.push(name);
     return this.node(name, parent, pos, rot);
+  }
+
+  /** A node for flame, blast or lightning geometry, folded away until the animator wants it. */
+  effect(name: string, parent: string, pos: V3): string {
+    this.effects.add(name);
+    return this.node(name, parent, pos);
   }
 
   socket(name: string, node: string, pos: V3, rot: V3 = [0, 0, 0]): void {
@@ -77,6 +84,10 @@ export interface NodeRange {
 export interface TitanBlueprint {
   recipe: TitanRecipe;
   nodes: NodeDef[];
+  /** Node name to parent name. */
+  parents: ReadonlyMap<string, string | null>;
+  /** Node name to its built x rotation. */
+  restX: ReadonlyMap<string, number>;
   sockets: SocketDef[];
   weakPoints: WeakPointDef[];
   plates: string[];
@@ -84,7 +95,7 @@ export interface TitanBlueprint {
   legs: LegDef[];
   arms: ArmDef[];
   geometry: Map<SurfaceRole, THREE.BufferGeometry>;
-  /** Vertex range of each node inside each role's geometry. */
+  /** Vertex range of each solid node inside each role's geometry; effect nodes have none. */
   ranges: Map<SurfaceRole, Map<string, NodeRange>>;
   /** Node-local bounds, for hit tests and debris. */
   bounds: Map<string, THREE.Box3>;
@@ -103,19 +114,23 @@ export function finish(b: Builder): TitanBlueprint {
     const bone: number[] = [];
     const weight: number[] = [];
     const byNode = new Map<string, NodeRange>();
+    const part: number[] = [];
     b.nodes.forEach((node, index) => {
       const bucket = b.pen.nodes.get(node.name)?.get(role);
       if (!bucket) return;
       const count = bucket.p.length / 3;
-      byNode.set(node.name, { start: p.length / 3, count });
+      // Effects stay out of the ranges and bounds: debris and copies of a limb must not carry them.
+      const solid = !b.effects.has(node.name);
+      if (solid) byNode.set(node.name, { start: p.length / 3, count });
       const box = bounds.get(node.name) ?? new THREE.Box3();
-      bounds.set(node.name, box);
+      if (solid) bounds.set(node.name, box);
       for (let i = 0; i < bucket.p.length; i++) {
         p.push(bucket.p[i]);
         n.push(bucket.n[i]);
       }
       for (let i = 0; i < count; i++) {
         box.expandByPoint(new THREE.Vector3(bucket.p[i * 3], bucket.p[i * 3 + 1], bucket.p[i * 3 + 2]));
+        part.push(bucket.k[i]);
         bone.push(index, 0, 0, 0);
         weight.push(1, 0, 0, 0);
       }
@@ -125,6 +140,7 @@ export function finish(b: Builder): TitanBlueprint {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+    g.setAttribute('inkPart', new THREE.Float32BufferAttribute(part, 1));
     g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(bone, 4));
     g.setAttribute('skinWeight', new THREE.Uint8BufferAttribute(weight, 4));
     geometry.set(role, g);
@@ -132,7 +148,7 @@ export function finish(b: Builder): TitanBlueprint {
   }
 
   return {
-    recipe: b.recipe, nodes: b.nodes, sockets: b.sockets, weakPoints: b.weakPoints, plates: b.plates,
+    recipe: b.recipe, nodes: b.nodes, parents: new Map(b.nodes.map((n) => [n.name, n.parent])), restX: new Map(b.nodes.map((n) => [n.name, n.rot[0]])), sockets: b.sockets, weakPoints: b.weakPoints, plates: b.plates,
     pistons: b.pistons, legs: b.legs, arms: b.arms, geometry, ranges, bounds, triangles,
   };
 }

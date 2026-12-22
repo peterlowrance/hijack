@@ -6,10 +6,7 @@ import { SIGNAL_COLOR } from '../ink/palettes';
  * Full-screen comic effects: speed lines, hurt frame, impact frames.
  *
  * They run inside the ink pipeline's composite pass, so they cost no extra pass
- * and are antialiased with everything else. The composite needs three edits:
- *   1. put `fxScreenGlsl` above main()
- *   2. add `...fxScreenUniforms` to its uniforms
- *   3. write `gl_FragColor = vec4(fxScreen(col, vUv, uTexel, glow), 1.0);`
+ * and are antialiased with everything else.
  */
 export const fxScreenUniforms = {
   /** Speed lines 0..1, hurt 0..1, impact progress 0..1 (0 = off). */

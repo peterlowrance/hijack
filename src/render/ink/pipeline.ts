@@ -3,7 +3,9 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { setPalette, shared } from './material';
 import type { InkPalette } from './palettes';
-import { compositeFragment, fullscreenVertex, haloBlurFragment, haloPickFragment, skyFragment } from './shaders';
+import { inkVariants } from './variants';
+import { fxScreenGlsl, fxScreenUniforms } from '../fx/screen';
+import { compositeFragment, FRONT_DEPTH, fullscreenVertex, haloBlurFragment, haloPickFragment, skyFragment } from './shaders';
 
 export interface InkOptions {
   palette?: InkPalette;
@@ -28,6 +30,14 @@ export interface InkStats {
   renderTargets: number;
 }
 
+/** The player's hands or cockpit: a second small scene printed over the world. */
+export interface InkFront {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  /** Size of the scene's units, so its lines match the world's. 10 = decimetres. Default 1. */
+  unitsPerMetre?: number;
+}
+
 export interface InkPipeline {
   /** Live settings; change them at any time. */
   readonly options: Required<Omit<InkOptions, 'palette'>>;
@@ -35,8 +45,15 @@ export interface InkPipeline {
    * Draws to the canvas. `time` in seconds only drives the signal pulse.
    * Every visible object needs an inkMaterial: WebGL refuses to draw stock three
    * materials here because they write one output, not two.
+   * `front` can never be clipped by the world. Its lights are its own and must not cast shadows.
    */
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time?: number): void;
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time?: number, front?: InkFront): void;
+  /**
+   * Builds every shader the game can ask for. Call once behind a loading screen, after the
+   * scenes have their final set of lights: a different number of lights is a different shader.
+   * The canvas shows rubbish for one frame. `progress` runs from 0 to 1.
+   */
+  warmUp(scene: THREE.Scene, camera: THREE.PerspectiveCamera, front?: InkFront, progress?: (done: number) => void): Promise<void>;
   /** Call after renderer.setSize or setPixelRatio. */
   resize(): void;
   setPalette(palette: InkPalette): void;
@@ -81,9 +98,13 @@ export function createInkPipeline(renderer: THREE.WebGLRenderer, options: InkOpt
     tColor: { value: gbuffer.textures[0] }, tInfo: { value: gbuffer.textures[1] }, uTexel: texel,
   });
   const haloBlur = pass(haloBlurFragment, { tHalo: { value: null }, uStep: { value: new THREE.Vector2() } });
-  const composite = pass(compositeFragment, {
+  const compositeWithEffects = compositeFragment
+    .replace('void main()', `${fxScreenGlsl}\nvoid main()`)
+    .replace('gl_FragColor = vec4(col, 1.0)', 'gl_FragColor = vec4(fxScreen(col, vUv, uTexel, glow), 1.0)');
+  const composite = pass(compositeWithEffects, {
+    ...fxScreenUniforms,
     tColor: { value: gbuffer.textures[0] }, tInfo: { value: gbuffer.textures[1] }, tDepth: { value: depthTexture },
-    tHalo: { value: haloA.texture }, uTexel: texel, uInvZ: { value: new THREE.Vector2() }, uPixel: shared.pixel,
+    tHalo: { value: haloA.texture }, uTexel: texel, uInvZ: { value: new THREE.Vector2() }, uInvZFront: { value: new THREE.Vector2() }, uPixel: shared.pixel,
     uLine: { value: 0 }, uKeyWidth: { value: 0 }, uMisregister: { value: 0 }, uHalo: { value: 0 }, uContrast: { value: 0 },
     uLineColor: shared.line, uLineOnInk: shared.lineOnInk, uKey: shared.key,
   });
@@ -105,7 +126,19 @@ export function createInkPipeline(renderer: THREE.WebGLRenderer, options: InkOpt
   }
   resize();
 
-  function render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time = 0): void {
+  const gl = renderer.getContext();
+  // The front layer owns the nearest slice of depth. three draws the shadow map inside the scene
+  // draw, and shadows need the whole range or they vanish close to whatever casts them.
+  let nearest = 0, farthest = 1;
+  const slice = (near: number, far: number): void => gl.depthRange((nearest = near), (farthest = far));
+  const drawShadows = renderer.shadowMap.render;
+  renderer.shadowMap.render = (...args) => {
+    gl.depthRange(0, 1);
+    drawShadows.apply(renderer.shadowMap, args);
+    gl.depthRange(nearest, farthest);
+  };
+
+  function render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time = 0, front?: InkFront): void {
     const autoClear = renderer.autoClear;
     renderer.info.reset();
     shared.time.value = time;
@@ -121,7 +154,13 @@ export function createInkPipeline(renderer: THREE.WebGLRenderer, options: InkOpt
     renderer.clear();
     renderer.autoClear = false;
     sky.render(renderer);
+    slice(FRONT_DEPTH, 1);
     renderer.render(scene, camera);
+    if (front) {
+      slice(0, FRONT_DEPTH);
+      renderer.render(front.scene, front.camera);
+    }
+    slice(0, 1);
 
     const u = uniformsOf(composite);
     let small = 0;
@@ -142,6 +181,10 @@ export function createInkPipeline(renderer: THREE.WebGLRenderer, options: InkOpt
     }
 
     u.uInvZ.value.set(1 / camera.near, 1 / camera.near - 1 / camera.far);
+    if (front) {
+      const { near, far } = front.camera;
+      u.uInvZFront.value.set(1 / near, 1 / near - 1 / far).multiplyScalar(front.unitsPerMetre ?? 1);
+    }
     u.uLine.value = live.lineWidth;
     u.uKeyWidth.value = live.keylineWidth;
     u.uContrast.value = live.keylineWidth > 0 ? 1 : 0;
@@ -161,15 +204,50 @@ export function createInkPipeline(renderer: THREE.WebGLRenderer, options: InkOpt
     stats.renderTargets = 1 + (small ? 2 : 0) + (live.antialias ? 1 : 0);
   }
 
+  /** Never drawn again; they only keep the shaders alive between biomes. */
+  const warm: THREE.Material[] = [];
+  async function warmUp(
+    scene: THREE.Scene, camera: THREE.PerspectiveCamera, front?: InkFront, progress?: (done: number) => void,
+  ): Promise<void> {
+    const layers = [{ scene, camera, set: inkVariants(false) }];
+    if (front) layers.push({ scene: front.scene, camera: front.camera, set: inkVariants(true) });
+    const total = layers.reduce((n, l) => n + l.set.objects.length, 0);
+    let done = 0;
+    // The bound target is part of a shader's identity, so it has to match the real pass.
+    renderer.setRenderTarget(gbuffer);
+    // Started all at once, so the browser can build them on several threads.
+    const ready = layers.flatMap((l) => l.set.objects.map((object) =>
+      renderer.compileAsync(object, l.camera, l.scene).then(() => progress?.((++done / total) * 0.95))));
+    renderer.setRenderTarget(null);
+    await Promise.all(ready);
+    for (const l of layers) {
+      l.set.group.position.setFromMatrixPosition(l.camera.matrixWorld);
+      l.scene.add(l.set.group);
+    }
+    // Drivers finish some work only on first use, so draw everything once: shadow and post passes too.
+    render(scene, camera, 0, front);
+    // Reading a pixel back is the only thing that really waits for the driver.
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    for (const l of layers) {
+      l.scene.remove(l.set.group);
+      l.set.dispose();
+      warm.push(...l.set.materials);
+    }
+    progress?.(1);
+  }
+
   return {
     options: live,
     render,
+    warmUp,
     resize,
     setPalette,
     stats,
     dispose() {
+      renderer.shadowMap.render = drawShadows;
       for (const t of [gbuffer, composed, haloA, haloB]) t.dispose();
       depthTexture.dispose();
+      warm.forEach((m) => m.dispose());
       for (const q of [sky, haloPick, haloBlur, composite, fxaa]) {
         (q.material as THREE.Material).dispose();
         q.dispose();

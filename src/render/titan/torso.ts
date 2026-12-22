@@ -67,17 +67,10 @@ function pod(b: Builder, at: V3, scale = 1): void {
   b.node('hatch', 'pod', hinge, [WINDOW_TILT, 0, 0]);
   pen.on('hatch', false, () => pen.at([0, -hingeUp, 0], [0, 0, 0], () => {
     pen.frame('signal', scalePoly(WINDOW, 1.16, 1.13), scalePoly(WINDOW, 0.97, 0.98), 0.0, 0.13, 0.035);
-    // Canopy: a shallow faceted dome of glass with armour ribs on its creases.
-    const inner = scalePoly(WINDOW, 0.74, 0.72).map(([x, y]) => [x, y + 0.02] as V2);
-    const rim = scalePoly(WINDOW, 0.98, 0.99);
-    const lift = (pts: V2[], z: number) => pts.map(([x, y]) => new THREE.Vector3(x, y, z));
-    pen.loft('glass', [lift(rim, 0.07), lift(inner, 0.21)], false, true);
-    rim.forEach(([x, y], i) => {
-      const [u, v] = inner[i];
-      const [u2, v2] = inner[(i + 1) % inner.length];
-      if (Math.abs(y) > 0.5) pen.hose('armour', [[x, y, 0.08], [(x + u) / 2, (y + v) / 2, 0.15], [u, v, 0.215]], 0.026, 2, 4);
-      pen.hose('armour', [[u, v, 0.215], [(u + u2) / 2, (v + v2) / 2, 0.215], [u2, v2, 0.215]], 0.018, 2, 4);
-    });
+    // Open canopy, so the pilot reads: struts on the frame and two slivers of glass.
+    pen.hose('signal', [[-0.5, 0.36, 0.08], [0, 0.42, 0.16], [0.5, 0.36, 0.08]], 0.028, 4, 4);
+    pen.seam([[-0.42, 0.14], [-0.16, 0.52]], 0.05, 0.08, 'glass');
+    pen.seam([[-0.36, -0.02], [-0.26, 0.13]], 0.03, 0.08, 'glass');
     pen.both(() => {
       pen.acrossX([0.27, 0.81, 0.04], () => pen.cyl('frame', 0.075, -0.1, 0.1, 10, 0.015));
       pen.box('signal', 0.12, 0.16, 0.1, [0.27, -0.79, 0.09], [0.2, 0, 0], 0.02);
@@ -89,30 +82,42 @@ function pod(b: Builder, at: V3, scale = 1): void {
   b.socket('cockpit', 'pod', s([0, 1.62, 0.5]));
 }
 
-/** Seated pilot, readable at 1.8 m scale: helmet, visor, shoulders, arms on the sticks. */
+/** Seated pilot, readable at 1.8 m scale: pale face, shoulders, hands on the sticks. */
 function pilot(b: Builder, parent: string, at: V3, scale: number): void {
   const { pen } = b;
+  const k = scale * 1.12;
   b.node('pilot', parent, at);
-  b.node('pilotHead', 'pilot', [0, 0.66 * scale, 0.02 * scale]);
+  b.node('pilotHead', 'pilot', [0, 0.66 * k, 0.02 * k]);
   pen.on('pilot', false, () => pen.at([0, 0, 0], [0, 0, 0], () => {
-    pen.hull('armour', [{ y: 0.04, w: 0.36, d: 0.26 }, { y: 0.36, w: 0.46, d: 0.32 }, { y: 0.58, w: 0.34, d: 0.24 }], 0.04);
+    pen.hull('armour', [{ y: 0.04, w: 0.36, d: 0.26 }, { y: 0.36, w: 0.5, d: 0.32 }, { y: 0.58, w: 0.36, d: 0.24 }], 0.04);
     pen.at([0, 0.34, 0.165], [0, 0, 0], () => {
       pen.seam([[-0.15, 0.12], [0, -0.04], [0.15, 0.12]], 0.035);
       pen.seam([[0, -0.04], [0, -0.22]], 0.035);
     });
-    pen.both(() => {
-      pen.at([0.27, 0.48, 0], [0, 0, 0.3], () => pen.hull('armour', [{ y: -0.12, w: 0.18, d: 0.2 }, { y: 0.08, w: 0.16, d: 0.18 }], 0.03));
-      pen.along([0.3, 0.42, 0.02], [0.36, 0.16, 0.12], (l) => pen.hull('armourDark', [{ y: -l, w: 0.12, d: 0.13 }, { y: 0, w: 0.14, d: 0.15 }], 0.02));
-      pen.along([0.36, 0.16, 0.1], [0.26, 0.1, 0.42], (l) => pen.hull('armour', [{ y: -l, w: 0.1, d: 0.11 }, { y: 0, w: 0.12, d: 0.13 }], 0.02));
-      pen.along([0.12, 0.06, 0.06], [0.17, 0.08, 0.44], (l) => pen.hull('armourDark', [{ y: -l, w: 0.16, d: 0.15 }, { y: 0, w: 0.18, d: 0.18 }], 0.03));
-    });
-  }, scale));
+  }, k));
   pen.on('pilotHead', false, () => pen.at([0, 0, 0], [0, 0, 0], () => {
-    pen.hull('armour', [{ y: -0.02, w: 0.2, d: 0.24, c: 0.06 }, { y: 0.12, w: 0.28, d: 0.32, c: 0.09 }, { y: 0.24, w: 0.26, d: 0.3, c: 0.09 }, { y: 0.32, w: 0.14, d: 0.18, c: 0.05 }], 0.03);
-    pen.prism('frame', mirrorPoly([[0.1, 0.24], [0.12, 0.16], [0.07, 0.04]]), 0.12, 0.172, 0.01);
-    pen.at([0, 0, 0.176], [0, 0, 0], () => pen.decal('glow', mirrorPoly([[0.085, 0.215], [0.095, 0.17], [0.06, 0.13]]), 0));
-    pen.both(() => pen.acrossX([0.14, 0.12, 0], () => pen.cyl('armourDark', 0.055, -0.01, 0.03, 8, 0.008)));
-  }, scale));
+    pen.hull('armourDark', [{ y: -0.02, w: 0.2, d: 0.24, c: 0.06 }, { y: 0.12, w: 0.3, d: 0.32, c: 0.09 }, { y: 0.26, w: 0.28, d: 0.3, c: 0.09 }, { y: 0.34, w: 0.14, d: 0.18, c: 0.05 }], 0.03);
+    // A lit face under the helmet: the one bright spot in a dark cavity.
+    pen.at([0, 0, 0.172], [0, 0, 0], () => {
+      pen.decal('glow', mirrorPoly([[0.095, 0.2], [0.09, 0.09], [0.04, 0.025]]), 0);
+      pen.seam([[-0.07, 0.15], [0.07, 0.15]], 0.028, 0.006);
+    });
+    pen.both(() => pen.acrossX([0.15, 0.13, 0], () => pen.cyl('armour', 0.06, -0.01, 0.035, 8, 0.008)));
+  }, k));
+  // Limbs hang on their own nodes so a thrown pilot can flail.
+  for (const [side, sx] of [['L', 1], ['R', -1]] as const) {
+    const arm = b.node(`pilotArm${side}`, 'pilot', [sx * 0.29 * k, 0.48 * k, 0]);
+    pen.on(arm, side === 'R', () => pen.at([0, 0, 0], [0, 0, 0], () => {
+      pen.hull('armour', [{ y: -0.1, w: 0.18, d: 0.2 }, { y: 0.09, w: 0.16, d: 0.18 }], 0.03);
+      pen.along([0.02, -0.06, 0.02], [0.08, -0.32, 0.12], (l) => pen.hull('armourDark', [{ y: -l, w: 0.12, d: 0.13 }, { y: 0, w: 0.14, d: 0.15 }], 0.02));
+      pen.along([0.08, -0.32, 0.1], [-0.02, -0.38, 0.44], (l) => pen.hull('armour', [{ y: -l, w: 0.1, d: 0.11 }, { y: 0, w: 0.12, d: 0.13 }], 0.02));
+    }, k));
+    const leg = b.node(`pilotLeg${side}`, 'pilot', [sx * 0.12 * k, 0.06 * k, 0.04 * k]);
+    pen.on(leg, side === 'R', () => pen.at([0, 0, 0], [0, 0, 0], () => {
+      pen.along([0, 0, 0], [0.05, 0.02, 0.4], (l) => pen.hull('armourDark', [{ y: -l, w: 0.15, d: 0.14 }, { y: 0, w: 0.18, d: 0.18 }], 0.03));
+      pen.along([0.05, 0.02, 0.4], [0.06, -0.36, 0.46], (l) => pen.hull('armour', [{ y: -l, w: 0.13, d: 0.14 }, { y: 0, w: 0.14, d: 0.14 }], 0.02));
+    }, k));
+  }
 }
 
 /** Waist ring and the hoses that cross it; shared by every upright torso. */
@@ -228,13 +233,31 @@ function lean(b: Builder, w: number): Mounts {
 function boiler(b: Builder, w: number): Mounts {
   const { pen } = b;
   waist(b, 0.6);
-  pod(b, [0, 0.02, 0.4], 0.94);
+  pod(b, [0, 0.02, 0.68], 0.94);
   pen.on('chest', false, () => {
-    pen.at([0, 0, -0.35], [0, 0, 0], () => pen.stretch([w, 1, 1], () => {
+    // Belly porthole: the firebox showing through vertical bars.
+    pen.at([0, -0.18, 1.62], [0.08, 0, 0], () => {
+      pen.at([0, 0, 0], [Math.PI / 2, 0, 0], () => {
+        pen.lathe('armour', [[0.74, -0.5], [0.76, 0.06], [0.68, 0.18], [0.58, 0.18], [0.54, 0.06]], 16, false, 'end');
+        pen.lathe('glow', [[0.54, 0.05], [0, 0.09]], 16);
+      });
+      for (const x of [-0.3, -0.1, 0.1, 0.3]) pen.box('armourDark', 0.085, 2 * Math.sqrt(0.29 - x * x), 0.07, [x, 0, 0.13]);
+      for (let i = 0; i < 8; i++) pen.at([Math.sin((i / 8) * 6.283) * 0.65, Math.cos((i / 8) * 6.283) * 0.65, 0.18], [0, 0, 0], () => pen.bolt(0, 0, 0.05));
+    });
+    // Domed head over the cockpit with two round eyes.
+    pen.at([0, 2.66, -0.05], [0, 0, 0], () => {
+      pen.lathe('armour', [[0.86, -0.2], [0.84, 0.16], [0.68, 0.46], [0.4, 0.66], [0, 0.72]], 16);
+      pen.lathe('frame', [[0.9, -0.24], [0.93, -0.12], [0.86, -0.08]], 16);
+      pen.both(() => pen.at([0.34, 0.14, 0.78], [Math.PI / 2 - 0.18, 0, 0], () => {
+        pen.lathe('frame', [[0.21, -0.2], [0.21, 0.06], [0.16, 0.08]], 12);
+        pen.lathe('glow', [[0.15, 0.075], [0, 0.11]], 12);
+      }));
+    });
+    pen.at([0, 0, -0.35], [0, 0, 0], () => pen.stretch([w, 1, 0.86], () => {
       pen.lathe('armourDark', [[0.6, 0.1], [1.1, 0.4], [1.3, 0.75], [1.3, 0.86]], 20);
-      pen.lathe('frame', [[1.26, 0.84], [1.26, 1.86]], 20);
-      pen.lathe('armour', [[1.3, 1.84], [1.36, 1.94], [1.2, 2.3], [0.8, 2.55], [0.45, 2.6]], 20);
-      for (const y of [1.08, 1.6]) pen.lathe('armourDark', [[1.25, y - 0.06], [1.33, y - 0.04], [1.33, y + 0.04], [1.25, y + 0.06]], 20);
+      pen.lathe('armourDark', [[1.26, 0.84], [1.42, 1.15], [1.42, 1.55], [1.26, 1.86]], 20);
+      pen.lathe('armour', [[1.3, 1.84], [1.4, 1.98], [1.24, 2.32], [0.8, 2.55], [0.45, 2.6]], 20);
+      for (const y of [1.08, 1.6]) pen.lathe('frame', [[1.39, y - 0.06], [1.47, y - 0.04], [1.47, y + 0.04], [1.39, y + 0.06]], 20);
       // Furnace grate glowing between the vessel's staves.
       for (let i = 0; i < 9; i++) {
         const t = Math.PI * (0.62 + (i / 8) * 0.76);
@@ -275,19 +298,29 @@ function boiler(b: Builder, w: number): Mounts {
 function saucer(b: Builder, w: number): Mounts {
   const { pen } = b;
   waist(b, 0.8);
-  pod(b, [0, -0.2, 0.95], 0.8);
+  pod(b, [0, -0.34, 0.95], 0.8);
   pen.on('chest', false, () => {
-    pen.hull('armourDark', [{ y: 0.1, w: 1.7 * w, d: 1.9, c: 0.5 }, { y: 0.55, w: 3.0 * w, d: 2.5, c: 0.8 }, { y: 0.75, w: 3.0 * w, d: 2.5, c: 0.8 }], 0.06);
-    pen.hull('frame', [{ y: 0.7, w: 2.7 * w, d: 2.2, c: 0.7 }, { y: 1.35, w: 1.8 * w, d: 1.6, c: 0.5 }], 0.05);
-    pen.hull('armour', [{ y: 1.3, w: 1.9 * w, d: 1.7, c: 0.5, z: -0.1 }, { y: 1.75, w: 1.2 * w, d: 1.1, c: 0.35, z: -0.15 }], 0.08);
+    pen.hull('armourDark', [{ y: 0.1, w: 1.7 * w, d: 1.9, c: 0.5 }, { y: 0.6, w: 3.3 * w, d: 2.6, c: 0.9 }, { y: 0.72, w: 3.3 * w, d: 2.6, c: 0.9 }], 0.04);
+    pen.hull('armour', [{ y: 0.7, w: 3.1 * w, d: 2.4, c: 0.85 }, { y: 1.24, w: 1.9 * w, d: 1.7, c: 0.5 }], 0.04);
+    pen.hull('armour', [{ y: 1.2, w: 2.2 * w, d: 1.8, c: 0.5, z: -0.1 }, { y: 1.8, w: 1.4 * w, d: 1.2, c: 0.35, z: -0.15 }], 0.08);
+    // Cockpit hood and the dome hatch beside it.
+    pen.hull('armour', [{ y: 1.1, w: 1.24, d: 0.9, z: 0.8 }, { y: 1.56, w: 0.96, d: 0.6, z: 0.7 }], 0.07);
+    pen.at([0.86, 1.6, 0.1], [0, 0, -0.2], () => {
+      pen.cyl('armourDark', 0.28, -0.1, 0.18, 12);
+      pen.cyl('frame', 0.18, 0.18, 0.3, 10);
+    });
+    pen.both(() => {
+      pen.seam([[0.4, 0.3], [1.1, 0.3], [1.3, 0.55]], 0.035, 1.31);
+    });
   });
   for (const side of ['L', 'R'] as const) {
     const name = b.plate(`chest${side}`, 'chest');
     pen.on(name, side === 'R', () => {
       // Wing plate: a long wedge sweeping out past the legs.
-      pen.at([0.62, 1.12, -0.05], [0, 0, -0.32], () => {
+      pen.at([0.72, 1.06, -0.05], [0, 0, -0.24], () => {
         pen.at([0, 0, 0], [-Math.PI / 2, 0, 0], () => {
-          pen.prism('armour', [[0, -1.2], [1.05 * w, -0.95], [1.75 * w, -0.2], [1.75 * w, 0.35], [0.9 * w, 1.15], [0, 1.2]], -0.12, 0.16, 0.07);
+          pen.prism('armour', [[0, -1.2], [1.2 * w, -0.9], [2.15 * w, -0.05], [2.15 * w, 0.12], [0.9 * w, 1.15], [0, 1.2]], -0.24, 0.16, 0.08, { scale: [0.86, 0.82] });
+          pen.prism('armourDark', [[0, -0.95], [0.9 * w, -0.75], [1.6 * w, 0], [0.7 * w, 0.9], [0, 0.95]], -0.5, -0.22, 0.1);
           pen.at([0, 0, 0.16], [0, 0, 0], () => {
             pen.seam([[0.2, 0.9], [0.8 * w, 0.6], [0.8 * w, -0.5], [0.3, -0.9]], 0.035);
             pen.seam([[0.8 * w, 0.1], [1.5 * w, 0.1]], 0.03);

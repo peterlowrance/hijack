@@ -1,0 +1,537 @@
+import * as THREE from 'three';
+import { inkMaterial, setInkColor } from '../ink';
+import { MuzzleFlash } from './flash';
+import { Rig, Sketch, Spring, UNITS_PER_METRE, type HandPen, type V3 } from './rig';
+import { GUNS, track, type Grasp, type GunId, type GunMotion } from './weapons';
+import { mirrorPoly, rect } from '../titan/pen';
+
+/** What the hands need to know each frame. Plain data; the simulation's own types stay outside. */
+export interface HandsInput {
+  /** Null for empty hands. Changing it plays the swap. */
+  gun: GunId | null;
+  move: 'stand' | 'sprint' | 'slide' | 'wallLeft' | 'wallRight' | 'air';
+  /** Ground speed in m/s, for the bob. */
+  speed: number;
+  /** View angles in radians, as in three.js: +yaw turns left, +pitch looks up. */
+  yaw: number;
+  pitch: number;
+  /** Progress 0..1 while it happens, else null. */
+  reload: number | null;
+  /** Bow draw 0..1. */
+  charge: number;
+  /** 0..1 throws the grapple; hold it at 1 while hooked. */
+  grapple: number | null;
+  /** Where the hook is, in the world camera's view space in metres, or null for no cable. */
+  hook: THREE.Vector3 | null;
+  /** 0..1 rips a hatch with both hands, else null. */
+  rip: number | null;
+}
+
+type Side = 'R' | 'L';
+/** Bend of each joint: four fingers from the index down, three joints each; then the thumb. */
+interface Curl { fingers: number[][]; spread: number; thumb: [V3, number, number] }
+const row = (a: number, b: number, c: number) => [a, b, c];
+const CURLS: Record<Grasp['curl'], Curl> = {
+  grip: { fingers: [row(0.95, 1.35, 0.8), row(1.0, 1.4, 0.8), row(1.05, 1.4, 0.8), row(1.1, 1.4, 0.8)], spread: 0, thumb: [[-0.1, 0.75, 0.15], 0.35, 0.3] },
+  trigger: { fingers: [row(0.7, 1.15, 0.7), row(1.0, 1.4, 0.8), row(1.05, 1.4, 0.8), row(1.1, 1.4, 0.8)], spread: 0.02, thumb: [[-0.05, 0.7, 0.1], 0.35, 0.25] },
+  cradle: { fingers: [row(0.55, 0.75, 0.5), row(0.6, 0.8, 0.5), row(0.65, 0.85, 0.5), row(0.7, 0.85, 0.5)], spread: 0.06, thumb: [[-0.55, 0.5, 0], 0.2, 0.3] },
+  pinch: { fingers: [row(0.75, 1.0, 0.45), row(0.85, 1.05, 0.5), row(1.0, 1.25, 0.7), row(1.15, 1.35, 0.8)], spread: 0.03, thumb: [[-0.1, 0.8, 0], 0.4, 0.25] },
+  open: { fingers: [row(0.12, 0.3, 0.2), row(0.05, 0.25, 0.2), row(0.1, 0.28, 0.2), row(0.2, 0.35, 0.25)], spread: 0.2, thumb: [[-0.75, 0.35, 0], 0.15, 0.15] },
+  fist: { fingers: [row(1.1, 1.5, 0.9), row(1.15, 1.5, 0.9), row(1.2, 1.5, 0.9), row(1.25, 1.5, 0.9)], spread: 0, thumb: [[0.05, 0.95, 0.2], 0.5, 0.5] },
+};
+const FINGERS = [
+  { y: 0.36, z: 0.98, len: [0.46, 0.32, 0.27], w: 0.25 }, { y: 0.12, z: 1.03, len: [0.5, 0.35, 0.28], w: 0.26 },
+  { y: -0.13, z: 1.0, len: [0.47, 0.33, 0.27], w: 0.25 }, { y: -0.36, z: 0.92, len: [0.38, 0.26, 0.24], w: 0.22 },
+];
+
+/** Chunky gloves read better than true-to-life ones. */
+const GLOVE_SIZE = 1.25;
+const HOOK_AT: V3 = [0, 0.98, -1.75];
+
+/** A right glove pointing along +Z with the thumb up and the palm facing +X. The left one is mirrored. */
+function drawArm(s: Sketch, side: Side): void {
+  const k = side === 'R' ? 1 : -1, flip = side === 'L';
+  const on = (bone: string, draw: (p: HandPen) => void) => s.pen.on(bone, flip, () => draw(s.pen));
+  /** Faces the back of the hand: local x runs forward. */
+  const onBack = (p: HandPen, x: number, y: number, z: number, draw: () => void) => p.at([x, y, z], [0, -Math.PI / 2, 0], draw);
+
+  const hand = s.bone(`${side}hand`, null);
+  on(hand, (p) => {
+    p.hullZ('armourDark', 0, [[-0.12, 0.42, 0.62], [0.25, 0.46, 0.86], [0.95, 0.4, 1.0], [1.1, 0.28, 0.9]], 0.06);
+    p.at([0.16, 0.26, 0.42], [0, 0.25, 0], () => p.hullZ('armourDark', 0, [[-0.3, 0.26, 0.4], [0.1, 0.34, 0.5], [0.4, 0.2, 0.3]], 0.07));
+    // Plate over the back of the hand, with the knuckle bar in front of it
+    onBack(p, -0.2, 0, 0.5, () => {
+      p.prism('armour', [[-0.42, -0.3], [-0.42, 0.3], [0.1, 0.46], [0.34, 0.4], [0.34, -0.4], [0.1, -0.46]], -0.04, 0.13, 0.06);
+      p.seam([[-0.3, 0.05], [0.0, 0.05], [0.14, -0.1], [0.24, -0.1]], 0.035, 0.145);
+      p.bolt(-0.28, -0.18, 0.04);
+    });
+    p.at([-0.2, 0, 0.98], [0, 0, 0], () => p.hullZ('armour', 0, [[-0.1, 0.2, 0.96], [0.06, 0.26, 1.0], [0.16, 0.16, 0.94]], 0.05));
+  });
+  FINGERS.forEach((f, i) => {
+    let parent = hand, at: V3 = [k * -0.02, f.y, f.z];
+    f.len.forEach((len, j) => {
+      const bone = s.bone(`${side}f${i}${j}`, parent, at), w = f.w * (1 - j * 0.09);
+      on(bone, (p) => {
+        p.at([0, 0, 0], [0, 0, 0], () => p.cyl('frame', w * 0.45, -w * 0.4, w * 0.4, 8, 0.02));
+        p.hullZ('armourDark', 0, [[0.02, w * 0.85, w * 0.86], [len * 0.5, w, w * 0.96], [len + (j === 2 ? 0.05 : -0.02), w * (j === 2 ? 0.62 : 0.86), w * (j === 2 ? 0.66 : 0.88)]], 0.03);
+        if (j < 2) onBack(p, -w * 0.46, 0, len * 0.52, () => p.prism('armour', mirrorPoly([[len * 0.24, w * 0.36], [len * 0.36, 0], [len * 0.24, -w * 0.36]]), -0.02, 0.07, 0.03));
+      });
+      parent = bone;
+      at = [0, 0, len];
+    });
+  });
+  let parent = hand, at: V3 = [k * 0.14, 0.36, 0.3];
+  [0.5, 0.4, 0.3].forEach((len, j) => {
+    const bone = s.bone(`${side}t${j}`, parent, at), w = 0.3 - j * 0.03;
+    on(bone, (p) => {
+      p.hullZ('armourDark', 0, [[-0.03, w * 0.86, w * 0.9], [len * 0.5, w, w], [len + (j === 2 ? 0.04 : -0.01), w * (j === 2 ? 0.6 : 0.86), w * (j === 2 ? 0.64 : 0.88)]], 0.04);
+      if (j < 2) p.at([-0.05, w * 0.46, len * 0.5], [-Math.PI / 2, 0, 0], () => p.prism('armour', rect(w * 0.62, len * 0.6, 0.05), -0.03, 0.06, 0.025));
+    });
+    parent = bone;
+    at = [0, 0, len];
+  });
+
+  // Forearm along -Z from the wrist: cloth sleeve, cuff, and one long plate over the top
+  const fore = s.bone(`${side}fore`, null);
+  on(fore, (p) => {
+    p.at([0, 0, 0], [Math.PI / 2, 0, 0], () => {
+      p.lathe('frame', [[0.44, -0.75], [0.4, -0.5], [0.43, -0.4], [0.38, -0.24], [0.4, -0.12], [0.32, 0.14]], 12);
+      p.lathe('frame', [[0.72, -6.4], [0.72, -2.9], [0.46, -0.7]], 12);
+    });
+    p.hullZ('armourDark', 0, [[-1.2, 1.06, 1.12], [-0.72, 0.96, 1.02]], 0.07);
+    p.at([0, 0.06, 0], [Math.PI / 2, 0, 0], () => p.hull('armour', [
+      { y: -6.2, w: 1.7, d: 1.7, c: 0.5 }, { y: -3.4, w: 1.62, d: 1.6, c: 0.46 }, { y: -1.5, w: 1.22, d: 1.24, c: 0.34 }, { y: -1.12, w: 1.1, d: 1.14, c: 0.3 },
+    ], 0.06));
+    // Local +y runs back to the elbow. Long plate with a stepped outline, banded and bolted
+    p.at([0, 0.76, -2.35], [-Math.PI / 2 + 0.09, 0, 0], () => {
+      p.prism('armour', mirrorPoly([[0.44, 3.2], [0.44, 0.6], [0.32, 0.35], [0.28, -0.45], [0.12, -0.8]]), -0.06, 0.09, 0.05);
+      p.prism('armourDark', rect(0.68, 0.2, 0.03, 0, -0.2), 0.04, 0.12, 0.02);
+      for (const x of [-0.13, 0.13]) p.seam([[x, 0.02], [x, 0.42], [x * 1.7, 0.62], [x * 1.7, 2.9]], 0.035, 0.1);
+      p.bolt(0, -0.5, 0.06);
+      p.ticks(-0.12, 1.0, 3, 0.34, 0.1, 0.05, 0.035);
+    });
+    onBack(p, -0.72, 0, -2.6, () => {
+      p.prism('armour', [[0.95, 0.2], [0.2, 0.38], [-2.2, 0.42], [-2.2, -0.42], [0.2, -0.38], [0.95, -0.2]], -0.12, 0.1, 0.05);
+      p.seam([[0.8, 0.0], [0.1, 0.0], [-0.1, 0.16], [-1.6, 0.16]], 0.04, 0.115);
+      p.ticks(-1.2, -0.28, 6, 0.26, 0.11, 0.07, 0.035);
+      p.bolt(0.75, -0.12, 0.05);
+    });
+    if (side === 'L') {
+      // Grapple launcher strapped to the left forearm
+      p.sidePrism('armourDark', [[-4.4, 0.82], [-4.2, 1.2], [-2.5, 1.12], [-2.1, 0.95], [-2.1, 0.7]], -0.3, 0.3, 0.08);
+      p.at([0, 0.98, 0], [Math.PI / 2, 0, 0], () => p.lathe('frame', [[0.15, -2.3], [0.15, -1.9], [0.11, -1.88]], 10));
+      p.at([0, 1.12, -3.6], [0, 0, 0], () => p.acrossX([0, 0, 0], () => { p.cyl('armour', 0.28, -0.36, 0.36, 12, 0.05); p.cyl('frame', 0.13, -0.4, 0.4, 8, 0.03); }));
+    }
+  });
+  if (side === 'L') {
+    s.bone('hook', fore, HOOK_AT);
+    s.on('hook', (p) => {
+      p.at([0, 0, 0], [Math.PI / 2, 0, 0], () => p.lathe('armour', [[0.09, -0.3], [0.11, 0.05], [0.07, 0.25], [0, 0.5]], 8));
+      for (let i = 0; i < 3; i++) p.at([0, 0, 0], [0, 0, i * 2.094], () => p.sidePrism('armourDark', [[0.2, 0.05], [0.0, 0.1], [-0.2, 0.26], [-0.12, 0.08]], -0.035, 0.035, 0.012));
+    });
+  }
+}
+
+const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** Turns finger and palm directions into a wrist rotation. */
+function wristRotation(out: THREE.Quaternion, fingers: V3, palm: V3, side: Side): THREE.Quaternion {
+  _z.set(...fingers).normalize();
+  _x.set(...palm).multiplyScalar(side === 'R' ? 1 : -1);
+  _x.addScaledVector(_z, -_x.dot(_z)).normalize();
+  _y.crossVectors(_z, _x);
+  return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+}
+
+/** One hand: remembers where it was, so a new job starts from there instead of jumping. */
+class Arm {
+  readonly pos = new THREE.Vector3();
+  readonly quat = new THREE.Quaternion();
+  private readonly fromPos = new THREE.Vector3();
+  private readonly fromQuat = new THREE.Quaternion();
+  private blend = 1;
+  private job = '';
+  private readonly bend = new Float32Array(17);
+
+  private readonly fingers: THREE.Bone[];
+  private readonly thumb: THREE.Bone[];
+
+  constructor(private readonly rig: Rig, readonly side: Side) {
+    this.fingers = Array.from({ length: 12 }, (_, i) => rig.bone(`${side}f${Math.floor(i / 3)}${i % 3}`));
+    this.thumb = [0, 1, 2].map((j) => rig.bone(`${side}t${j}`));
+  }
+
+  /** Starts easing over from the current pose whenever `job` changes. */
+  begin(job: string, dt: number, seconds: number): void {
+    if (job !== this.job) {
+      this.blend = this.job === '' ? 1 : 0;
+      this.job = job;
+      this.fromPos.copy(this.pos);
+      this.fromQuat.copy(this.quat);
+    }
+    this.blend = Math.min(1, this.blend + dt / seconds);
+  }
+
+  /** `pos` and `quat` already hold the goal in view space. */
+  finish(curl: Curl, elbow: V3, dt: number): void {
+    const u = this.blend * this.blend * (3 - 2 * this.blend);
+    if (u < 1) {
+      this.pos.lerpVectors(this.fromPos, this.pos, u);
+      this.quat.copy(_q.copy(this.fromQuat).slerp(this.quat, u));
+    }
+    const { rig, side } = this, k = side === 'R' ? 1 : -1;
+    const hand = rig.bone(`${side}hand`), fore = rig.bone(`${side}fore`);
+    hand.position.copy(this.pos);
+    hand.quaternion.copy(this.quat);
+    hand.scale.setScalar(GLOVE_SIZE);
+    fore.scale.setScalar(GLOVE_SIZE * 0.94);
+    // The forearm points from a fixed elbow off screen to the wrist
+    fore.position.copy(this.pos);
+    _z.set(...elbow).sub(this.pos).negate().normalize();
+    _x.crossVectors(UP, _z).normalize();
+    _y.crossVectors(_z, _x);
+    fore.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+
+    const ease = 1 - Math.exp(-dt * 18);
+    const b = this.bend;
+    let n = 0;
+    const to = (v: number) => (b[n] += (v - b[n]) * ease, b[n++]);
+    curl.fingers.forEach((joints, i) => joints.forEach((a, j) => {
+      const bone = this.fingers[i * 3 + j];
+      bone.rotation.y = k * to(a);
+      if (j === 0) bone.rotation.x = (i - 1.5) * curl.spread;
+    }));
+    const [base, mid, tip] = curl.thumb;
+    this.thumb[0].rotation.set(to(base[0]), k * to(base[1]), k * to(base[2]));
+    this.thumb[1].rotation.y = k * to(mid);
+    this.thumb[2].rotation.y = k * to(tip);
+  }
+}
+
+/** The magenta hatch the player tears off. */
+function drawHatch(s: Sketch): void {
+  s.bone('hatch', null);
+  s.on('hatch', (p) => {
+    p.hullZ('signal', 0, [[-1.0, 3.9, 0.3], [-0.6, 4.5, 0.62], [1.5, 4.3, 0.56], [2.2, 3.2, 0.3]], 0.1);
+    p.at([0, 0.34, 0], [-Math.PI / 2, 0, 0], () => {
+      p.prism('signal', [[-1.7, -1.35], [-1.95, 0.4], [1.95, 0.4], [1.7, -1.35]], -0.1, 0.06, 0.05);
+      for (const y of [-0.95, -0.7]) p.seam([[-1.5, y], [1.0, y]], 0.06, 0.07);
+      p.seam([[-1.9, 0.62], [-0.5, 0.62], [-0.3, 0.78], [1.9, 0.78]], 0.06, 0.03);
+      p.ticks(1.15, -1.1, 4, 0.5, 0.13, 0.08, 0.045);
+      p.both(() => p.bolt(1.6, 0.15, 0.1));
+    });
+    p.hullZ('frame', -0.34, [[-0.9, 3.8, 0.2], [1.9, 3.6, 0.2]], 0.05);
+    p.both(() => p.box('armourDark', 0.3, 0.4, 1.6, [1.2, -0.52, 0.4], [0, 0, 0], 0.05));
+    p.box('armourDark', 2.6, 0.24, 0.3, [0, -0.5, -0.4], [0, 0, 0], 0.05);
+    p.both(() => p.hose('frame', [[1.2, -0.5, 1.2], [1.35, -1.0, 1.5], [1.1, -1.5, 1.3]], 0.08, 6, 6));
+  });
+}
+
+const ELBOW: Record<Side, V3> = { R: [4.4, -5.0, 0.2], L: [-3.6, -5.6, -1.4] };
+const HATCH_ELBOW: Record<Side, V3> = { R: [4.6, -4.4, -1.4], L: [-4.6, -4.4, -1.4] };
+
+/** Extra placement of the whole gun for each way of moving: position, then pitch, yaw, roll. */
+const STANCE: Record<HandsInput['move'], readonly number[]> = {
+  stand: [0, 0, 0, 0, 0, 0],
+  sprint: [-0.35, -0.55, 0.5, -0.32, 0.62, 0.2],
+  slide: [-0.35, 0.25, 0.3, 0.05, 0.06, 0.5],
+  wallLeft: [0.25, 0.1, 0.2, 0.05, 0.05, -0.24],
+  wallRight: [-0.75, 0.1, 0.5, 0.12, 0.22, 0.3],
+  air: [0, 0.18, 0.1, -0.05, 0, 0.03],
+};
+const LOOK = { ramp: 'hero' as const, patch: 0.1 };
+// Darker than the scenery, so only the edges that catch the sun print light
+const GLOVE = { all: LOOK, armour: { value: -0.12, patch: 0.2 }, armourDark: { value: -0.14 }, frame: { value: -0.12 } };
+const METAL = { all: LOOK, armour: { value: -0.14, patch: 0.3 }, armourDark: { value: -0.16 }, frame: { value: -0.16 }, glow: { core: 1 } };
+
+/** Gloves, guns and everything they do. Add `root` to a view-space scene in decimetres. */
+export class Hands {
+  readonly root = new THREE.Group();
+  /** Hidden while the player is in a titan. */
+  readonly flash = new MuzzleFlash();
+  private readonly arms: Rig;
+  private readonly hatch: Rig;
+  private readonly guns = new Map<GunId, Rig>();
+  private readonly right: Arm;
+  private readonly left: Arm;
+  private readonly cable: THREE.Mesh;
+  private accent: THREE.ColorRepresentation = 0x202020;
+  private gun: GunId | null = null;
+  /** 1 = gun up, 0 = below the screen. */
+  private raised = 0;
+  private time = 0;
+  private step = 0;
+  private seen = false;
+  private lastYaw = 0;
+  private lastPitch = 0;
+  private readonly motion: GunMotion = { sinceShot: 99, shots: 0, reload: -1, charge: 0 };
+  private readonly swayX = new Spring(13, 0.75);
+  private readonly swayY = new Spring(13, 0.75);
+  private readonly back = new Spring(24, 0.62);
+  private readonly climb = new Spring(17, 0.6);
+  private readonly roll = new Spring(15, 0.55);
+  private readonly drop = new Spring(14, 0.5);
+  private readonly stance = new Float32Array(6);
+
+  constructor() {
+    const both = new Sketch();
+    drawArm(both, 'R');
+    drawArm(both, 'L');
+    this.arms = new Rig(both, GLOVE);
+    this.root.add(this.arms.root);
+    this.right = new Arm(this.arms, 'R');
+    this.left = new Arm(this.arms, 'L');
+    for (const id of Object.keys(GUNS) as GunId[]) {
+      const sketch = new Sketch();
+      GUNS[id].sketch(sketch);
+      const rig = new Rig(sketch, METAL);
+      rig.root.visible = false;
+      rig.root.rotation.order = 'YXZ';
+      this.guns.set(id, rig);
+      this.root.add(rig.root);
+    }
+    const hatch = new Sketch();
+    drawHatch(hatch);
+    this.hatch = new Rig(hatch, { all: LOOK, signal: { core: 1 } });
+    this.hatch.root.visible = false;
+    this.root.add(this.hatch.root);
+    const wire = new THREE.CylinderGeometry(0.075, 0.075, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+    this.cable = new THREE.Mesh(wire, inkMaterial('armour', { ramp: 'hero' }));
+    this.cable.frustumCulled = false;
+    this.cable.visible = false;
+    this.root.add(this.cable, this.flash.root);
+    this.setAccent(null);
+  }
+
+  /** Shows everything until the next update, for loading. */
+  reveal(): void {
+    this.root.visible = this.hatch.root.visible = this.cable.visible = true;
+    this.guns.forEach((g) => (g.root.visible = true));
+  }
+
+  /** Colour of the light strip on every gun: the element of the gun boon, or null for off. */
+  setAccent(color: THREE.ColorRepresentation | null): void {
+    this.accent = color ?? 0x1a1a1a;
+    this.guns.forEach((g) => setInkColor(g.materials.get('glow'), this.accent));
+    this.flash.setColor(color ?? 0xff8a3a);
+  }
+
+  /** One shot. `strength` scales the kick, for example with a bow's charge. */
+  fire(strength = 1): void {
+    const def = this.gun && GUNS[this.gun];
+    if (!def) return;
+    this.motion.sinceShot = 0;
+    this.motion.shots++;
+    this.back.v += def.kick.back * 34 * strength;
+    this.climb.v += def.kick.climb * 24 * strength;
+    this.roll.v += def.kick.roll * 22 * strength * (this.motion.shots % 2 ? 1 : -0.7);
+    if (def.flash > 0) this.flash.pop(def.flash);
+  }
+
+  /** Dip after a landing, 0..1. */
+  land(strength: number): void {
+    this.drop.v -= 9 * strength;
+  }
+
+  /** Muzzle in view space, decimetres. */
+  muzzle(out: THREE.Vector3): THREE.Vector3 {
+    const rig = this.gun && this.guns.get(this.gun);
+    if (!rig) return out.set(1.5, -1.5, -6);
+    return out.set(...GUNS[this.gun].muzzle).applyMatrix4(rig.root.matrix);
+  }
+
+  update(dt: number, i: HandsInput): void {
+    if (!this.seen) {
+      this.seen = true;
+      this.gun = i.gun;
+      this.raised = 1;
+      this.lastYaw = i.yaw;
+      this.lastPitch = i.pitch;
+    }
+    this.time += dt;
+    const m = this.motion;
+    m.sinceShot += dt;
+    m.reload = i.reload ?? -1;
+    m.charge = i.charge;
+
+    // The gun goes down for a swap or when both hands are needed, and comes up again after
+    const wantDown = i.rip !== null || i.gun !== this.gun;
+    this.raised = THREE.MathUtils.clamp(this.raised + (wantDown ? -dt / 0.13 : dt / 0.2), 0, 1);
+    if (this.raised === 0 && i.gun !== this.gun) {
+      this.gun = i.gun;
+      m.sinceShot = 99;
+    }
+
+    const turn = dt > 0 ? 1 / Math.max(dt, 1 / 240) : 0;
+    const dYaw = Math.atan2(Math.sin(i.yaw - this.lastYaw), Math.cos(i.yaw - this.lastYaw)) * turn;
+    const dPitch = (i.pitch - this.lastPitch) * turn;
+    this.lastYaw = i.yaw;
+    this.lastPitch = i.pitch;
+    const sx = this.swayX.step(THREE.MathUtils.clamp(dYaw * 0.055, -0.3, 0.3), dt);
+    const sy = this.swayY.step(THREE.MathUtils.clamp(-dPitch * 0.055, -0.25, 0.25), dt);
+    const kick = this.back.step(0, dt), climb = this.climb.step(0, dt), roll = this.roll.step(0, dt), dip = this.drop.step(0, dt);
+    const stance = STANCE[i.move], ease = 1 - Math.exp(-dt * 11);
+    for (let n = 0; n < 6; n++) this.stance[n] += (stance[n] * (i.reload !== null ? 0.35 : 1) - this.stance[n]) * ease;
+    const st = this.stance;
+
+    const grounded = i.move === 'stand' || i.move === 'sprint' || i.move === 'wallLeft' || i.move === 'wallRight';
+    const pace = grounded ? Math.min(i.speed / 9, 1.3) : 0;
+    this.step += dt * (4 + i.speed * 0.95) * (pace > 0.05 ? 1 : 0);
+    const bobX = Math.cos(this.step) * 0.17 * pace, bobY = -Math.abs(Math.sin(this.step)) * 0.2 * pace;
+    const breath = Math.sin(this.time * 1.7) * 0.035, drift = Math.sin(this.time * 0.9) * 0.025;
+
+    const def = this.gun && GUNS[this.gun];
+    for (const [id, rig] of this.guns) rig.root.visible = id === this.gun && this.raised > 0;
+    let reach: Grasp | null = null;
+    const low = 1 - this.raised * this.raised * (3 - 2 * this.raised);
+    // Reloads bring the gun up and in, so the busy hand is on screen
+    const work = m.reload >= 0 && this.gun !== 'bow' ? track(m.reload, [[0, 0], [0.12, 1], [0.86, 1], [1, 0]]) : 0;
+    const rig = def && this.guns.get(this.gun);
+    if (def) {
+      reach = def.move?.(rig, m) ?? null;
+      const { at, turn: t } = def.hold;
+      rig.root.position.set(
+        at[0] + st[0] + bobX + sx * 2.2 + drift - work * 0.5,
+        at[1] + st[1] + bobY + breath + sy * 2.2 + dip * 0.6 - low * 4.5 + work * 0.62,
+        at[2] + st[2] + kick,
+      );
+      rig.root.rotation.set(
+        -(t[0] + st[3] + sy * 0.55 + climb + work * 0.34 - low * 0.9),
+        Math.PI + t[1] + st[4] + sx * 0.6 + work * 0.2 + low * 0.3,
+        -(t[2] + st[5] + roll + sx * 0.5 - work * 0.42 + bobX * 0.12),
+      );
+      rig.root.updateMatrix();
+    }
+
+    // Right hand
+    const R = this.right, L = this.left;
+    const ripping = i.rip !== null;
+    this.hatch.root.visible = ripping;
+    if (ripping) this.poseHatch(i.rip);
+    let curlR: Curl = CURLS.open, curlL: Curl = CURLS.open, elbowR = ELBOW.R, elbowL = ELBOW.L;
+    if (ripping) {
+      R.begin('rip', dt, 0.12);
+      this.hold(R, this.hatch.bone('hatch'), HATCH_GRASP.R);
+      curlR = CURLS.grip;
+      elbowR = HATCH_ELBOW.R;
+    } else if (def) {
+      R.begin('gun', dt, 0.18);
+      this.hold(R, rig.root, def.right);
+      curlR = CURLS[def.right.curl];
+    } else {
+      R.begin('empty', dt, 0.25);
+      this.idle(R, 1, bobX, bobY + breath, i.move === 'sprint' ? pace : 0);
+    }
+
+    // Left hand: the busiest job wins
+    if (ripping) {
+      L.begin('rip', dt, 0.12);
+      this.hold(L, this.hatch.bone('hatch'), HATCH_GRASP.L);
+      curlL = CURLS.grip;
+      elbowL = HATCH_ELBOW.L;
+    } else if (i.grapple !== null) {
+      L.begin('grapple', dt, 0.07);
+      const g = i.grapple;
+      L.pos.set(
+        track(g, [[0, -3.0], [0.3, -2.6], [0.55, -1.15], [1, -1.3]]) + sx * 2,
+        track(g, [[0, -1.6], [0.3, -1.2], [0.55, -0.55], [1, -0.75]]) + bobY + sy * 2,
+        track(g, [[0, -2.6], [0.3, -2.2], [0.55, -6.2], [1, -5.4]]),
+      );
+      wristRotation(L.quat, [0.12, 0.16, -1], [0.35, -1, -0.1], 'L');
+      curlL = g < 0.35 ? CURLS.fist : CURLS.open;
+      elbowL = [-3.4, -3.6, 0.2];
+    } else if (i.move === 'wallLeft' && !reach) {
+      L.begin('wall', dt, 0.16);
+      L.pos.set(-3.1 + bobX * 0.6, -0.3 + bobY * 1.5, -4.4 + Math.sin(this.step) * 0.35 * pace);
+      wristRotation(L.quat, [-0.45, 0.75, -0.6], [-1, -0.1, 0.35], 'L');
+      elbowL = [-3.6, -4.6, 0.6];
+    } else if (def) {
+      const g = reach ?? def.left;
+      L.begin(reach ? 'busy' : 'gun', dt, reach && this.gun !== 'bow' ? 0.1 : 0.16);
+      this.hold(L, rig.root, g);
+      curlL = CURLS[g.curl];
+      elbowL = def.elbow ?? ELBOW.L;
+    } else {
+      L.begin('empty', dt, 0.25);
+      this.idle(L, -1, bobX, bobY + breath, i.move === 'sprint' ? pace : 0);
+    }
+    R.finish(curlR, elbowR, dt);
+    L.finish(curlL, elbowL, dt);
+    this.poseCable(i);
+
+    if (def) this.muzzle(this.flash.root.position);
+    this.flash.update(dt);
+  }
+
+  /** The same place on screen in this scene for a point in the world camera's view, and back. */
+  fovRatio = 1;
+
+  private hold(arm: Arm, on: THREE.Object3D, g: Grasp): void {
+    on.updateMatrix();
+    arm.pos.set(...g.at).applyMatrix4(on.matrix);
+    wristRotation(arm.quat, g.fingers, g.palm, arm.side).premultiply(on.quaternion);
+  }
+
+  private idle(arm: Arm, side: 1 | -1, bobX: number, bobY: number, run: number): void {
+    const swing = Math.sin(this.step) * run * side;
+    arm.pos.set(side * (2.5 - run * 0.4) + bobX, -2.3 + bobY + run * 0.7 + Math.max(0, swing) * 0.9, -4.0 - swing * 1.1);
+    wristRotation(arm.quat, [side * -0.35, 0.3 + run * 0.5, -1], [side * -1, run ? 0 : -0.5, 0], arm.side);
+  }
+
+  private poseHatch(t: number): void {
+    const b = this.hatch.bone('hatch');
+    const strain = track(t, [[0.12, 0], [0.7, 1], [0.78, 1], [0.84, 0]]);
+    const shake = strain * strain * 0.09;
+    const up = track(t, [[0.78, 0], [1, 1]]);
+    b.position.set(
+      Math.sin(this.time * 61) * shake,
+      track(t, [[0, -0.9], [0.15, -0.7], [0.75, 0.1]]) + up * 6.5 + Math.sin(this.time * 47) * shake,
+      -7.6 + strain * 0.5 + up * 3.2,
+    );
+    _e.set(track(t, [[0, 0.75], [0.75, 0.42]]) - up * 1.7, 0, Math.sin(this.time * 53) * shake * 0.4);
+    b.quaternion.setFromEuler(_e);
+    b.updateMatrix();
+  }
+
+  private poseCable(i: HandsInput): void {
+    const hook = this.arms.bone('hook'), out = i.grapple !== null && i.grapple > 0.45;
+    hook.scale.setScalar(out ? 0 : 1);
+    this.cable.visible = out && i.hook !== null;
+    if (!this.cable.visible) return;
+    const fore = this.arms.bone('Lfore');
+    fore.updateMatrix();
+    this.cable.position.set(...HOOK_AT).applyMatrix4(fore.matrix);
+    _x.copy(i.hook).multiplyScalar(UNITS_PER_METRE);
+    _x.x *= this.fovRatio;
+    _x.y *= this.fovRatio;
+    this.cable.scale.set(1, 1, this.cable.position.distanceTo(_x));
+    this.cable.lookAt(_x);
+  }
+
+  dispose(): void {
+    this.root.removeFromParent();
+    this.arms.dispose();
+    this.hatch.dispose();
+    this.guns.forEach((g) => g.dispose());
+    this.cable.geometry.dispose();
+    (this.cable.material as THREE.Material).dispose();
+    this.flash.dispose();
+  }
+}
+
+// On the hatch: fingers hooked over its far edge from both sides
+const HATCH_GRASP: Record<Side, Grasp> = {
+  R: { at: [2.95, -0.75, 0.9], fingers: [-0.15, 1, -0.25], palm: [-1, 0, 0], curl: 'grip' },
+  L: { at: [-2.95, -0.75, 0.9], fingers: [0.15, 1, -0.25], palm: [1, 0, 0], curl: 'grip' },
+};
+
+/** A gun on its own, for doors, racks and menus. In decimetres, +Z forward. */
+export function gunModel(id: GunId): Rig {
+  const sketch = new Sketch();
+  GUNS[id].sketch(sketch);
+  const rig = new Rig(sketch, METAL);
+  GUNS[id].move?.(rig, { sinceShot: 99, shots: 0, reload: -1, charge: 0 });
+  return rig;
+}

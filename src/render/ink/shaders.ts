@@ -3,6 +3,12 @@
 // G-buffer layout (one scene pass, two RGBA8 targets plus depth):
 //   0: rgb = flat sRGB colour, a = outline strength (fades with fog)
 //   1: rg = octahedral view normal, b = object id hash, a = surface class
+/**
+ * The slice of the depth buffer kept for the foreground (hands or cockpit). It is
+ * always in front of the world, and the world's depth survives for its outlines.
+ */
+export const FRONT_DEPTH = 0.05;
+
 export const SurfaceClass = { sky: 0, glass: 30, scenery: 60, enemy: 120, hero: 160, signal: 210, glow: 255 } as const;
 
 const noise = /* glsl */ `
@@ -80,9 +86,9 @@ export const inkVertex = /* glsl */ `
 #include <shadowmap_pars_vertex>
 
 uniform float uSalt;
-#ifdef INK_PARTS
-attribute float inkPart;
-#endif
+uniform float uParts;
+uniform bool uAnchorObject;
+attribute float inkPart; // reads as 0 where the geometry has none
 
 varying vec3 vViewPos;
 varying vec3 vWorldPos;
@@ -120,15 +126,15 @@ void main() {
   vWorldPos = worldPosition.xyz;
   vNormalV = transformedNormal;
 
-  #ifdef INK_ANCHOR_OBJECT
+  if (uAnchorObject) {
     // Rest pose, so dots stay glued to a moving or skinned body.
     vec3 scale = vec3(length(place[0].xyz), length(place[1].xyz), length(place[2].xyz));
     vAnchor = position * scale;
     vAnchorN = normal / scale;
-  #else
+  } else {
     vAnchor = worldPosition.xyz;
     vAnchorN = transformNormalByInverseViewMatrix(transformedNormal, viewMatrix);
-  #endif
+  }
 
   vInstance = vec3(1.0);
   #ifdef USE_INSTANCING_COLOR
@@ -136,10 +142,7 @@ void main() {
   #endif
   vMapUv = uv;
 
-  float part = uSalt;
-  #ifdef INK_PARTS
-    part += inkPart * 0.3719;
-  #endif
+  float part = uSalt + inkPart * uParts * 0.3719;
   vId = fract(sin(dot(place[3].xyz, vec3(12.9898, 78.233, 37.719)) + part * 91.7) * 4375.85);
 }`;
 
@@ -169,9 +172,15 @@ uniform float uDotSize;
 uniform float uClass;
 uniform float uTime;
 uniform float uCore;
-#ifdef INK_MAP
+uniform bool uFlat;
 uniform sampler2D uMap;
-uniform float uMapStrength;
+uniform float uMapStrength; // 0 = no map
+#ifdef INK_SCREEN
+uniform float uSignal;   // 0 = static, 1 = clean picture
+uniform float uLines;    // scan lines down the screen
+#endif
+#ifdef INK_CRACK
+uniform float uDamage;
 #endif
 
 varying vec3 vViewPos;
@@ -182,6 +191,8 @@ varying vec3 vAnchorN;
 varying vec3 vInstance;
 varying vec2 vMapUv;
 flat varying float vId;
+
+const float CLASS_SCENERY = ${(SurfaceClass.scenery / 255).toFixed(4)};
 
 ${noise}
 ${halftone}
@@ -234,16 +245,19 @@ vec2 inkShadow(float streak) {
 #endif
 
 void main() {
-  #ifdef INK_FLAT
-    vec3 N = normalize(cross(dFdx(vViewPos), dFdy(vViewPos)));
-    vec3 AN = cross(dFdx(vAnchor), dFdy(vAnchor));
-  #else
-    vec3 N = normalize(vNormalV);
-    #ifdef DOUBLE_SIDED
-      N *= gl_FrontFacing ? 1.0 : -1.0;
-    #endif
-    vec3 AN = vAnchorN;
+  #ifdef INK_CRACK
+    // uv.x = the damage at which this bit of glass breaks, uv.y = dot coverage, 1 for a crack line.
+    if (uDamage <= vMapUv.x) discard;
   #endif
+  vec3 N = normalize(vNormalV);
+  #ifdef DOUBLE_SIDED
+    N *= gl_FrontFacing ? 1.0 : -1.0;
+  #endif
+  vec3 AN = vAnchorN;
+  if (uFlat) {
+    N = normalize(cross(dFdx(vViewPos), dFdy(vViewPos)));
+    AN = cross(dFdx(vAnchor), dFdy(vAnchor));
+  }
   vec3 V = normalize(-vViewPos);
   float dist = length(vViewPos);
 
@@ -260,15 +274,43 @@ void main() {
 
   vec3 col;
   float lineStrength = 1.0;
+  float cls = uClass;
 
   #if defined(INK_GLOW)
     // Two flat tones: a hot core facing the viewer and the element colour.
     vec3 base = uColor * inkEncode(vInstance);
-    col = mix(base, mix(base, vec3(1.0), 0.8), step(uCore, dot(N, V)));
+    float lit = step(0.5, max(base.r, max(base.g, base.b)));
+    col = mix(base, mix(base, vec3(1.0), mix(0.25, 0.8, lit)), step(uCore, dot(N, V)));
+    cls = mix(CLASS_SCENERY, uClass, lit); // a lamp that is off is plain coloured plastic
+  #elif defined(INK_SCREEN)
+    // A broken television printed in three inks: black, the element colour and paper.
+    float tick = floor(uTime * 14.0);
+    float loss = 1.0 - uSignal;
+    vec2 p = vMapUv;
+    float strip = floor(p.y * 16.0 + tick * 0.37);
+    float torn = step(0.965 - 0.55 * loss, inkHash(vec2(strip, tick)));
+    p.x += torn * (inkHash(vec2(tick, strip)) - 0.5) * (0.12 + 0.5 * loss);
+    float sweep = fract(p.y * 0.8 + uTime * 0.23);
+    p.x += 0.02 * smoothstep(0.93, 1.0, sweep);
+    float lum = dot(texture(uMap, clamp(p, 0.0, 1.0)).rgb, vec3(0.3, 0.59, 0.11));
+    float snow = inkHash(floor(vMapUv * vec2(64.0, 56.0)) + tick * 7.13);
+    lum = mix(lum, snow * snow * 0.85, clamp(loss * 1.15, 0.0, 1.0)) + 0.07 * smoothstep(0.9, 1.0, sweep);
+    float beam = fract(vMapUv.y * uLines);
+    float thin = clamp(1.0 - fwidth(vMapUv.y * uLines) * 1.6, 0.0, 1.0); // no moire on a small screen
+    lum -= 0.13 * thin * step(0.55, beam);
+    float aa = fwidth(lum) * 0.7 + 0.015;
+    col = mix(uFogColor * 0.05, uColor * 0.5, smoothstep(0.24 - aa, 0.24 + aa, lum));
+    col = mix(col, uColor, smoothstep(0.47 - aa, 0.47 + aa, lum));
+    col = mix(col, mix(uColor, vec3(1.0), 0.75), smoothstep(0.93 - aa, 0.93 + aa, lum));
+  #elif defined(INK_CRACK)
+    bool line = vMapUv.y > 0.995;
+    if (!line && inkPrint(D, vMapUv.y) < 0.5) discard;
+    // The tip of a growing crack is still fresh, so it prints white.
+    col = mix(uColor, uKey, line ? 0.55 + 0.45 * step(uDamage - 0.05, vMapUv.x) : 0.0);
   #elif defined(INK_SIGNAL)
     // Pure magenta with a hot pink light on top that pulses in size, never in hue.
     float beat = 0.5 + 0.5 * sin(uTime * 5.0);
-    col = mix(uColor, uColorHot, step(0.9 - 0.08 * beat, dot(N, normalize(V + vec3(0.0, 0.9, 0.0)))));
+    col = mix(uColor, uColorHot, step(0.9 - 0.08 * beat, dot(N, normalize(V + vec3(0.0, 0.9, 0.0)))) * step(uCore, 0.99));
   #else
     float streak = inkStreak(uv, unitsPerPixel);
     float nl = 0.0;
@@ -285,10 +327,10 @@ void main() {
       sh *= smoothstep(0.02, 0.14, dot(N, directionalLights[0].direction));
     #endif
     float tone = 0.5 + 0.5 * nl + uValue;
-    #ifdef INK_MAP
+    if (uMapStrength > 0.0) {
       vec3 tex = inkEncode(texture(uMap, vMapUv).rgb);
       tone += (dot(tex, vec3(0.3, 0.59, 0.11)) - 0.5) * uMapStrength;
-    #endif
+    }
     float worn = inkNoise(uv * 0.11 + 7.0) * 0.65 + inkNoise(uv * 0.31) * 0.35;
     tone += (worn - 0.5 + (streak - 0.5) * 0.35 * uHatch) * uPatch;
 
@@ -341,7 +383,7 @@ void main() {
   #endif
 
   gColor = vec4(col, lineStrength);
-  gInfo = vec4(inkOct(N), vId * 0.98 + 0.01, uClass);
+  gInfo = vec4(inkOct(N), vId * 0.98 + 0.01, cls);
 }`;
 
 export const fullscreenVertex = /* glsl */ `
@@ -418,7 +460,8 @@ void main() {
 export const compositeFragment = /* glsl */ `
 uniform sampler2D tColor, tInfo, tDepth, tHalo;
 uniform vec2 uTexel;
-uniform vec2 uInvZ;      // 1/z = x - y * depth
+uniform vec2 uInvZ;      // 1/z = x - y * depth, in metres
+uniform vec2 uInvZFront; // the same for the foreground, which has its own camera
 uniform float uPixel, uLine, uKeyWidth, uMisregister, uHalo, uContrast;
 uniform vec3 uLineColor, uLineOnInk, uKey;
 varying vec2 vUv;
@@ -430,7 +473,16 @@ vec3 unOct(vec2 e) {
   n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t);
   return normalize(n);
 }
-float invZ(vec2 p) { return uInvZ.x - uInvZ.y * texture2D(tDepth, p).r; }
+float invZ(vec2 p) {
+  const float SPLIT = ${FRONT_DEPTH.toFixed(3)};
+  float d = texture2D(tDepth, p).r;
+  return d < SPLIT ? uInvZFront.x - uInvZFront.y * d / SPLIT : uInvZ.x - uInvZ.y * (d - SPLIT) / (1.0 - SPLIT);
+}
+// The foreground is in front of the world whatever its distance.
+bool isNearer(vec2 p, float z0, bool front) {
+  bool f = texture2D(tDepth, p).r < ${FRONT_DEPTH.toFixed(3)};
+  return f != front ? f : 1.0 / invZ(p) < z0 + 0.4;
+}
 bool isGlass(float c) { return c > 0.06 && c < 0.18; }
 bool isSubject(float c) { return c > 0.4 && c < 0.9; } // enemy, hero, signal
 
@@ -480,13 +532,14 @@ void main() {
 
   // Halo: bare paper around the contour of anything that matters.
   float near = 0.0, halo = 0.0;
+  bool front = texture2D(tDepth, vUv).r < ${FRONT_DEPTH.toFixed(3)};
   if (!subject && !glow && uContrast > 0.0) {
     for (int i = 0; i < 12; i++) {
       float a = float(i) * 0.5235988;
       vec2 dir = vec2(cos(a), sin(a)) * uPixel * uTexel;
       vec2 p1 = vUv + dir * uLine * 1.5, p2 = vUv + dir * (uLine * 1.5 + uKeyWidth);
-      if (isSubject(texture2D(tInfo, p1).a) && 1.0 / invZ(p1) < z0 + 0.4) near = 1.0;
-      if (isSubject(texture2D(tInfo, p2).a) && 1.0 / invZ(p2) < z0 + 0.4) halo = 1.0;
+      if (isSubject(texture2D(tInfo, p1).a) && isNearer(p1, z0, front)) near = 1.0;
+      if (isSubject(texture2D(tInfo, p2).a) && isNearer(p2, z0, front)) halo = 1.0;
     }
   }
 
@@ -500,7 +553,7 @@ void main() {
 
   vec4 h = texture2D(tHalo, vUv);
   if (info.a < 0.75) {
-    float a = smoothstep(0.04, 0.5, h.a) * uHalo;
+    float a = smoothstep(0.04, 0.5, h.a) * uHalo * (subject ? 0.5 : 1.0); // the shape of a body matters more than its glow
     col = mix(col, h.rgb / max(h.a, 1e-3), a * (1.0 - 0.65 * max(near, line)));
   }
   gl_FragColor = vec4(col, 1.0);
