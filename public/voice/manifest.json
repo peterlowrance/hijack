@@ -554,6 +554,51 @@
    "text": "Dash into a burning enemy and they explode! Keep up, Cinder!",
    "seconds": 5.1,
    "bytes": 173108
+  },
+  "duo-fire-overdrive-cinder": {
+   "text": "Dash through a burning enemy and it explodes, dear. Redline, do slow down!",
+   "seconds": 5.1,
+   "bytes": 110217
+  },
+  "duo-frost-magnet-whiteout": {
+   "text": "Shoot a frozen soldier and he flies off like a bowling ball. Lodestone's idea.",
+   "seconds": 5.1,
+   "bytes": 109522
+  },
+  "duo-frost-magnet-lodestone": {
+   "text": "Whiteout, stop complaining! Frozen soldiers make great bowling balls. Hit one and see!",
+   "seconds": 5.2,
+   "bytes": 108090
+  },
+  "duo-frost-overdrive-redline": {
+   "text": "Kill enemies fast and everyone nearby freezes! Not you, so keep running!",
+   "seconds": 5.2,
+   "bytes": 186049
+  },
+  "duo-frost-overdrive-whiteout": {
+   "text": "Kill a few enemies quickly and the others nearby freeze. If only Redline would.",
+   "seconds": 5.2,
+   "bytes": 109513
+  },
+  "duo-frost-shock-static": {
+   "text": "Frozen enemies shoot lightning at their friends now! Whiteout's ice, my fireworks!",
+   "seconds": 5.1,
+   "bytes": 145092
+  },
+  "duo-frost-shock-whiteout": {
+   "text": "Enemies you freeze now zap the ones nearby. Static made my ice noisy.",
+   "seconds": 5.2,
+   "bytes": 110852
+  },
+  "duo-magnet-overdrive-lodestone": {
+   "text": "Right after a dash, bullets bounce back at enemies! I'd have kept them, Redline!",
+   "seconds": 5.2,
+   "bytes": 112822
+  },
+  "duo-magnet-overdrive-redline": {
+   "text": "Dash, and bullets bounce right back at enemies! Lodestone wanted to keep them!",
+   "seconds": 5.1,
+   "bytes": 171105
   }
  }
 }
