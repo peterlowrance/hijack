@@ -37,6 +37,147 @@
           "gain": 1.0
         }
       }
+    },
+    "refinery": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "bars": 48,
+      "loopStart": 0,
+      "loopEnd": 96.0,
+      "intensities": {
+        "explore": {
+          "file": "refinery-explore.ogg",
+          "gain": 1.0
+        },
+        "fight": {
+          "file": "refinery-fight.ogg",
+          "gain": 1.0
+        },
+        "rampage": {
+          "file": "refinery-rampage.ogg",
+          "gain": 1.0
+        }
+      }
+    },
+    "skycity": {
+      "bpm": 160,
+      "beatsPerBar": 4,
+      "bars": 64,
+      "loopStart": 0,
+      "loopEnd": 96.0,
+      "intensities": {
+        "explore": {
+          "file": "skycity-explore.ogg",
+          "gain": 1.0
+        },
+        "fight": {
+          "file": "skycity-fight.ogg",
+          "gain": 1.0
+        },
+        "rampage": {
+          "file": "skycity-rampage.ogg",
+          "gain": 1.0
+        }
+      }
+    },
+    "graveyard": {
+      "bpm": 90,
+      "beatsPerBar": 4,
+      "bars": 36,
+      "loopStart": 0,
+      "loopEnd": 96.0,
+      "intensities": {
+        "explore": {
+          "file": "graveyard-explore.ogg",
+          "gain": 1.0
+        },
+        "fight": {
+          "file": "graveyard-fight.ogg",
+          "gain": 1.0
+        },
+        "rampage": {
+          "file": "graveyard-rampage.ogg",
+          "gain": 1.0
+        }
+      }
+    },
+    "distiller": {
+      "bpm": 128,
+      "beatsPerBar": 4,
+      "bars": 48,
+      "loopStart": 0,
+      "loopEnd": 90.0,
+      "intensities": {
+        "fight": {
+          "file": "distiller-fight.ogg",
+          "gain": 1.0
+        },
+        "rampage": {
+          "file": "distiller-rampage.ogg",
+          "gain": 1.0
+        }
+      }
+    },
+    "stormcaller": {
+      "bpm": 200,
+      "beatsPerBar": 4,
+      "bars": 80,
+      "loopStart": 0,
+      "loopEnd": 96.0,
+      "intensities": {
+        "fight": {
+          "file": "stormcaller-fight.ogg",
+          "gain": 1.0
+        },
+        "rampage": {
+          "file": "stormcaller-rampage.ogg",
+          "gain": 1.0
+        }
+      }
+    },
+    "colossus": {
+      "bpm": 100,
+      "beatsPerBar": 4,
+      "bars": 40,
+      "loopStart": 0,
+      "loopEnd": 96.0,
+      "intensities": {
+        "fight": {
+          "file": "colossus-fight.ogg",
+          "gain": 1.0
+        },
+        "rampage": {
+          "file": "colossus-rampage.ogg",
+          "gain": 1.0
+        },
+        "breakdown": {
+          "file": "colossus-breakdown.ogg",
+          "gain": 1.0
+        }
+      }
+    },
+    "title": {
+      "bpm": 96,
+      "beatsPerBar": 4,
+      "bars": 32,
+      "loopStart": 0,
+      "loopEnd": 80.0,
+      "intensities": {
+        "explore": {
+          "file": "title-explore.ogg",
+          "gain": 1.0
+        }
+      }
+    }
+  },
+  "stings": {
+    "victory": {
+      "file": "victory.ogg",
+      "gain": 1.0
+    },
+    "defeat": {
+      "file": "defeat.ogg",
+      "gain": 1.0
     }
   }
 }
