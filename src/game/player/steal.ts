@@ -13,7 +13,7 @@ import { Btn, type InputFrame } from '../input';
 import { callOff } from '../titan/body';
 import { jumped, refill, setMode, show, toFoot } from './mode';
 import { forget, pressed, take } from './press';
-import type { PlayerMode } from './state';
+import type { Climb, PlayerMode } from './state';
 import { PILOT as P } from './tuning';
 
 const defOf = (t: Actor) => Content.titans.get(t.def);
@@ -53,6 +53,29 @@ export function latch(w: World, titan: Actor): void {
   setMode(w, { k: 'latched', titan, rip: 0, need: ticks(P.rip * stat(p.holder, 'rip.time')), sure: false });
 }
 
+/** From the ground it is up over the knee first. The one press does all of it. */
+function startClimb(w: World, t: Actor): void {
+  const { player: p } = w, m = p.mode, { pos } = p.pilot;
+  if (m.k !== 'latched' || !canSteal(w, t) || grip(t).y - pos.y < 1.2) return;
+  // Round the outside of it when you start from behind.
+  const front = outward(t), from = sub(pos, t.pos), l = Math.hypot(from.x, from.z) || 1, ahead = (from.x * front.x + from.z * front.z) / l, side = from.x * front.z - from.z * front.x < 0 ? -1 : 1;
+  const round = ahead < 0.3, x = round ? front.z * side + front.x * 0.3 : front.x + (from.x / l) * 0.7, z = round ? -front.x * side + front.z * 0.3 : front.z + (from.z / l) * 0.7, k = Math.hypot(x, z) || 1;
+  m.climb = { since: w.tick, from, knee: vec((x / k) * (t.radius + 0.55), t.height * 0.27, (z / k) * (t.radius + 0.55)) };
+  forget(w, Btn.use);
+  seize(w, t, m);
+  show(w, 'climb', P.climbTicks);
+}
+/** One tick of it: two leaps, each of them quick off the mark. Returns false once you are at the hatch. */
+function climbing(w: World, t: Actor, c: Climb): boolean {
+  const { pilot: b } = w.player, age = w.tick - c.since, first = age < P.kneeAt, top = sub(grip(t), t.pos);
+  if (age === P.kneeAt) out(w, { t: 'climb', who: b.id, stage: 'knee' });
+  if (age >= P.climbTicks) { out(w, { t: 'climb', who: b.id, stage: 'hatch' }); return false; }
+  const u = first ? age / P.kneeAt : (age - P.kneeAt) / (P.climbTicks - P.kneeAt), k = 1 - (1 - u) ** 2, a = first ? c.from : c.knee, z = first ? c.knee : top;
+  set(b.pos, add(add(t.pos, lerp(a, z, k)), vec(0, Math.sin(Math.PI * u) * (first ? 0.55 : 0.35))));
+  set(b.vel, t.vel);
+  return true;
+}
+
 /** What E would do on foot: climb on, or start on a boss part. */
 export type Reach = { titan: Actor } | { boss: Actor; part: string; at: Vec };
 export function inReach(w: World): Reach | null {
@@ -60,8 +83,8 @@ export function inReach(w: World): Reach | null {
   for (const a of w.actors) {
     if (a.boss?.wreck) for (const { part, at } of a.boss.wreck) if (dist(me, at) <= P.partReach) return { boss: a, part, at };
     if (!canGrab(w, a)) continue;
-    // A kneeling titan can be climbed from the ground.
-    const beside = w.tick < a.kneelUntil && Math.hypot(a.pos.x - me.x, a.pos.z - me.z) <= a.radius + 2.6 && Math.abs(a.pos.y - pilot.pos.y) < a.height;
+    // A stunned titan can be climbed from the ground, if nothing is in between.
+    const beside = canSteal(w, a) && Math.hypot(a.pos.x - me.x, a.pos.z - me.z) <= a.radius + P.climbReach && Math.abs(a.pos.y - pilot.pos.y) < a.height * 0.6 && w.solids.clear(me, add(a.pos, vec(0, a.height * 0.5)));
     if (beside || dist(me, hatchOf(a)) <= P.reach) return { titan: a };
   }
   return null;
@@ -72,7 +95,10 @@ export function startRip(w: World): boolean {
   if (!pressed(w, Btn.use, P.buffer) || w.player.pilot.status.has('frozen')) return false;
   const to = inReach(w);
   if (!to) return false;
-  if ('titan' in to) latch(w, to.titan);               // the press stays, and starts the rip next tick
+  if ('titan' in to) {
+    latch(w, to.titan);                                // the press stays, and starts the rip next tick
+    startClimb(w, to.titan);
+  }
   else grabPart(w, to);
   return true;
 }
@@ -95,6 +121,10 @@ export function stepLatched(w: World, f: InputFrame): void {
   const t = m.titan;
   b.tow = null;                                        // both hands are on the titan
   if (!t.alive || t.team === b.team) { b.vel = add(t.vel, vec(0, P.climbHop)); offTheWall(w, t); return toFoot(w); }
+  if (m.climb) {
+    if (climbing(w, t, m.climb)) return;
+    m.climb = null; own.slack = vec();
+  }
   own.slack = scale(own.slack, 0.7);
   set(b.pos, add(grip(t), own.slack));
   set(b.vel, t.vel);
@@ -120,7 +150,7 @@ export function stepLatched(w: World, f: InputFrame): void {
 
 /** From the first pull it is yours: it cannot get up, blow up or be shot from under you, and nobody can hurt you. */
 function seize(w: World, t: Actor, m: Extract<PlayerMode, { k: 'latched' }>): void {
-  const { pilot } = w.player, end = w.tick + Math.max(0, m.need - m.rip) + 1;
+  const { pilot } = w.player, end = w.tick + Math.max(0, m.need - m.rip) + (m.climb ? P.climbTicks : 0) + 2;
   m.sure = true;
   t.kneelUntil = Math.max(t.kneelUntil, end);
   t.safeUntil = Math.max(t.safeUntil, end);

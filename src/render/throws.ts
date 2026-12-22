@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { SimEvent } from '../game/core/events';
+import type { Finisher } from '../game/core/vocab';
 import type { WorldView } from '../game/core/world';
 import { playerBody } from './part';
 
@@ -7,6 +8,11 @@ import { playerBody } from './part';
 const FALLS = 18;
 /** From the seat nothing nearer than this many metres shows over the dash. */
 const BLIND = 9;
+
+/** Where each finisher sends them: on, to the left and up in metres per second, and turns a second. Null flattens them where they are. */
+const GLORY: Record<Finisher, readonly [number, number, number, number] | null> = {
+  punch: [16, 0, 4.5, 1.2], uppercut: [3.5, 0, 14, 2.2], throw: [5, 17, 5.5, 1.7], tear: [4, 7, 3, 2.5], stomp: null,
+};
 
 export interface Launch { from: THREE.Vector3; vel: THREE.Vector3; spin: number }
 type Died = Extract<SimEvent, { t: 'died' }>;
@@ -59,6 +65,14 @@ export function launch(ev: Died, w: WorldView, out: Launch): boolean {
     // A blade carries them off with it.
     if (ev.source?.startsWith('duelist')) vel.x += -way.z * (n % 2 ? 9 : -9), vel.z += way.x * (n % 2 ? 9 : -9);
     out.spin = 1.6;
+    return true;
+  }
+  if (ev.source === 'glory') {
+    const how = GLORY[w.player.glory?.move ?? 'punch'];
+    if (!how) return false;
+    const [on, aside, up, spin] = how, c = way.x, s = way.z;
+    vel.set(c * on + s * aside, up, s * on - c * aside);
+    out.spin = spin;
     return true;
   }
   if (ev.action !== 'gun') return false;

@@ -8,6 +8,9 @@ export const TITANS = ['minigun', 'railgun', 'furnace', 'artillery', 'duelist', 
 export const GUNS = ['shotgun', 'burst', 'handcannon', 'nailgun', 'grenade', 'bow'] as const;
 export const ENEMIES = ['grunt', 'shield', 'climber', 'rocket', 'drone', 'sniper'] as const;
 
+/** How a glory kill is done. Only looks different: from above it is a stomp, a drone is torn in two, and the rest take turns. */
+export type Finisher = 'punch' | 'uppercut' | 'throw' | 'stomp' | 'tear';
+
 export type Action = (typeof ACTIONS)[number];
 /** What dealt a blow. Ults and fists have no boons of their own. */
 export type BlowAction = Action | 'ult' | 'melee';

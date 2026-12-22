@@ -45,6 +45,8 @@ export interface Moment {
   titanAbout: boolean; stunnedAbout: boolean; rival: boolean;
   /** Somebody staggering is in front of you, close enough to grapple to. */
   dazed: boolean;
+  /** A stunned titan is so near that one press climbs it: the crosshair says so. */
+  steal: boolean;
   /** Your shots just bounced off a shield. */
   blocked: boolean;
   soldiers: boolean; soldiersAhead: boolean; soldiersUnderfoot: boolean;
@@ -133,7 +135,7 @@ const RULES: readonly Rule[] = [
   { ...STEAL_NEXT, until: 1 },
   ...GRAVE.map(threat),
   // Before anything about health: nobody shoots at you on a hatch, and inside you are safer still.
-  { id: 'stunned', keys: ['alt'], rip: true, where: 'foot', text: (m) => (m.titanAhead ? 'It is stunned! Grapple to it now' : 'It is stunned! Get closer and grapple to it'), until: 4, when: (m) => m.stunned },
+  { id: 'stunned', keys: ['alt'], rip: true, where: 'foot', text: (m) => (m.titanAhead ? 'It is stunned! Grapple to it now' : 'It is stunned! Get closer and grapple to it'), until: 4, when: (m) => m.stunned && !m.steal },
   { id: 'glory', keys: ['melee'], where: 'foot', lead: 'It is flashing!', text: 'Get close and finish it to heal', until: 4, when: (m) => m.dazed },
   { id: 'glory', keys: [], danger: true, where: 'foot', text: (m) => (m.soldiers ? 'Health low! Shoot a soldier until it flashes, then finish it up close to heal' : 'Health low! Take cover until more soldiers come. Finishing them heals you'), until: 6, when: (m) => m.healthLow && m.fighting },
   ...LESSER.map(threat),

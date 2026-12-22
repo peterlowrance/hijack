@@ -264,7 +264,7 @@ describe('bots', () => {
   }, 120_000);
   it('the average player steals titans and fires their ults with the code', () => {
     let stolen = 0, ults = 0;
-    for (let seed = 1; seed <= 4; seed++) { const { tally } = play('average', seed).g; ults += tally.ults; stolen += Object.values(tally.stolen).reduce((a, b) => a + b, 0); }
+    for (let seed = 1; seed <= 4; seed++) { const { tally } = play('average', seed, 270).g; ults += tally.ults; stolen += Object.values(tally.stolen).reduce((a, b) => a + b, 0); }
     expect(stolen).toBeGreaterThan(4);
     expect(ults).toBeGreaterThan(1);
   }, 120_000);

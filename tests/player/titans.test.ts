@@ -123,12 +123,12 @@ describe('ripping the hatch', () => {
     p.tap('use').tick(12);
     expect(p.p.mode.k).toBe('foot');
   });
-  it('takes one press on a kneeling titan, from the ground, and under a second from hatch to seat', () => {
+  it('takes one press on a kneeling titan, from the ground: up over the knee, on to the hatch, and in', () => {
     const { p } = kneeling(), { torn, all } = timed(p);
-    expect(torn).toBeGreaterThanOrEqual(PILOT.rip * 60);
-    expect(torn).toBeLessThan(PILOT.rip * 60 + 4);
-    expect(all).toBeGreaterThanOrEqual(45);
-    expect(all).toBeLessThanOrEqual(52);
+    expect(torn).toBeGreaterThanOrEqual(PILOT.climbTicks + PILOT.rip * 60);
+    expect(torn).toBeLessThan(PILOT.climbTicks + PILOT.rip * 60 + 4);
+    expect(all - torn).toBe(PILOT.boardTicks);
+    expect(p.saw('climb').map((e) => e.stage)).toEqual(['knee', 'hatch']);
     expect(p.p.holder.chain).toBe(1);
     // In order: it strains, it gives, the pilot goes out, and only then are you in.
     expect(p.saw('hatch').map((e) => e.stage)).toEqual(['ripping', 'open', 'thrown']);
@@ -136,8 +136,21 @@ describe('ripping the hatch', () => {
   });
   it('Hot Wire skips the pulling: the hatch is off at once', () => {
     const { p } = kneeling('steal.overdrive'), { torn, all } = timed(p);
-    expect(torn).toBeLessThanOrEqual(3);
+    expect(torn).toBeLessThanOrEqual(PILOT.climbTicks + 3);
     expect(all).toBeLessThanOrEqual(timed(kneeling().p).all - 12);
+  });
+  it('the climb never goes through the titan, wherever you start, and nothing can stop it', () => {
+    for (const from of [vec(0, 0, -11), vec(0, 0, -19), vec(3.6, 0, -15), vec(-3, 0, -17.5)]) {
+      const p = play([], from), t = titan(p, vec(0, 0, -15));
+      stunned(p, t); t.kneelUntil = p.w.tick + 5;
+      p.tap('use').tick(2);
+      expect(p.p.mode).toMatchObject({ k: 'latched', sure: true });
+      let near = Infinity, high = 0;
+      p.until(() => p.p.mode.k === 'latched' && !p.p.mode.climb, 1, () => { near = Math.min(near, Math.hypot(p.me.pos.x, p.me.pos.z + 15)); high = Math.max(high, p.me.pos.y); });
+      expect(near, JSON.stringify(from)).toBeGreaterThan(t.radius * 0.5);
+      expect(high).toBeGreaterThan(2);
+      p.until(() => p.p.mode.k === 'titan', 2);
+    }
   });
   it('a titan about to get up, or to blow up, cannot do either once you pull', () => {
     for (const elite_ of [false, true]) {
@@ -151,7 +164,7 @@ describe('ripping the hatch', () => {
       expect(mode).toMatchObject({ k: 'latched', need: PILOT.rip * 60 });
       const hp = p.me.hp;
       strike(p.w, foe.holder, t, 5000); strike(p.w, foe.holder, p.me, 500);
-      p.until(() => p.p.mode.k === 'titan', 1);
+      p.until(() => p.p.mode.k === 'titan', 2);
       expect([p.me.alive, p.me.hp, t.alive]).toEqual([true, hp, true]);
       expect(t.doomAt - p.w.tick).toBeGreaterThan(150);
     }

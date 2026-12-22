@@ -5,7 +5,7 @@ import type { PlayerMode } from '../player/state';
 import type { WeakPoint } from '../boss/rig';
 import type { How, Kind, PartSlot } from './types';
 import type { Vec } from './vec';
-import type { BlowAction, Element, StatusId } from './vocab';
+import type { BlowAction, Element, Finisher, StatusId } from './vocab';
 
 /** What made it: a weapon, titan or upgrade id, or null when it is nothing with a name. Element decides colour and shape. */
 interface Made { by: number; source: string | null; element: Element | null }
@@ -51,7 +51,9 @@ export type SimEvent =
   /** The trigger was pulled on an empty gun. */
   | { t: 'dry'; who: number }
   /** F on foot: a punch, or the start of a glory kill. */
-  | { t: 'melee'; who: number; glory: boolean }
+  | { t: 'melee'; who: number; glory: Finisher | null }
+  /** A boot on the knee of a stunned titan, then hands on its hatch. */
+  | { t: 'climb'; who: number; stage: 'knee' | 'hatch' }
   /** Worn down and staggering: open to a glory kill. */
   | { t: 'dazed'; who: number; seconds: number }
   /** You grabbed a titan that is still up, and it threw you off. */

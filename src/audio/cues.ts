@@ -19,7 +19,7 @@ export interface AudioEvent {
   def?: string; source?: string | null; action?: string | null; aim?: Point; seconds?: number;
   /** For 'hatch' being ripped: how long the pull is. */
   ticks?: number;
-  lastInMag?: boolean; glory?: boolean; deflected?: boolean; strike?: number;
+  lastInMag?: boolean; glory?: string | null; deflected?: boolean; strike?: number;
 }
 
 export interface AudioWorld {
@@ -217,6 +217,7 @@ export class AudioCues {
       case 'eject': a.play('eject'); break;
       case 'dry': a.play('dry'); break;
       case 'melee': a.play('dash', { pitch: e.glory ? 0.8 : 1.3, gain: 0.7 }); break;
+      case 'climb': if (e.stage === 'knee') a.play('step_titan', { pitch: 1.5 }); else { a.play('grapple_attach'); a.play('land_titan', { gain: 0.5, pitch: 1.4 }); } break;
       case 'dazed': a.play('kneel', { at: where(e.who), pitch: 1.9, gain: 0.6 }); break;
       case 'shrugged': a.play('land_titan', { pitch: 1.2 }); a.play('hurt', { gain: 0.5 }); break;
       case 'grappleMiss': a.play('dry', { pitch: 1.4 }); break;

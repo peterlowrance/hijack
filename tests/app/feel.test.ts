@@ -53,7 +53,7 @@ describe('call-outs', () => {
   it('sends health from a glory kill, and only when some was won', () => {
     const { w, me, pilot } = scene(), reader = new FeatReader();
     pilot.hp = 50;
-    const finish = () => { w.player.glory = { target: add(w, 'trooper', vec(0, 0, -4), 5), since: 0 }; heal(w, me, 20, 'glory'); };
+    const finish = () => { w.player.glory = { target: add(w, 'trooper', vec(0, 0, -4), 5), since: 0, move: 'punch' }; heal(w, me, 20, 'glory'); };
     finish();
     expect(reader.read(drain(w), w).gifts).toEqual([{ at: vec(0, 0, -4), amount: 20 }]);
     pilot.hp = pilot.maxHp;

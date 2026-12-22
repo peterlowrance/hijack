@@ -18,7 +18,7 @@ export interface Rules {
 }
 interface Mode { name: string; text: string; change: Partial<Rules> }
 
-const STANDARD: Rules = { budget: 1, taken: 0.6, onFoot: 0.3, healing: 1, breather: 20, elitesFrom: Infinity, extraParts: 0 };
+const STANDARD: Rules = { budget: 1, taken: 0.6, onFoot: 0.33, healing: 1, breather: 20, elitesFrom: Infinity, extraParts: 0 };
 
 /** Winning on the hardest open mode opens the next. Each one keeps every rule of the ones before it. */
 export const MODES: readonly Mode[] = [

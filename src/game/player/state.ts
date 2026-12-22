@@ -1,10 +1,14 @@
 import type { Actor, Holder, WeaponState } from '../core/types';
 import type { Vec } from '../core/vec';
 import type { CodeKey } from '../input';
+import type { Finisher } from '../core/vocab';
 import { PILOT } from './tuning';
 
 /** A code being typed. `open` while Q is down; let go and the letters are kept for a second. */
 export interface CodeEntry { typed: number; lockedUntil: number; open: boolean; leftAt: number }
+
+/** Going up a kneeling titan from the ground: a foot on its knee at `knee`, then up to the hatch. All seen from the titan's feet. */
+export interface Climb { since: number; from: Vec; knee: Vec }
 
 /**
  * What the player is doing. Exactly one mode at a time, and only the current
@@ -14,7 +18,7 @@ export type PlayerMode =
   | { k: 'foot' }
   | { k: 'hooked'; to: Vec | Actor; since: number; blocked: number }
   /** `sure`: you have pulled, so the hatch comes off whatever happens next. */
-  | { k: 'latched'; titan: Actor; rip: number; need: number; sure: boolean }
+  | { k: 'latched'; titan: Actor; rip: number; need: number; sure: boolean; climb?: Climb | null }
   | { k: 'boarding'; titan: Actor; since: number }
   | { k: 'titan'; titan: Actor; code: CodeEntry | null }
   | { k: 'ult'; titan: Actor; since: number }
@@ -52,9 +56,11 @@ export interface PlayerState {
   /** A titan that is still up throws you off on this tick, or 0. */
   buckUntil: number;
   /** A glory kill going on: nothing else moves the pilot. */
-  glory: { target: Actor; since: number } | null;
+  glory: { target: Actor; since: number; move: Finisher } | null;
   /** The next punch is ready on this tick. */
   meleeAt: number;
+  /** Glory kills so far, so the next one looks different. */
+  finished: number;
   own: Own;
 }
 
@@ -96,7 +102,7 @@ const zero = (): Vec => ({ x: 0, y: 0, z: 0 });
 export const newPlayer = (pilot: Actor): PlayerState => ({
   holder: pilot.holder, pilot, mode: { k: 'foot' }, pressedAt: {}, guns: [], hand: 0, swapUntil: 0,
   jumps: 0, dashes: 0, dashUntil: 0, gravity: PILOT.gravity, bestChain: 0, revives: 0,
-  sliding: 0, wall: null, mantle: null, hookReadyAt: 0, buckUntil: 0, glory: null, meleeAt: 0,
+  sliding: 0, wall: null, mantle: null, hookReadyAt: 0, buckUntil: 0, glory: null, meleeAt: 0, finished: 0,
   own: {
     dashFrom: zero(), dashDir: zero(), dashSpeed: 0, dashAfter: 0, dashedAt: -999, slideBoostAt: -999,
     lastWall: -1, wallLeftAt: -999, wallNormal: zero(), wading: false, rising: false, jumpedAt: -999, carry: 0, stride: 0, left: false,

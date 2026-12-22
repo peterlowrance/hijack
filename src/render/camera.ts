@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { SimEvent } from '../game/core/events';
+import type { Finisher } from '../game/core/vocab';
 import type { WorldView } from '../game/core/world';
+import type { Climb } from '../game/player/state';
 import { PILOT } from '../game/player/tuning';
 import { Spring } from './firstperson/rig';
 import { between, clamp01, ease, inside, LedgeEase, playerBody, smooth, wrap, type Body, type Frame } from './part';
@@ -9,7 +11,7 @@ import { between, clamp01, ease, inside, LedgeEase, playerBody, smooth, wrap, ty
 export interface LiveLook { yaw: number; pitch: number }
 
 /** Seconds the eye takes to glide to its new place when the player starts doing something else. */
-const GLIDE: Partial<Record<WorldView['player']['mode']['k'], number>> = { latched: 0.16, titan: 0.18, ripPart: 0.25, climbout: 0.2 };
+const GLIDE: Partial<Record<WorldView['player']['mode']['k'] | 'climb', number>> = { climb: 0.05, latched: 0.16, titan: 0.18, ripPart: 0.25, climbout: 0.2 };
 /** Ticks into the climb at which the eye goes in after the pilot, and how far round and down it still looks once it is behind the window. */
 const LEAN_IN = 14, SWING = 0.7, NOD = 0.1;
 /** Radians the view jumps for one unit of kick. */
@@ -48,6 +50,7 @@ export class CameraRig {
   /** 0..1 turned towards the victim of a glory kill, and where they are. */
   private finishing = 0;
   private readonly prey = new THREE.Vector3();
+  private readonly scrap = new THREE.Vector3();
   private fixed = 0;
   /** Where the mouse pointed before the climb in: by then it points out of the window already. */
   private readonly before = { yaw: 0, pitch: 0 };
@@ -135,6 +138,7 @@ export class CameraRig {
         else if (ev.by === me || ev.by === pilot.id) {
           this.wide.v = Math.max(this.wide.v - SNAP, Math.min(this.wide.v, -MOST_SNAP));
           if (pilot.seat) this.addTrauma(0.05);
+          if (ev.source === 'glory') this.finish(w.player.glory?.move);
         }
         break;
       case 'mode':
@@ -150,7 +154,11 @@ export class CameraRig {
         if (ev.stage === 'thrown') { this.pitchKick.v -= 1.6; this.yawKick.v += 1.6; }
         break;
       case 'melee':
-        this.wide.v += ev.glory ? 120 : 30; this.yawKick.v -= ev.glory ? 0.9 : 0.5;
+        this.wide.v += ev.glory ? 120 : 30;
+        if (!ev.glory) this.yawKick.v -= 0.5;
+        break;
+      case 'climb':
+        if (ev.stage === 'knee') { this.dip.v -= 4.5; this.roll.v += 0.8; this.addTrauma(0.22); } else { this.dip.v += 2.5; this.roll.v -= 0.6; this.addTrauma(0.28); }
         break;
       // Off its back and head over heels: a jolt, a long roll and the ground coming up.
       case 'shrugged': this.roll.v += 6.5; this.pitchKick.v += 4.5; this.yawKick.v -= 2.5; this.wide.v += 160; this.dip.v += 4; this.addTrauma(0.9); break;
@@ -171,13 +179,37 @@ export class CameraRig {
     }
   }
 
+  /**
+   * The eye on its way up a kneeling titan, from its feet: a leap to the knee, then one to the hatch, which is at
+   * `scrap`. Planned here and not in the simulation, because a kneeling titan leans out over its own feet.
+   */
+  private scale({ from, knee }: Climb, age: number, radius: number): void {
+    const end = this.scrap, l = Math.hypot(knee.x, knee.z) || 1, out = Math.max(Math.hypot(end.x, end.z), radius + 0.9) + 0.4, low = from.y + PILOT.eyeTall;
+    const midX = (knee.x / l) * out, midY = low + (end.y - low) * 0.45, midZ = (knee.z / l) * out, first = age < PILOT.kneeAt;
+    const u = clamp01(first ? age / PILOT.kneeAt : (age - PILOT.kneeAt) / (PILOT.climbTicks - PILOT.kneeAt)), k = 1 - (1 - u) ** 2, hop = Math.sin(Math.PI * u) * (first ? 0.3 : 0.2);
+    if (first) this.target.set(from.x + (midX - from.x) * k, low + (midY - low) * k + hop, from.z + (midZ - from.z) * k);
+    else this.target.set(midX + (end.x - midX) * k, midY + (end.y - midY) * k + hop, midZ + (end.z - midZ) * k);
+  }
+
+  /** The view goes with the blow. */
+  private finish(move: Finisher | undefined): void {
+    this.addTrauma(0.45);
+    if (move === 'uppercut') { this.pitchKick.v += 4; this.dip.v += 3; }
+    else if (move === 'throw') { this.yawKick.v += 4; this.roll.v += 1.4; }
+    else if (move === 'stomp') { this.dip.v -= 11; this.pitchKick.v -= 1.5; this.addTrauma(0.3); }
+    else if (move === 'tear') this.pitchKick.v += 1.4;
+    else { this.pitchKick.v -= 1.2; this.yawKick.v -= 1.6; }
+  }
+
   sync(f: Frame, look: Readonly<LiveLook>): void {
     const { w, alpha, dt } = f, { player } = w, { pilot, mode } = player, seat = pilot.seat as Body | null;
     this.clock += dt;
     // Hanging on to a machine: blend the machine and put the pilot back on it, or the picture jitters.
     const held = seat ?? ('titan' in mode ? (mode.titan as Body) : 'boss' in mode ? (mode.boss as Body) : null);
     const within = inside(w), age = mode.k === 'boarding' ? w.tick + alpha - mode.since : 0;
-    const robbed = !within && (mode.k === 'latched' || mode.k === 'boarding') ? (mode.titan as Body) : null;
+    // Going up it from the ground, the eye is still the pilot's own, looking up at the hatch.
+    const climbs = mode.k === 'latched' && mode.climb ? mode.climb : null;
+    const robbed = !within && !climbs && (mode.k === 'latched' || mode.k === 'boarding') ? (mode.titan as Body) : null;
     // In front of the hatch as it is drawn, on its knees or not, and then in through it.
     const watching = robbed !== null && this.stand(robbed.id, 0.35 * smooth(clamp01((age - LEAN_IN) / (PILOT.seatAt - LEAN_IN))), this.target, this.sight);
     if (watching) {
@@ -197,10 +229,16 @@ export class CameraRig {
         this.target.y = this.ledge.at(this.target.y, pilot as Body, dt);
       }
       this.target.y += this.eye;
+      if (climbs && this.stand(held.id, 0, this.scrap, this.sight)) {
+        between(held, alpha, feet);
+        this.sight.add(feet);
+        this.scale(climbs, w.tick + alpha - climbs.since, held.radius);
+        this.target.add(feet);
+      }
     }
 
     // The simulation changes over at once; the eye takes a moment to follow.
-    const doing = mode.k === 'boarding' && within ? 'titan' : mode.k;
+    const doing = climbs ? 'climb' : mode.k === 'boarding' && within ? 'titan' : mode.k;
     if (this.mode !== doing) {
       this.mode = doing;
       this.ledge.cut();
@@ -217,10 +255,10 @@ export class CameraRig {
       pos.addScaledVector(this.glide, left);
     }
     this.last.copy(pos);
-    this.fixed = within ? 0 : ease(this.fixed, watching && (mode.k !== 'latched' || mode.rip > 0 || player.buckUntil > 0) ? 1 : 0, 18, dt);
+    this.fixed = within ? 0 : ease(this.fixed, climbs || watching && (mode.k !== 'latched' || mode.rip > 0 || player.buckUntil > 0) ? 1 : 0, 18, dt);
     if (mode.k !== 'boarding' || within) { this.before.yaw = look.yaw; this.before.pitch = look.pitch; }
     let { yaw, pitch } = this.before;
-    if (this.fixed > 0.001 && watching) {
+    if (this.fixed > 0.001 && (watching || climbs)) {
       const { x, y, z } = this.sight.sub(pos);
       yaw += wrap(Math.atan2(-x, -z) - yaw) * this.fixed;
       pitch += (Math.atan2(y, Math.hypot(x, z)) - pitch) * this.fixed;
@@ -232,7 +270,7 @@ export class CameraRig {
     if (this.finishing > 0.01) {
       const x = this.prey.x - pos.x, y = this.prey.y + 1.25 - pos.y, z = this.prey.z - pos.z;
       yaw += wrap(Math.atan2(-x, -z) - yaw) * this.finishing;
-      pitch += (Math.max(-0.6, Math.atan2(y, Math.hypot(x, z))) - pitch) * this.finishing;
+      pitch += (Math.max(glory?.move === 'stomp' ? -1.15 : -0.6, Math.atan2(y, Math.hypot(x, z))) - pitch) * this.finishing;
     }
     // Landing in the seat: the last of the turn, and up from the floor to the window.
     const round = mode.k === 'boarding' && within ? 1 - smooth(clamp01((age - PILOT.seatAt) / (PILOT.boardTicks - PILOT.seatAt))) : 0;

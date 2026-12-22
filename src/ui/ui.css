@@ -127,6 +127,7 @@
 .cross-hook { left: 1.5rem; top: 1.3rem; font-size: 1.5rem; color: var(--rip); filter: drop-shadow(0 0 0.1rem var(--ink)) drop-shadow(0.08rem 0.08rem 0 var(--ink)); }
 .cross-ask { left: 0; top: 2.4rem; transform: translateX(-50%); display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.9rem 0.3rem 0.45rem; background: var(--coral); color: var(--ink); font: 400 1.25rem/1 'HIJACK Cut'; letter-spacing: 0.03em; white-space: nowrap; }
 .cross-ask .key-slot { font-size: 0.85rem; }
+.cross-ask.steal { background: var(--rip); font-size: 1.5rem; animation: ask 0.5s infinite; }
 .cross-ask.glory { background: var(--mint); font-size: 1.5rem; animation: ask 0.5s infinite; }
 @keyframes ask { 0%, 100% { scale: 1; } 25% { scale: 1.12; } }
 .cross-ring { left: -1.6rem; top: 1.5rem; width: 3.2rem; height: 0.36rem; background: var(--ink); }

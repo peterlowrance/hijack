@@ -110,9 +110,21 @@ export class Theft {
     this.victim = model;
     if (!model || (mode.k !== 'latched' && mode.k !== 'boarding')) { this.drop(f.camera); return; }
     const { buckUntil } = f.w.player;
+    if (mode.k === 'latched' && mode.climb) { this.climb(model, clamp01((f.w.tick + f.alpha - mode.climb.since) / PILOT.climbTicks)); return; }
     if (mode.k === 'latched' && buckUntil) this.denied(model, clamp01(1 - (buckUntil - f.w.tick - f.alpha) / PILOT.buckTicks), f.time);
     else if (mode.k === 'latched') this.pull(model, titan, mode.rip > 0 ? clamp01((mode.rip + f.alpha) / Math.max(1, mode.need)) : 0, f.time);
     else this.haul(f, model, titan, f.w.tick + f.alpha - mode.since, mine);
+  }
+
+  /** On the way up: the right hand finds the plate under the hatch, the left one goes past it to the rim, and the right follows. */
+  private climb(model: Titan, t: number): void {
+    if (t < 0.12 || !model.isAttached('hatch')) return;
+    const hatch = model.node('hatch');
+    hatch.updateMatrixWorld(true);
+    if (t > 0.5) this.rim(hatch, 'L');
+    if (t > 0.78) { this.rim(hatch, 'R'); return; }
+    hatch.localToWorld(this.hands.R.set(0.38, -1.75, 0.2));
+    this.holds.R = true;
   }
 
   /** You pull, it gives a little, and it slams shut under your hands as the titan heaves. `t` 0..1. Its pilot never even flinches. */

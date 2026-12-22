@@ -1,3 +1,4 @@
+import type { Finisher } from '../../game/core/vocab';
 import * as THREE from 'three';
 import { inkMaterial, setInkColor, type InkRampColors } from '../ink';
 import { COCKPITS } from './cockpit-styles';
@@ -29,8 +30,8 @@ export interface HandsInput {
   grapple: number | null;
   /** Where the hook is, in the world camera's view space in metres, or null for no cable. */
   hook: THREE.Vector3 | null;
-  /** 0..1 through a punch with the left hand, or a glory kill: grab, then the punch. */
-  punch: { at: number; glory: boolean } | null;
+  /** 0..1 through a jab with the left hand, or through a glory kill. */
+  punch: { at: number; move: Finisher | 'jab' } | null;
   /** 0..1 thrown off a titan: both arms windmill. */
   toss: number | null;
   /** 0..1 tears off what `carry` put in both hands, else null. */
@@ -249,6 +250,31 @@ const STANCE: Record<HandsInput['move'], readonly number[]> = {
   dive: [0, 0.18, 0.1, -0.05, 0, 0.03],
 };
 const LOOK = { ramp: 'hero' as const, patch: 0.1 };
+/** Where a hand goes, as [time, x, y, z] in decimetres, and how it is turned. `opens`: a grab, closed only between these two times. */
+interface Fist { path: readonly (readonly [number, number, number, number])[]; fingers: V3; palm: V3; opens?: readonly [number, number] }
+/** The blow lands at a half, see `PILOT.gloryHit`. */
+const FISTS: Record<Finisher | 'jab', { L: Fist; R?: Fist }> = {
+  jab: { L: { path: [[0, -3.2, -2.6, -3.4], [0.15, -4, -1.2, -2.6], [0.28, -0.5, -0.55, -8.2], [0.42, -0.2, -0.7, -8], [1, -3.4, -4.2, -3.6]], fingers: [0.12, 0.1, -1], palm: [0.55, -0.85, 0] } },
+  // Drawn back beside the face, straight through the middle of the picture, and home again.
+  punch: { L: { path: [[0, -3.2, -2.6, -3.4], [0.3, -4.2, -1.1, -2.4], [0.5, -0.5, -0.5, -8.4], [0.66, -0.2, -0.7, -8.2], [1, -3.4, -4.2, -3.6]], fingers: [0.12, 0.1, -1], palm: [0.55, -0.85, 0] } },
+  // Up from the hip, under the chin and over the top.
+  uppercut: { L: { path: [[0, -3, -3.2, -3.6], [0.3, -2.2, -4.8, -4], [0.5, -0.4, -0.2, -6.6], [0.64, 0.1, 2.9, -5.6], [1, -2.6, -4.4, -3.8]], fingers: [0.1, 1, -0.35], palm: [0.1, 0.35, 1] } },
+  // Both hands on the collar, then away with him to the left.
+  throw: {
+    L: { path: [[0, -3, -2.6, -3.6], [0.26, -1.3, -0.9, -7.4], [0.42, -1.1, -0.6, -6.2], [0.62, -6.4, 0.2, -5], [1, -4.6, -4.4, -3.6]], fingers: [0.2, 0.3, -1], palm: [0.5, -0.85, 0], opens: [0.22, 0.56] },
+    R: { path: [[0, 3, -2.6, -3.6], [0.26, 1.3, -0.9, -7.4], [0.42, 1.1, -0.6, -6.2], [0.62, -3.6, 0.1, -6.4], [1, 3.4, -4.4, -3.6]], fingers: [-0.2, 0.3, -1], palm: [-0.5, -0.85, 0], opens: [0.22, 0.56] },
+  },
+  // Arms out for balance, down on top of them.
+  stomp: {
+    L: { path: [[0, -3, -2.6, -3.6], [0.35, -4.6, 1, -5.4], [0.5, -4.2, -1.2, -5.4], [0.7, -4, -1.6, -5.4], [1, -3.4, -4.4, -3.6]], fingers: [-0.7, 0.35, -0.6], palm: [0, -1, 0], opens: [2, 2] },
+    R: { path: [[0, 3, -2.6, -3.6], [0.35, 4.6, 1, -5.4], [0.5, 4.2, -1.2, -5.4], [0.7, 4, -1.6, -5.4], [1, 3.4, -4.4, -3.6]], fingers: [0.7, 0.35, -0.6], palm: [0, -1, 0], opens: [2, 2] },
+  },
+  // A grip on either side, and apart.
+  tear: {
+    L: { path: [[0, -3, -2.4, -3.8], [0.28, -1.5, -0.3, -7.2], [0.46, -1.7, -0.3, -6.6], [0.6, -5.8, 0.7, -5.4], [1, -4.4, -4.4, -3.6]], fingers: [0.25, 0.45, -1], palm: [1, -0.1, -0.1], opens: [0.24, 0.8] },
+    R: { path: [[0, 3, -2.4, -3.8], [0.28, 1.5, -0.3, -7.2], [0.46, 1.7, -0.3, -6.6], [0.6, 5.8, 0.7, -5.4], [1, 4.4, -4.4, -3.6]], fingers: [-0.25, 0.45, -1], palm: [-1, -0.1, -0.1], opens: [0.24, 0.8] },
+  },
+};
 const isEject = (m: HandsInput['move']) => m === 'launch' || m === 'apex' || m === 'dive';
 // Darker than the scenery, so only the edges that catch the sun print light
 const GLOVE = { all: LOOK, armour: { value: -0.12, patch: 0.2 }, armourDark: { value: -0.14 }, frame: { value: -0.12 } };
@@ -386,7 +412,7 @@ export class Hands {
       this.lastPitch = i.pitch;
     }
     this.time += dt;
-    const { grips } = i, busy = i.rip !== null || grips !== null || i.toss !== null;
+    const { grips } = i, busy = i.rip !== null || grips !== null || i.toss !== null || i.punch?.move === 'tear' || i.punch?.move === 'throw' || i.punch?.move === 'stomp';
     const beat = isEject(i.move);
     if (beat && !this.aloft) {
       this.aloft = this.stowed = true;
@@ -464,6 +490,9 @@ export class Hands {
       this.hold(R, this.held, LOAD_GRASP.R);
       curlR = CURLS.grip;
       elbowR = LOAD_ELBOW.R;
+    } else if (i.punch && i.punch.move !== 'jab' && FISTS[i.punch.move].R) {
+      curlR = this.fist(R, FISTS[i.punch.move].R, i.punch.at, dt);
+      elbowR = [3.6, -4.2, 0.6];
     } else if (i.toss !== null) {
       this.windmill(R, 1, i.toss, dt);
       curlR = CURLS.reach;
@@ -500,16 +529,7 @@ export class Hands {
       curlL = CURLS.grip;
       elbowL = LOAD_ELBOW.L;
     } else if (i.punch) {
-      const { at: t, glory } = i.punch, hit = glory ? 0.5 : 0.28;
-      L.begin('punch', dt, 0.05);
-      // Drawn back beside the face, straight through the middle of the picture, and home again.
-      L.pos.set(
-        track(t, [[0, -3.2], [hit * 0.55, -4.0], [hit, -0.5], [hit + 0.14, -0.2], [1, -3.4]]),
-        track(t, [[0, -2.6], [hit * 0.55, -1.2], [hit, -0.55], [hit + 0.14, -0.7], [1, -4.2]]),
-        track(t, [[0, -3.4], [hit * 0.55, -2.6], [hit, -8.2], [hit + 0.14, -8.0], [1, -3.6]]),
-      );
-      wristRotation(L.quat, [0.12, 0.1, -1], [0.55, -0.85, 0], 'L');
-      curlL = CURLS.fist;
+      curlL = this.fist(L, FISTS[i.punch.move].L, i.punch.at, dt);
       elbowL = [-3.6, -4.2, 0.6];
     } else if (i.grapple !== null) {
       L.begin('grapple', dt, 0.07);
@@ -573,6 +593,14 @@ export class Hands {
     // The wrist stays a hand's length short of what the fingers close on.
     if (collar) { arm.pos.y -= 0.35; arm.pos.z += 1.1; wristRotation(arm.quat, [side * -0.22, 0.25, -1], [side * -0.5, -0.9, 0], arm.side); }
     else { arm.pos.x += side * 0.3; arm.pos.y -= 0.9; arm.pos.z += 0.5; wristRotation(arm.quat, [side * -0.2, 1, -0.35], [side * -1, 0, 0], arm.side); }
+  }
+
+  /** One hand's share of a punch or a finisher. */
+  private fist(arm: Arm, f: Fist, t: number, dt: number): Curl {
+    arm.begin('punch', dt, 0.045);
+    arm.pos.set(track(t, f.path.map(([at, x]) => [at, x])), track(t, f.path.map(([at, , y]) => [at, y])), track(t, f.path.map(([at, , , z]) => [at, z])));
+    wristRotation(arm.quat, f.fingers, f.palm, arm.side);
+    return CURLS[f.opens !== undefined && (t < f.opens[0] || t > f.opens[1]) ? 'open' : 'fist'];
   }
 
   /** Torn off what they were holding: flung up and out, then clawing at the air for something to hold. */

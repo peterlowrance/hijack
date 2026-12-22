@@ -12,7 +12,7 @@ import { dist, lerp, vec, type Vec } from '../../game/core/vec';
 import { eyeOf, type World, type WorldView } from '../../game/core/world';
 import { findHook, isBody } from '../../game/player/hook';
 import { dazed, findMelee } from '../../game/player/melee';
-import { canSteal } from '../../game/player/steal';
+import { canSteal, inReach } from '../../game/player/steal';
 import { PILOT } from '../../game/player/tuning';
 import { codeOf, isElite } from '../../game/titan/spawn';
 import type { IconName } from '../icons';
@@ -62,6 +62,8 @@ export interface HudData {
   hook: 'ready' | 'reach' | 'out';
   /** Somebody staggering is close enough to finish. */
   glory: boolean;
+  /** A stunned titan is close enough to climb with one press. */
+  steal: boolean;
   chain: number;
   /** Extra damage from the chain, as a share. */
   bonus: number;
@@ -143,7 +145,7 @@ const HURTS: Record<string, [foot: ThreatId, titan: ThreatId | null]> = { grunt:
 
 export class HudReader {
   readonly data: HudData = {
-    place: 'foot', health: 0, maxHealth: 1, revives: 0, gun: null, spare: null, dashes: 0, maxDashes: 1, hook: 'ready', glory: false,
+    place: 'foot', health: 0, maxHealth: 1, revives: 0, gun: null, spare: null, dashes: 0, maxDashes: 1, hook: 'ready', glory: false, steal: false,
     chain: 0, bonus: 0, titan: null, boss: null, entrance: null, aspect: 1, meters: [], markers: [], titans: [], goal: false, room: null, hurts: [], lesson: null, lostChain: 0,
     beat: { hit: 0, weak: 0, kill: 0, hurt: 0, heal: 0, steal: 0, lost: 0 },
   };
@@ -158,7 +160,7 @@ export class HudReader {
   private readonly spots: Marker[] = Array.from({ length: MARKERS }, () => ({ id: 0, kind: 'attack', icon: 'warn', urgency: 0, name: '', x: 0, y: 0, edge: false, angle: 0 }));
   private readonly tags: TitanTag[] = Array.from({ length: CAPS.titan }, () => ({ id: 0, x: 0, y: 0, name: '', faced: false, roof: false, hull: 1, stun: 0, kneel: null, doom: null }));
   private readonly moment: Moment = {
-    place: 'foot', settled: 0, fighting: false, opening: null, holding: null, shrugged: false, stunnedAbout: false, rival: false, dazed: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
+    place: 'foot', settled: 0, fighting: false, opening: null, holding: null, shrugged: false, stunnedAbout: false, rival: false, dazed: false, steal: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
     soldiers: false, soldiersAhead: false, soldiersUnderfoot: false, wall: false, healthLow: false, ammoLow: false, twoGuns: false, chain: 0, landed: false,
     hullLow: false, doomed: false, typing: false, powerReady: false, power: '', arms: null, crew: false, boss: false,
     parts: false, partInReach: null, doorInReach: null, doorsOpen: false, gate: false,
@@ -385,6 +387,8 @@ export class HudReader {
     m.rival = m.place === 'titan' && !!facing && !canSteal(w, facing);
     const fist = free || (mode.k === 'hooked' && !p.glory) ? findMelee(w) : null;
     d.glory = !!fist && dazed(w, fist);
+    const hold = free && m.stunnedAbout ? inReach(w) : null;
+    d.steal = m.steal = !!hold && 'titan' in hold && canSteal(w, hold.titan);
 
     m.settled = (tick - this.settledAt) / TICK_RATE;
     m.opening = w.fight?.opening?.step ?? null;

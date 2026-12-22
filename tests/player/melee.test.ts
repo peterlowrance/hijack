@@ -39,7 +39,24 @@ describe('melee', () => {
     titan(p, vec(3, 0, 0));
     p.tap('melee').tick(3);
     expect([hidden.hp, behind.hp]).toEqual([30, 30]);
-    expect(p.saw('melee')).toMatchObject([{ glory: false }]);
+    expect(p.saw('melee')).toMatchObject([{ glory: null }]);
+  });
+  it('looks different each time, stomps from above and tears drones apart, and always kills', () => {
+    const p = play(), moves: (string | null)[] = [];
+    for (let i = 0; i < 4; i++) {
+      const foe = trooper(p, vec(p.me.pos.x, 0, p.me.pos.z - 2.5));
+      wear(p, foe);
+      p.tap('melee').tick(PILOT.gloryTicks + 2);
+      expect(foe.alive).toBe(false);
+      p.until(() => p.me.grounded, 2);
+    }
+    const under = trooper(p, vec(p.me.pos.x, 0, p.me.pos.z - 2), 1000);
+    wear(p, under);
+    p.tap('jump').tick(8).tap('jump').tick(12);
+    p.look({ ...under.pos, y: 1 }).tap('melee').tick(PILOT.gloryTicks + 2);
+    expect(under.alive).toBe(false);
+    for (const e of p.saw('melee')) moves.push(e.glory);
+    expect(moves).toEqual(['punch', 'uppercut', 'throw', 'punch', 'stomp']);
   });
   it('holds the gun back while the fist is out', () => {
     const p = play();
@@ -54,5 +71,6 @@ describe('melee', () => {
     wear(p, drone);
     p.look(drone.pos).tap('alt').tick(4).tap('melee').until(() => !drone.alive, 2);
     expect(p.tick(1).me.hp).toBe(40 + TUNING.gloryHeal);
+    expect(p.saw('melee').at(-1).glory).toBe('tear');
   });
 });

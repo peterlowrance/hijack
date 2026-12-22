@@ -162,7 +162,7 @@ export class FrontView {
     const { act } = pilot, swing = act.id === 'punch' || act.id === 'glory' ? (now - act.at) / act.ticks : 1;
     const fling = act.id === 'tossed' && mode.k === 'foot' ? (now - act.at) / act.ticks : 1;
     i.toss = fling < 1 ? clamp01(fling) : null;
-    i.punch = swing < 1 ? { at: clamp01(swing), glory: act.id === 'glory' } : null;
+    i.punch = swing < 1 ? { at: clamp01(swing), move: act.id === 'glory' ? player.glory?.move ?? 'punch' : 'jab' } : null;
     i.rip = mode.k === 'ripPart' ? clamp01(mode.rip / Math.max(1, mode.need)) : null;
     i.grips = null;
     if (this.theft?.active) {

@@ -14,9 +14,10 @@ export function crosshair(): Widget {
   const ring = live(h('div.cross-ring'));
   const reloadKey = h('span.key-slot'), reload = live(h('div.cross-ask', reloadKey, 'Reload'));
   const gloryKey = h('span.key-slot'), glory = live(h('div.cross-ask.glory', gloryKey, 'Glory kill'));
-  const el = h('div.cross', h('div.cross-ticks', h('i'), h('i'), h('i'), h('i'), h('b')), ring.el, hit, kill, hook.el, reload.el, glory.el);
+  const stealKey = h('span.key-slot'), steal = live(h('div.cross-ask.steal', stealKey, 'Steal'));
+  const el = h('div.cross', h('div.cross-ticks', h('i'), h('i'), h('i'), h('i'), h('b')), ring.el, hit, kill, hook.el, reload.el, glory.el, steal.el);
   const root = live(el), marks = live(hit);
-  let hits = 0, weak = 0, kills = 0, key = '', fist = '';
+  let hits = 0, weak = 0, kills = 0, key = '', fist = '', use = '';
   return {
     el,
     update(d, keys) {
@@ -25,7 +26,9 @@ export function crosshair(): Widget {
       const wind = d.place === 'foot' && d.gun ? d.gun.reload ?? d.gun.charge : 0;
       glory.show(d.glory);
       if (fist !== keys.melee) { fist = keys.melee; gloryKey.replaceChildren(keyCap(fist)); }
-      reload.show(!d.glory && d.place === 'foot' && !!d.gun && d.gun.mag > 0 && d.gun.ammo <= 0 && d.gun.reload === null);
+      steal.show(d.steal && !d.glory);
+      if (use !== keys.use) { use = keys.use; stealKey.replaceChildren(keyCap(use)); }
+      reload.show(!d.glory && !d.steal && d.place === 'foot' && !!d.gun && d.gun.mag > 0 && d.gun.ammo <= 0 && d.gun.reload === null);
       if (key !== keys.reload) { key = keys.reload; reloadKey.replaceChildren(keyCap(key)); }
       ring.show(wind > 0).amount('--v', wind);
       if (d.beat.kill !== kills) { kills = d.beat.kill; play(kill, HIT, 420, 'ease-out'); }

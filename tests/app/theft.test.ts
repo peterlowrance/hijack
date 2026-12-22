@@ -34,6 +34,7 @@ function steal(def: string, each: (s: { view: TitansView; rig: CameraRig; age: n
     draw();
     const { mode } = w.player;
     middle.set(t.pos.x, t.pos.y + 3, t.pos.z);
+    if (mode.k === 'latched' && mode.climb) continue;      // on the way up, before any of it
     each({ view, rig, age: mode.k === 'boarding' ? w.tick - mode.since : null, middle });
   }
   return view;

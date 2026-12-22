@@ -35,6 +35,10 @@ export const PILOT = {
 
   // Stealing
   latchAt: 1.6, reach: 3.2, gripOut: 0.9, gripDown: 1.3,
+  /** Ticks to climb a kneeling titan from the ground, and the one a boot lands on its knee. */
+  climbTicks: 27, kneeAt: 12,
+  /** From how far you can leap on to that knee, in metres from its side. */
+  climbReach: 4.2,
   /** Seconds to tear a hatch loose. */
   rip: 0.3,
   /** Grabbing a titan that is still up: how long until it throws you, how hard, and how long before you can grab it again. */
