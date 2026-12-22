@@ -56,7 +56,7 @@ const KIND: Record<UpgradeKind | 'gun', { icon: IconName; colour: string; what: 
 
 /** What the right mouse button does in each, short enough for the list in the cockpit. */
 export const POWER: Record<TitanId, string> = {
-  minigun: 'No overheating', railgun: 'Giant shot', furnace: 'Wall of fire', artillery: 'Rocket salvo',
+  minigun: 'Rapid fire', railgun: 'Giant shot', furnace: 'Wall of fire', artillery: 'Rocket salvo',
   duelist: 'Blade lunge', bulwark: 'Shield charge', tesla: 'Lightning trap', bomber: 'Bombing leap',
 };
 /** What a titan is, in a line, for the unlocks screen. */

@@ -12,7 +12,7 @@ export const newWeapon = (id: string, ammo = 0): WeaponState => ({ id, ammo, hea
  * Pilots, titans, infantry and boss arms all use this; for an arm, say which.
  * A pilot's empty gun waits for `reload`. Everything else reloads itself.
  */
-export function stepWeapon(w: World, body: Actor, s: WeaponState, def: WeaponDef, held: boolean, o: { reload?: boolean; arm?: Owned } = {}): void {
+export function stepWeapon(w: World, body: Actor, s: WeaponState, def: WeaponDef, held: boolean, o: { reload?: boolean; arm?: Owned; faster?: number } = {}): void {
   const h = body.holder, onFoot = body.kind === 'pilot';
   if (s.reloadUntil) {
     if (w.tick < s.reloadUntil) return;
@@ -25,7 +25,7 @@ export function stepWeapon(w: World, body: Actor, s: WeaponState, def: WeaponDef
     s.reloadUntil = w.tick + Math.max(1, ticks((def.reload ?? 1) * stat(h, 'gun.reload')));
     return;
   }
-  const rate = def.rate * stat(h, onFoot ? 'gun.fireRate' : 'titan.fireRate');
+  const rate = def.rate * stat(h, onFoot ? 'gun.fireRate' : 'titan.fireRate') * (o.faster ?? 1);
   if (def.trigger === 'charge' && held) { s.charge = Math.min(1, s.charge + rate * DT); return; }
   if (def.trigger === 'charge' ? s.charge <= 0 : !held) return;
   if (w.tick < s.readyAt) return;

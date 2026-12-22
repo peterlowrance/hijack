@@ -8,7 +8,7 @@ import { aimOf } from '../core/holder';
 import { Content } from '../core/registry';
 import { stat } from '../core/stats';
 import { tell } from '../core/triggers';
-import { DT, ticks } from '../core/tuning';
+import { DT, ticks, TUNING } from '../core/tuning';
 import type { Actor, BossDef, HitVolume, PartDef, TitanDef } from '../core/types';
 import { copy, set, vec, yawOf } from '../core/vec';
 import { Verbs } from '../core/verbs';
@@ -321,14 +321,15 @@ function usePower(w: World, t: Actor, def: TitanDef | BossDef): void {
 }
 
 function fire(w: World, t: Actor, def: TitanDef | BossDef, able: boolean): void {
-  const r = t.titan, s = r.weapon;
-  if (r.noHeat > 0) {
+  const r = t.titan, s = r.weapon, rapid = r.noHeat > 0;
+  if (rapid) {
     r.noHeat--;
     s.heat = 0;
     if (!def.weapon.mag) s.reloadUntil = 0;
   }
   if (!able) s.charge = 0;
-  stepWeapon(w, t, s, def.weapon, able && t.intent.fire);
+  // An enemy only keeps firing for longer: twice the bullets would be too much for someone on foot.
+  stepWeapon(w, t, s, def.weapon, able && t.intent.fire, { faster: rapid && t.holder.isPlayer ? TUNING.rapidFire : 1 });
   if (!t.holder.owned.length && !t.fitted.length) { r.arms.length = 0; return; }
   const list = arms(t);
   for (let n = 0; n < list.length; n++) {

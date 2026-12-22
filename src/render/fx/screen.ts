@@ -30,13 +30,13 @@ uniform vec3 uFxLineColor, uFxHurtColor, uFxImpactColor, uFxInk;
 uniform float uFxBeat, uFxPixel;
 
 float fxsHash(float n) { return fract(sin(n * 91.345 + 1.7) * 47453.5453); }
-// Long wedges pointing at the centre. x = inside a wedge, y = its random number.
-vec2 fxsWedges(float angle, float r, float count, float open, float density, float seed) {
+// Long wedges pointing at the centre. x = inside a wedge, y = its random number. room 0..1 narrows them to nothing.
+vec2 fxsWedges(float angle, float r, float count, float open, float density, float seed, float room) {
   float s = angle / 6.2831853 * count, i = mod(floor(s), count);
   float h = fxsHash(i + seed * 17.0), g = fxsHash(i * 3.0 + seed * 5.0);
   if (h > density) return vec2(0.0, g);
   float start = open * (0.75 + 0.65 * g);
-  float wide = clamp((r - start) * 1.5, 0.0, 1.0) * (0.35 + 0.65 * fxsHash(i * 7.0 + seed));
+  float wide = clamp((r - start) * 1.5, 0.0, 1.0) * (0.35 + 0.65 * fxsHash(i * 7.0 + seed)) * room;
   return vec2(step(abs(fract(s) - 0.5) * 2.0, wide) * step(start, r), g);
 }
 vec3 fxScreen(vec3 col, vec2 uv, vec2 texel, bool glow) {
@@ -48,7 +48,7 @@ vec3 fxScreen(vec3 col, vec2 uv, vec2 texel, bool glow) {
   // Impact: the world drops to two inks. First as a negative, then the right way round.
   if (uFxAmount.z > 0.0) {
     float t = uFxAmount.z, lum = dot(col, vec3(0.3, 0.59, 0.11));
-    vec2 w = fxsWedges(angle, r, 76.0, mix(0.3, 0.75, t), 0.75, uFxBeat);
+    vec2 w = fxsWedges(angle, r, 76.0, mix(0.3, 0.75, t), 0.75, uFxBeat, 1.0);
     // Magenta stays magenta: it always marks what can be ripped.
     bool rip = distance(col, vec3(${SIGNAL_RGB})) < 0.35;
     bool dark = lum < 0.36;
@@ -62,7 +62,10 @@ vec3 fxScreen(vec3 col, vec2 uv, vec2 texel, bool glow) {
 
   if (uFxAmount.x > 0.0) {
     float open = mix(1.05, 0.42, uFxAmount.x);
-    vec2 w = fxsWedges(angle, r, 150.0, open, 0.2 + 0.36 * uFxAmount.x, uFxBeat);
+    // Sideways the lines run past you and not away from you: fewer of them, and the middle, where you aim, stays free.
+    float aside = clamp(length(uFxCentre.xy - 0.5) * 1.6, 0.0, 1.0), mid = length((uv - 0.5) * vec2(aspect, 1.0));
+    float room = clamp((mid - mix(0.4, 0.6, aside)) * 3.0, 0.0, 1.0);
+    vec2 w = fxsWedges(angle, r, 150.0, open, (0.2 + 0.36 * uFxAmount.x) * mix(1.0, 0.5, aside), uFxBeat, room);
     // White lines on white paper would vanish, so most of those print black.
     bool pale = dot(col, vec3(0.3, 0.59, 0.11)) > 0.8;
     if (w.x > 0.0) col = w.y > (pale ? 0.3 : 0.72) ? uFxInk : uFxLineColor;

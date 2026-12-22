@@ -223,7 +223,9 @@
 /* A warning cannot wait until you look down at the dash: it goes on the sill, between the glass and the pad. */
 .in-titan .prompt.danger { bottom: auto; top: 71%; }
 .in-titan .prompt-keys.four { display: flex; } .in-titan .prompt.holding { padding-bottom: 0.9rem; }
-.reading .prompt { top: 54%; }
+.reading .prompt { top: 54%; bottom: auto; }
+/* In a titan it goes between the doors' signs and the card of the one you look at. */
+.in-titan.reading .prompt { top: 61%; }
 
 .sub { left: 50%; bottom: 1.3rem; translate: -50% 0; display: flex; align-items: flex-end; max-width: 46rem; }
 .sub-frame { flex: none; width: 5rem; height: 5rem; padding: 0.22rem; background: var(--tint); clip-path: polygon(6% 0, 100% 4%, 96% 100%, 0 95%); z-index: 1; margin-right: -0.4rem; }

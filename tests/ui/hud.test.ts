@@ -173,7 +173,7 @@ describe('what the HUD says', () => {
     const { w } = scene(), { see } = watch(w), mine = enter(w);
     const other = spawnTitan(w, 'bulwark', vec(0, 0, -40));
     expect(see().titans).toMatchObject([{ id: other.id, faced: true, roof: true }]);
-    expect(see().titan.does).toBe('No overheating');
+    expect(see().titan.does).toBe('Rapid fire');
     mine.hp = 0; mine.doomAt = w.tick + 300;
     expect(see().titans).toMatchObject([{ id: other.id, faced: false, roof: false }]);
   });

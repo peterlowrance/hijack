@@ -15,7 +15,7 @@ export interface TitanRig {
   dashReadyAt: number; stompReadyAt: number; powerReadyAt: number;
   /** Its driver is typing a code: feet planted, half damage. */
   braced: boolean;
-  /** Ticks left in which the weapon makes no heat. A power may set it. */
+  /** Ticks left of rapid fire, in which the weapon makes no heat. A power may set it. */
   noHeat: number;
   /** The raised foot comes down on this tick. */
   stompAt: number | null;

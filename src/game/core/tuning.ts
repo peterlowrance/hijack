@@ -40,6 +40,8 @@ export const TUNING = {
   kneelSeconds: 6,
   /** Heat lost per second off the trigger, and how long a weapon that overheated is locked. */
   cooling: 0.5, overheatSeconds: 1.8,
+  /** How much faster the player's titan gun fires during a power that takes its heat away. */
+  rapidFire: 2,
   /** How long a titan with no hull left holds together. */
   doomSeconds: 5,
   /** Below this share of its health somebody hurt from on foot staggers, for this long. At first they cannot die of it: not of the rest of a burst, and even less of a fire. */

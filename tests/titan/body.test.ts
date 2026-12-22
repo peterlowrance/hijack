@@ -196,6 +196,17 @@ describe('weapons', () => {
     };
     expect(shots(360)).toBeGreaterThan(shots(0));
   });
+  it('rapid fire doubles the rate of the player\'s gun, and not that of an enemy', () => {
+    const shots = (titan: typeof mine, noHeat: number): number => {
+      const w = flat(), t = titan(w);
+      t.titan.noHeat = noHeat;
+      order(t, { fire: true, pitch: 0.3 });
+      return run(w, 0.5).filter((e) => e.t === 'fired' && e.by === t.id).length;
+    };
+    const yours = (w: Parameters<typeof mine>[0]) => { const t = mine(w); Object.assign(t.holder, { isPlayer: true }); return t; };
+    expect(shots(yours, 360)).toBe(shots(yours, 0) * 2);
+    expect(shots(machine, 360)).toBe(shots(machine, 0));
+  });
   it('the power fires once and then has to recharge', () => {
     const w = flat(), t = mine(w);
     order(t, { power: true });

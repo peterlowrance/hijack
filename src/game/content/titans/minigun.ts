@@ -21,7 +21,7 @@ export default titan({
       }
     },
   },
-  // No heat for a while: also unlocks a gun that has just overheated.
+  // Rapid fire: twice the rate and no heat for a while. Also unlocks a gun that has just overheated.
   power: { cooldown: 10, use({ body }) { body.titan.noHeat = ticks(CALM); } },
   // It bursts, and until the wreck goes every barrel fires at once, in every direction.
   ult: {
