@@ -56,6 +56,8 @@ export class FirstPerson {
     const ratio = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(world.fov / 2));
     this.hands.fovRatio = ratio;
     const seated = 'cockpit' in show;
+    // The wreck around the boots is the cockpit that was on screen a moment ago
+    if (!seated && this.cockpit.root.visible) this.hands.leaveTitan(this.cockpit.style.colors);
     this.cockpit.root.visible = seated;
     this.hands.root.visible = !seated;
     _v.copy(sun).normalize().applyQuaternion(_q.copy(world.quaternion).invert());
@@ -69,11 +71,16 @@ export class FirstPerson {
       this.key.position.copy(HAND_KEY).multiplyScalar(1.3).add(_v);
       flash = this.hands.flash;
     }
-    // One lamp does both jobs: muzzle flashes win, alarms fill the gaps
+    // One lamp does every job: muzzle flashes win, then the blast below an eject, then alarms
     if (flash.heat > 0) {
       this.flare.color.copy(flash.color);
       this.flare.position.copy(flash.root.position);
       this.flare.intensity = (seated ? 260 : 26) * flash.heat;
+    } else if (!seated && this.hands.eject.blast > 0) {
+      const { blast } = this.hands.eject;
+      this.flare.color.setHex(0xff5a2a);
+      this.flare.position.set(0, -1.2, -15);
+      this.flare.intensity = 170 * blast * blast;
     } else {
       this.flare.color.setHex(0xff2a14);
       this.flare.position.set(4.4, -1.2, -6);

@@ -84,6 +84,10 @@ function distance(a, b) {
   return best;
 }
 
+/** Milliseconds before a sound may be heard late: these grow on purpose. */
+const SWELLS = new Set(['t_rail_charge', 'bow_draw', 'el_magnet']);
+const LATE_MS = 40;
+
 const info = {};
 const problems = [];
 for (const [id, e] of Object.entries(bank)) {
@@ -94,6 +98,9 @@ for (const [id, e] of Object.entries(bank)) {
   info[id] = a;
   if (peak > -0.3) problems.push(`${id}: peak ${peak.toFixed(2)} dBFS`);
   if (peak < -30) problems.push(`${id}: nearly silent`);
+  // When it becomes audible: the first sample over 5% of the peak.
+  a.onset = (x.findIndex((v) => Math.abs(v) >= 0.05 * 10 ** (peak / 20)) / SR) * 1000;
+  if (!e.loop && !SWELLS.has(id) && a.onset > LATE_MS) problems.push(`${id}: audible only after ${a.onset.toFixed(0)} ms`);
   if (a.seconds < 0.03 || a.seconds > 6) problems.push(`${id}: length ${a.seconds.toFixed(2)} s`);
   if (e.loop) {
     // The jump across the seam must be no bigger than the jumps inside the loop.

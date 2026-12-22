@@ -8,21 +8,33 @@ export class Layer {
   /** Texture row, with fraction. */
   row = 0;
   private from = 0;
+  private fromClip: PoseClip | null = null;
   private fade = 0;
   private rate = 8;
 
   /** `at` is a share of the clip, 0..1. Looping clips wrap, others hold their last frame. */
   play(set: PoseSet, clip: string, at: number, fadeSeconds: number): void {
     const c: PoseClip = set.clips[clip];
-    const next = c.first + (c.loop ? (at - Math.floor(at)) * c.frames : Math.min(Math.max(at, 0), 1) * (c.frames - 1));
+    const share = at - Math.floor(at);
+    const next = c.first + (c.loop ? share * c.frames : Math.min(Math.max(at, 0), 1) * (c.frames - 1));
     if (clip !== this.clip) {
       if (this.clip && fadeSeconds > 0) {
-        this.from = Math.round(this.row);
-        this.fade = 1;
+        const last = set.clips[this.clip];
+        // Changed again in the middle of a fade: carry on from the same place if that is most of what shows,
+        // or if this is only a change of gait on the way out of standing still.
+        const settingOff = this.fade > 0 && !this.fromClip?.stride && last.stride > 0 && c.stride > 0;
+        if (this.fade < 0.5 && !settingOff) {
+          this.from = Math.round(this.row);
+          this.fromClip = last;
+          this.fade = 1;
+        }
         this.rate = 1 / fadeSeconds;
       } else this.fade = 0;
       this.clip = clip;
     }
+    // Between two gaits both keep stepping, foot for foot. Anything else fades from where it stopped.
+    const f = this.fromClip;
+    if (this.fade > 0 && f && f.stride > 0 && c.stride > 0) this.from = f.first + Math.round(share * f.frames);
     this.row = next;
   }
 

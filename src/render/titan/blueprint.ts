@@ -19,7 +19,7 @@ export interface Mounts {
 
 /** Collects the nodes, geometry and gameplay markers of one recipe. */
 export class Builder {
-  readonly pen = new Pen();
+  readonly pen: Pen;
   readonly nodes: NodeDef[] = [];
   readonly sockets: SocketDef[] = [];
   readonly weakPoints: WeakPointDef[] = [];
@@ -29,7 +29,9 @@ export class Builder {
   readonly legs: LegDef[] = [];
   readonly arms: ArmDef[] = [];
 
-  constructor(readonly recipe: TitanRecipe) {}
+  constructor(readonly recipe: TitanRecipe, coarse = false) {
+    this.pen = new Pen(coarse);
+  }
 
   node(name: string, parent: string | null, pos: V3, rot: V3 = [0, 0, 0]): string {
     this.nodes.push({ name, parent, pos, rot });
@@ -94,19 +96,29 @@ export interface TitanBlueprint {
   pistons: PistonDef[];
   legs: LegDef[];
   arms: ArmDef[];
+  /**
+   * One per role, holding the full model followed by its coarse copy. The draw
+   * range is the full model unless a `Titan` is drawing far off or into a shadow.
+   */
   geometry: Map<SurfaceRole, THREE.BufferGeometry>;
-  /** Vertex range of each solid node inside each role's geometry; effect nodes have none. */
+  /** Vertex counts of the two halves of each geometry. */
+  detail: Map<SurfaceRole, { full: number; coarse: number }>;
+  /** Vertex range of each solid node inside each role's full model; effect nodes have none. */
   ranges: Map<SurfaceRole, Map<string, NodeRange>>;
   /** Node-local bounds, for hit tests and debris. */
   bounds: Map<string, THREE.Box3>;
   triangles: number;
+  coarseTriangles: number;
 }
 
-export function finish(b: Builder): TitanBlueprint {
+/** Merges what `b` drew, and appends the same recipe as drawn by the coarse pen. */
+export function finish(b: Builder, coarse: Pen): TitanBlueprint {
   const geometry = new Map<SurfaceRole, THREE.BufferGeometry>();
   const ranges = new Map<SurfaceRole, Map<string, NodeRange>>();
   const bounds = new Map<string, THREE.Box3>();
+  const detail = new Map<SurfaceRole, { full: number; coarse: number }>();
   let triangles = 0;
+  let coarseTriangles = 0;
 
   for (const role of SURFACE_ROLES) {
     const p: number[] = [];
@@ -136,19 +148,36 @@ export function finish(b: Builder): TitanBlueprint {
       }
     });
     if (!p.length) continue;
-    triangles += p.length / 9;
+    const full = p.length / 3;
+    b.nodes.forEach((node, index) => {
+      const bucket = coarse.nodes.get(node.name)?.get(role);
+      if (!bucket) return;
+      for (let i = 0; i < bucket.p.length; i++) {
+        p.push(bucket.p[i]);
+        n.push(bucket.n[i]);
+      }
+      for (let i = 0; i < bucket.k.length; i++) {
+        part.push(bucket.k[i]);
+        bone.push(index, 0, 0, 0);
+        weight.push(1, 0, 0, 0);
+      }
+    });
+    detail.set(role, { full, coarse: p.length / 3 - full });
+    triangles += full / 3;
+    coarseTriangles += (p.length / 3 - full) / 3;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
     g.setAttribute('inkPart', new THREE.Float32BufferAttribute(part, 1));
     g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(bone, 4));
     g.setAttribute('skinWeight', new THREE.Uint8BufferAttribute(weight, 4));
+    g.setDrawRange(0, full);
     geometry.set(role, g);
     ranges.set(role, byNode);
   }
 
   return {
     recipe: b.recipe, nodes: b.nodes, parents: new Map(b.nodes.map((n) => [n.name, n.parent])), restX: new Map(b.nodes.map((n) => [n.name, n.rot[0]])), sockets: b.sockets, weakPoints: b.weakPoints, plates: b.plates,
-    pistons: b.pistons, legs: b.legs, arms: b.arms, geometry, ranges, bounds, triangles,
+    pistons: b.pistons, legs: b.legs, arms: b.arms, geometry, detail, ranges, bounds, triangles, coarseTriangles,
   };
 }

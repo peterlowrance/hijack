@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { SurfaceRole } from '../ink';
+import { inkMaterial, type SurfaceRole } from '../ink';
 import { blueprintFor, titanMaterials, TITAN_RECIPES, type TitanBlueprint } from '../titan';
 import type { ArmPlacement, CockpitId } from './cockpit-styles';
 import { Rig, Sketch, Spring, UNITS_PER_METRE } from './rig';
@@ -55,15 +55,43 @@ function drawProng(s: Sketch): void {
   });
 }
 
+const _p = new THREE.Vector3();
+
+/** Seconds, then the elbow and the blade's pitch, yaw and roll. A cut lands at once, so it starts at once. */
+type Key = readonly [number, number, number, number, number, number, number];
+interface Cut {
+  keys: readonly Key[];
+  /** Seconds it stays where it ended, and when it is back at rest. */
+  hold: number;
+  home: number;
+}
+/** Down across the glass from the right. It waits low on the left for a second cut, which comes back up. */
+const CUTS: readonly Cut[] = [
+  { keys: [[0, 17, -12, -18, 0.95, -0.3, -0.75], [0.05, 16, -12, -18, 0.75, 0.05, -0.8], [0.13, 14, -13, -18, 0.2, 0.85, -0.95], [0.2, 11, -14, -18, -0.1, 1.3, -1.0], [0.3, 11, -19, -19, -0.25, 1.4, -0.8]], hold: 0.8, home: 1.15 },
+  { keys: [[0, 11, -16, -18, -0.1, 1.4, -0.9], [0.05, 12, -14, -18, 0.12, 1.0, -0.9], [0.13, 15, -12, -18, 0.55, 0.3, -0.75], [0.2, 18, -12, -18, 0.85, -0.25, -0.6], [0.3, 21, -14, -20, 0.95, -0.4, -0.5]], hold: 0.3, home: 0.62 },
+];
+const SWING = 0.2;
+/** The trail is three strokes of a dry brush: outer and inner reach along the blade, and how many seconds each hangs behind. */
+const STROKES = [[49, 37, 0.13], [35, 30, 0.1], [28.5, 26, 0.07]] as const;
+const SMEAR = 0.13, STEPS = 16;
+
 /** One of the player's own titan's weapons, seen through the glass. */
 export class TitanArm {
   readonly root = new THREE.Group();
+  /** Add this next to `root`: the blade's trail lives in the space around the arm. */
+  readonly loose = new THREE.Group();
   /** End of the barrel, in `root` space. */
   readonly muzzle = new THREE.Vector3(0, 0, -30);
   private readonly spin: THREE.Bone | null = null;
   private readonly owned: { dispose(): void }[] = [];
   private readonly kick = new Spring(16, 0.55);
   private rate = 0;
+  /** Only a blade has one: the trail it leaves in the air. */
+  private readonly trail: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
+  private cut = 1;
+  private sinceCut = 99;
+  private readonly at = new THREE.Vector3();
+  private readonly turn = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly home = new THREE.Vector3();
   private readonly tilt = new THREE.Euler(0, 0, 0, 'YXZ');
 
@@ -107,19 +135,46 @@ export class TitanArm {
       this.owned.push(rig);
       this.muzzle.set(0, 0, -2);
     }
+    if (arm?.kind === 'blade' && !rack) {
+      const index: number[] = [];
+      STROKES.forEach((_, s) => {
+        const o = s * (STEPS + 1) * 2;
+        for (let i = 0; i < STEPS; i++) index.push(o + i * 2, o + i * 2 + 1, o + i * 2 + 2, o + i * 2 + 1, o + i * 2 + 3, o + i * 2 + 2);
+      });
+      const n = (STEPS + 1) * 6 * STROKES.length, normal = new Float32Array(n);
+      for (let i = 2; i < n; i += 3) normal[i] = 1;
+      const g = new THREE.BufferGeometry().setIndex(index)
+        .setAttribute('position', new THREE.BufferAttribute(new Float32Array(n), 3).setUsage(THREE.DynamicDrawUsage))
+        .setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+      this.trail = new THREE.Mesh(g, inkMaterial('glow', { color: 0xfff2dc, core: 1, side: THREE.DoubleSide }));
+      this.trail.frustumCulled = this.trail.visible = false;
+      this.owned.push(g, this.trail.material);
+      this.loose.add(this.trail);
+    }
     this.home.set(k * at.at[0], at.at[1], at.at[2]);
     this.tilt.set(at.up ?? 0, k * at.inward, 0);
     this.root.position.copy(this.home);
     this.root.rotation.copy(this.tilt);
   }
 
+  /** True for a weapon that cuts instead of shooting: no muzzle flash. */
+  get blade(): boolean {
+    return this.trail !== null;
+  }
+
   fire(): void {
+    if (this.trail) {
+      this.cut = this.cut === 0 && this.sinceCut < CUTS[0].hold + 0.05 ? 1 : 0;
+      this.sinceCut = 0;
+      return;
+    }
     this.kick.v += 70;
     this.rate = 1;
   }
 
   /** `lagX` and `lagY` drag the arm behind the view, more than the frame does. */
   update(dt: number, lagX: number, lagY: number): void {
+    if (this.trail) return this.swing(dt, lagX, lagY);
     const back = this.kick.step(0, dt);
     this.root.rotation.set(this.tilt.x + lagY + back * 0.006, this.tilt.y + lagX, 0);
     this.root.position.copy(this.home);
@@ -128,8 +183,58 @@ export class TitanArm {
     if (this.spin) this.spin.rotation.y += this.rate * dt * 22;
   }
 
+  private swing(dt: number, lagX: number, lagY: number): void {
+    const t = this.sinceCut, { root, trail } = this, { hold, home } = CUTS[this.cut];
+    this.sinceCut += dt;
+    if (t >= home) {
+      root.position.copy(this.home);
+      root.rotation.copy(this.tilt);
+    } else {
+      this.pose(t);
+      root.position.copy(this.at);
+      root.rotation.copy(this.turn);
+      if (t > hold) {
+        const u = (t - hold) / (home - hold), e = u * u * (3 - 2 * u), { rotation: r } = root;
+        root.position.lerp(this.home, e);
+        root.position.y -= 14 * Math.sin(Math.PI * e); // comes back under the window, out of the way
+        r.set(r.x + (this.tilt.x - r.x) * e, r.y + (this.tilt.y - r.y) * e, r.z * (1 - e));
+      }
+    }
+    root.rotation.x += lagY;
+    root.rotation.y += lagX;
+
+    trail.visible = t > 0 && t < SWING + SMEAR;
+    if (!trail.visible) return;
+    const p = trail.geometry.attributes.position as THREE.BufferAttribute, head = Math.min(t, SWING);
+    let v = 0;
+    for (const [outer, inner, smear] of STROKES) {
+      const tail = Math.min(head, Math.max(0, t - smear));
+      for (let i = 0; i <= STEPS; i++) {
+        const u = i / STEPS;
+        this.pose(tail + (head - tail) * u);
+        // A point at the tail, full width behind the blade
+        for (let n = 0; n < 2; n++) {
+          _p.set(0, 0, -outer + n * (outer - inner) * Math.sqrt(u)).applyEuler(this.turn).add(this.at);
+          p.setXYZ(v++, _p.x, _p.y, _p.z);
+        }
+      }
+    }
+    p.needsUpdate = true;
+  }
+
+  /** Where the elbow is and how the blade is turned, `t` seconds into the cut, into `at` and `turn`. */
+  private pose(t: number): void {
+    const { keys } = CUTS[this.cut];
+    let n = 1;
+    while (n < keys.length - 1 && t > keys[n][0]) n++;
+    const a = keys[n - 1], b = keys[n], u = THREE.MathUtils.clamp((t - a[0]) / (b[0] - a[0]), 0, 1);
+    this.at.set(a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u);
+    this.turn.set(a[4] + (b[4] - a[4]) * u, a[5] + (b[5] - a[5]) * u, a[6] + (b[6] - a[6]) * u);
+  }
+
   dispose(): void {
     this.root.removeFromParent();
+    this.loose.removeFromParent();
     this.owned.forEach((o) => o.dispose());
   }
 }

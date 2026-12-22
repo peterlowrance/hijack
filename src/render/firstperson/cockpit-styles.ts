@@ -51,7 +51,7 @@ export const COCKPITS = {
   },
   bulwark: {
     colors: [0x060f1c, 0x1f4870, 0x6f9fc8, 0xe4f3ff], window: { top: 5.2, bottom: 4.7, y0: -2.3, y1: 2.6, round: 0.6 },
-    bars: 'cross', sideWindows: false, display: 0x9fe4ff, key: [0.2, 0.9, 0.5], right: GUN, left: { at: [23, -7, -20], inward: 0.12, up: 0.05, scale: 0.9 },
+    bars: 'cross', sideWindows: false, display: 0x9fe4ff, key: [0.2, 0.9, 0.5], right: { at: [25.5, -10.5, -28], inward: 0.38, up: 0.05, scale: 0.82 }, left: { at: [23, -7, -20], inward: 0.12, up: 0.05, scale: 0.9 },
   },
   tesla: {
     colors: [0x0a0824, 0x2e2a92, 0x625ff0, 0xc9ccff], window: { top: 5.6, bottom: 5.6, y0: -2.6, y1: 4.0, round: 3.0 },

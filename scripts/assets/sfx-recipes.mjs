@@ -122,7 +122,7 @@ export const SOUNDS = {
     mix([click(17, 1400), 0.9], [sub(0.06, 300, 150, 0.015), 0.4], [whoosh(0.2, 18, glide(900, 2600, 0.2), 3, 0.1), 0.3, 0.12],
       [click(19, 2600), 1, 0.36], [click(20, 800), 0.6, 0.4])],
   swap: [-21, () => mix([whoosh(0.14, 21, glide(600, 3000, 0.14), 2.5, 0.08), 0.7], [click(22, 2000), 1, 0.13])],
-  dry: [-23, () => mix([click(23, 3600, 8), 1], [click(24, 2100, 8), 0.6, 0.05])],
+  dry: [-18, () => mix([click(23, 3600, 8), 1], [click(24, 2100, 8), 0.6, 0.05])],
 
   // --- titan weapons -------------------------------------------------------
   t_minigun: [-13, () => {
@@ -323,14 +323,13 @@ export const SOUNDS = {
     return mix([b, 1], [b, 1, 0.15]);
   }],
   code_done: [-11, () => reverb(mix([drive(stack(0.8, [146.8, 220, 293.7], glide(700, 4000, 0.3), ahr(0.01, 0.35, 0.44)), 2), 0.8], [note(0.6, 1174.7, 'sine', 0.3, 0.05), 0.3], [sub(0.3, 150, 73, 0.12), 0.7]), { wet: 0.25, tail: 0.4 })],
+  // The event is the strike itself, so the blast is the first sample: no run-up.
   ult: [-7, () => {
-    const suck = mix([whoosh(0.42, 121, glide(200, 5000, 0.4), 1.5, 0.4), 0.8], [tone(0.42, glide(60, 900, 0.42), { wave: 'saw', amp: (t) => (t / 0.42) ** 2 }), 0.25]);
     const chord = drive(stack(2.0, [73.4, 110, 146.8, 220], glide(5000, 500, 1.6), ahr(0.005, 0.6, 1.3)), 3);
     return reverb(mix(
-      [suck, 0.5],
-      [explosion(122, 'explosionCrunch_004', 0.75, 110, 0.35, 1.4), 1, 0.45],
-      [chord, 0.6, 0.45],
-      [sample('laserLarge_003', { rate: 0.3 }), 0.4, 0.45],
+      [explosion(122, 'explosionCrunch_004', 0.75, 110, 0.35, 1.4), 0.8],
+      [chord, 1],
+      [sample('laserLarge_003', { rate: 0.3 }), 0.4],
     ), { size: 2, decay: 0.8, wet: 0.25, tail: 0.8 });
   }],
   eject: [-7, () => {
@@ -406,7 +405,7 @@ export const SOUNDS = {
 
   // --- the room ------------------------------------------------------------
   door_open: [-17, () => mix([sample('doorOpen_001', {}), 0.9], [shape(lp(noise(1.0, 153), 350), ahr(0.1, 0.6, 0.25)), 0.6], [note(0.9, glide(60, 95, 0.9), 'saw', 0.6, 0.2), 0.2], [sub(0.2, 90, 40, 0.07), 0.7, 0.85])],
-  door_close: [-16, () => mix([sample('doorClose_002', {}), 0.9], [sub(0.3, 110, 36, 0.09), 1, 0.3], [sample('impactMetal_003', { rate: 0.55 }), 0.45, 0.3])],
+  door_close: [-16, () => mix([sample('doorClose_002', { from: 0.07 }), 0.9], [sub(0.3, 110, 36, 0.09), 1, 0.23], [sample('impactMetal_003', { rate: 0.55 }), 0.45, 0.23])],
   spawn: [-19, () => mix([sample('forceField_003', { rate: 1.25 }), 0.8], [note(0.35, glide(1600, 200, 0.3), 'sine', 0.12, 0.02), 0.4], [thump(0.12, 154, 900, 200, 0.03), 0.6, 0.27])],
   prop_break: [-15, () => mix([sample('explosionCrunch_001', { rate: 1.6, dur: 0.3, fadeOut: 0.12 }), 0.7], [grains(0.55, 155, 55, 300, 2200, 0.01, 0.18), 0.7], [ring(0.12, [238, 397], 0.03), 0.9], [ring(0.12, [311, 523], 0.025), 0.8, 0.09], [ring(0.12, [196, 341], 0.025), 0.6, 0.17], [sub(0.12, 130, 60, 0.035), 0.5])],
   arena_start: [-15, () => reverb(mix([drive(stack(0.25, [73.4, 110], 1400, ahr(0.01, 0.12, 0.1)), 2), 0.8], [drive(stack(0.55, [69.3, 103.8], 1400, ahr(0.01, 0.3, 0.24)), 2), 0.8, 0.28], [sub(0.3, 90, 40, 0.1), 0.8, 0.28]), { wet: 0.25, tail: 0.4 })],

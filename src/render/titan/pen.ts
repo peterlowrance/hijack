@@ -21,6 +21,9 @@ export interface Slice {
 
 export type Face = 'front' | 'back' | 'left' | 'right';
 
+/** A coarse pen drops pieces whose longest side is under this, in metres. */
+const COARSE_MIN = 0.24;
+
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _c = new THREE.Vector3();
@@ -84,6 +87,35 @@ export class Pen {
   private m = new THREE.Matrix4();
   private bucketMap: Map<SurfaceRole, Bucket>;
   private part = 0;
+
+  /**
+   * A coarse pen draws the same shapes for distance and shadows: no bevels, half
+   * the segments, no panel lines, no small hardware. Lights and rip marks stay.
+   */
+  constructor(readonly coarse = false) {}
+
+  /** Draw one piece, then take it back if a coarse pen has no use for something that small. */
+  private piece(role: SurfaceRole, draw: () => void): void {
+    if (!this.coarse || role === 'signal' || role === 'glow') return draw();
+    const from = this.bucketMap.get(role)?.p.length ?? 0;
+    draw();
+    const bucket = this.bucketMap.get(role);
+    if (!bucket || bucket.p.length === from) return;
+    let longest = 0;
+    for (let axis = 0; axis < 3; axis++) {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let i = from + axis; i < bucket.p.length; i += 3) {
+        lo = Math.min(lo, bucket.p[i]);
+        hi = Math.max(hi, bucket.p[i]);
+      }
+      longest = Math.max(longest, hi - lo);
+    }
+    if (longest >= COARSE_MIN) return;
+    bucket.p.length = bucket.n.length = from;
+    bucket.k.length = from / 3;
+    if (!from) this.bucketMap.delete(role);
+  }
 
   /** Draw on a node. `mirror` flips x, so a left limb can be reused on the right. */
   on(node: string, mirror: boolean, draw: () => void): void {
@@ -164,6 +196,10 @@ export class Pen {
   /** Skin between rings of equal length, counter-clockwise about the direction of travel. */
   loft(role: SurfaceRole, rings: THREE.Vector3[][], capStart = true, capEnd = true, inward = false): void {
     this.next();
+    this.piece(role, () => this.skin(role, rings, capStart, capEnd, inward));
+  }
+
+  private skin(role: SurfaceRole, rings: THREE.Vector3[][], capStart: boolean, capEnd: boolean, inward: boolean): void {
     const put = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) =>
       inward ? this.tri(role, a, c, b) : this.tri(role, a, b, c);
     for (let r = 0; r + 1 < rings.length; r++) {
@@ -187,6 +223,10 @@ export class Pen {
 
   /** Bevelled slab: an outline in xy, pushed from z0 to z1. `front` reshapes the z1 end. */
   prism(role: SurfaceRole, outline: V2[], z0: number, z1: number, bevel = 0.04, front?: { scale?: V2; shift?: V2; back?: number }): void {
+    this.piece(role, () => this.slab(role, outline, z0, z1, this.coarse ? 0 : bevel, this.coarse ? 0 : front?.back ?? bevel, front));
+  }
+
+  private slab(role: SurfaceRole, outline: V2[], z0: number, z1: number, bevel: number, backBevel: number, front?: { scale?: V2; shift?: V2 }): void {
     const poly = ccw(outline);
     const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length;
     const cy = poly.reduce((s, p) => s + p[1], 0) / poly.length;
@@ -194,7 +234,6 @@ export class Pen {
     const [dx, dy] = front?.shift ?? [0, 0];
     const far = poly.map(([x, y]) => [cx + (x - cx) * sx + dx, cy + (y - cy) * sy + dy] as V2);
     const ring = (pts: V2[], z: number) => pts.map(([x, y]) => new THREE.Vector3(x, y, z));
-    const backBevel = front?.back ?? bevel;
     const rings: THREE.Vector3[][] = [];
     if (backBevel > 0) rings.push(ring(insetPoly(poly, backBevel), z0));
     rings.push(ring(poly, z0 + backBevel));
@@ -232,6 +271,7 @@ export class Pen {
 
   /** Chamfered body through slices stacked along y. */
   hull(role: SurfaceRole, slices: Slice[], bevel = 0.05): void {
+    if (this.coarse) bevel = 0;
     const s = [...slices].sort((a, b) => a.y - b.y);
     const ring = (q: Slice, inset: number, y: number) => {
       const a = q.w / 2 - inset;
@@ -288,6 +328,11 @@ export class Pen {
    */
   lathe(role: SurfaceRole, profile: V2[], seg = 14, inward = false, open?: 'start' | 'end'): void {
     this.next();
+    const around = this.coarse ? Math.max(5, Math.ceil(seg / 2)) : seg;
+    this.piece(role, () => this.turn(role, profile, around, inward, open));
+  }
+
+  private turn(role: SurfaceRole, profile: V2[], seg: number, inward: boolean, open?: 'start' | 'end'): void {
     const p = profile;
     const pt = (r: number, y: number, i: number) => {
       const t = (i / seg) * Math.PI * 2;
@@ -335,8 +380,9 @@ export class Pen {
   /** Faceted ball about the current origin. */
   ball(role: SurfaceRole, r: number, seg = 10): void {
     const profile: V2[] = [];
-    for (let i = 0; i <= 6; i++) {
-      const t = -Math.PI / 2 + (i / 6) * Math.PI;
+    const rows = this.coarse ? 3 : 6;
+    for (let i = 0; i <= rows; i++) {
+      const t = -Math.PI / 2 + (i / rows) * Math.PI;
       profile.push([Math.max(0, Math.cos(t) * r), Math.sin(t) * r]);
     }
     this.lathe(role, profile, seg);
@@ -355,6 +401,11 @@ export class Pen {
   /** Hose through points. */
   hose(role: SurfaceRole, points: V3[], r: number, steps = 10, seg = 7): void {
     this.next();
+    if (this.coarse) {
+      if (r < 0.07) return;
+      steps = Math.ceil(steps / 2);
+      seg = 4;
+    }
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
     const frames = curve.computeFrenetFrames(steps, false);
     const rings: THREE.Vector3[][] = [];
@@ -381,13 +432,16 @@ export class Pen {
   /** Flat polygon facing +z. */
   decal(role: SurfaceRole, outline: V2[], z = 0.012): void {
     const pts = ccw(outline);
-    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(...p)), [])) {
-      this.tri(role, new THREE.Vector3(...pts[i], z), new THREE.Vector3(...pts[j], z), new THREE.Vector3(...pts[k], z));
-    }
+    this.piece(role, () => {
+      for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(...p)), [])) {
+        this.tri(role, new THREE.Vector3(...pts[i], z), new THREE.Vector3(...pts[j], z), new THREE.Vector3(...pts[k], z));
+      }
+    });
   }
 
   /** Panel line: a polyline of ink just proud of the xy plane, facing +z. */
   seam(points: V2[], width = 0.03, z = 0.012, role: SurfaceRole = 'frame'): void {
+    if (this.coarse && role === 'frame') return;
     for (let i = 0; i + 1 < points.length; i++) {
       const [x0, y0] = points[i];
       const [x1, y1] = points[i + 1];

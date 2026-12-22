@@ -1,4 +1,9 @@
+import type { InkRampColors } from '../ink';
 import type { TitanRecipe } from './types';
+
+/** Warm paints for the two blue titans, worn where the scenery is blue as well. */
+const RUST: InkRampColors = [0x1c0803, 0x7c2a08, 0xe0660e, 0xffd27a];
+const CRIMSON: InkRampColors = [0x1c030a, 0x6a0c24, 0xc81e3c, 0xff9466];
 
 /** The eight titans. Same kit, different modules; ids are the gameplay names. */
 export const TITAN_RECIPES = {
@@ -42,14 +47,14 @@ export const TITAN_RECIPES = {
     torso: { kind: 'bulk', width: 0.94 }, legs: { kind: 'pillar', bulk: 1.14 },
     armR: { kind: 'shotgun', pauldron: 'slab' }, armL: { kind: 'shield', pauldron: 'slab' },
     back: { kind: 'exhausts' }, stance: { hipHeight: 2.55, spread: 1.35, lean: 0.05, crouch: 0.15 },
-    paint: { body: [0x070d18, 0x1d385a, 0x46749f, 0xd4dde8], glow: 0xbfe9ff, value: -0.035 },
+    paint: { body: [0x070d18, 0x1d385a, 0x46749f, 0xd4dde8], glow: 0xbfe9ff, value: -0.035, biomes: { shipyard: RUST, skycity: RUST } },
   },
   tesla: {
     id: 'tesla', name: 'Tesla walker',
     torso: { kind: 'saucer' }, legs: { kind: 'quad' },
     armR: { kind: 'none', pauldron: 'none' }, armL: { kind: 'none', pauldron: 'none' },
     back: { kind: 'coils' }, stance: { hipHeight: 2.6, spread: 2.65, lean: 0.0 },
-    paint: { body: [0x0d0932, 0x241c78, 0x443cc4, 0x7a74f6], glow: 0xfff6c0, value: 0.08 },
+    paint: { body: [0x0d0932, 0x241c78, 0x443cc4, 0x7a74f6], glow: 0xfff6c0, value: 0.08, biomes: { shipyard: CRIMSON, skycity: CRIMSON } },
   },
   bomber: {
     id: 'bomber', name: 'Bomber',

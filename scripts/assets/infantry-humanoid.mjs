@@ -205,6 +205,51 @@ function ground(pose) {
   if (lowest < 0) pose.hips.y -= lowest;
 }
 
+// ---------------------------------------------------------------- gaits
+/** When the left foot lands and leaves the ground, as shares of the loop. The right does so half a loop later. */
+const WALK = { clip: 'Walk_Loop', lands: 0.07, leaves: 0.55 }, RUN = { clip: 'Jog_Fwd_Loop', lands: 0.03, leaves: 0.19 };
+/**
+ * The library walks at 1 m/s and runs at 6, and troopers mostly move in between.
+ * Mixing the two clips gives the paces between. `mix` 0 walks, 1 runs.
+ */
+const GAITS = {
+  walk: { mix: 0, seconds: lib.duration(WALK.clip), lean: 0.08, wind: 0.25, head: 0.05, bounce: 0.008 },
+  march: { mix: 0.3, seconds: 1, lean: 0.08, wind: 0.35, head: 0.05, bounce: 0.011 },
+  trot: { mix: 0.64, seconds: 0.92, lean: 0.08, wind: 0.5, head: 0.04, bounce: 0.014 },
+  jog: { mix: 0.86, seconds: 0.92, lean: 0.08, wind: 0.65, head: 0.03, bounce: 0.017 },
+  run: { mix: 1, seconds: lib.duration(RUN.clip), lean: 0.08, wind: 0.8, head: 0.02, bounce: 0.02 },
+};
+
+/** A gait at a share of its loop. Each clip is retimed so that both have the same foot on the ground. */
+function stepping(t, mix) {
+  const lands = WALK.lands + (RUN.lands - WALK.lands) * mix, leaves = WALK.leaves + (RUN.leaves - WALK.leaves) * mix;
+  const half = Math.floor((t - lands) * 2) / 2, u = t - half;
+  const at = (gait) => {
+    const s = u < leaves
+      ? gait.lands + ((u - lands) / (leaves - lands)) * (gait.leaves - gait.lands)
+      : gait.leaves + ((u - leaves) / (lands + 0.5 - leaves)) * (gait.lands + 0.5 - gait.leaves);
+    return body(gait.clip, ((s + half + 1) % 1) * lib.duration(gait.clip));
+  };
+  return blend(at(WALK), at(RUN), mix);
+}
+/**
+ * Ground covered by one loop: how fast planted feet slide back under the body.
+ * And how far to raise the body so that mixing two clips does not push them through the floor.
+ */
+function footing(mix) {
+  const n = 120, speeds = [];
+  const poses = Array.from({ length: n }, (_, i) => rig.joints(stepping(i / n, mix)));
+  const low = Math.min(...poses.flatMap((p) => [p.ballL.y, p.ballR.y]));
+  for (const foot of ['ballL', 'ballR']) {
+    for (let i = 0; i < n; i++) {
+      const a = poses[i][foot], b = poses[(i + 1) % n][foot];
+      if (a.y < low + 0.02 && b.y < low + 0.02) speeds.push((a.z - b.z) * n);
+    }
+  }
+  speeds.sort((a, b) => a - b);
+  return { stride: speeds[speeds.length >> 1], lift: J.ballL.y - low };
+}
+
 // ---------------------------------------------------------------- the sets
 const ELBOW = { L: V(0.45, -1, -0.1), R: V(-0.8, -0.75, -0.25) };
 
@@ -303,19 +348,18 @@ function bakeSet(name) {
     return pose;
   });
 
-  const cycle = (clipName, source, { lean, wind, head, bounce }) => {
-    const d = lib.duration(source);
-    clip(clipName, d, { loop: true, wind, stride: strideOf(source) }, (t) => {
-      const pose = body(source, t * d);
+  for (const [clipName, { mix, seconds, lean, wind, head, bounce }] of Object.entries(GAITS)) {
+    const { stride, lift } = footing(mix);
+    clip(clipName, seconds, { loop: true, wind, stride }, (t) => {
+      const pose = stepping(t, mix);
+      pose.hips.y += lift;
       twist(pose, euler(lean, 0, 0));
       lookAhead(pose, euler(head, 0, 0), 0.85);
       const carry = { ...set.carry, p: set.carry.p.clone().add(V(0, Math.sin(t * TAU * 2 + 0.6) * bounce, 0)) };
       equip(pose, carry, { guard: set.guard?.carry });
       return pose;
     });
-  };
-  cycle('run', 'Jog_Fwd_Loop', { lean: 0.08, wind: 0.8, head: 0.02, bounce: 0.02 });
-  cycle('walk', 'Walk_Loop', { lean: 0.08, wind: 0.25, head: 0.05, bounce: 0.008 });
+  }
 
   // --- aiming, firing
   const kneels = name === 'rocket';
@@ -483,19 +527,5 @@ function bakeSet(name) {
 }
 /** Hits the floor early in the clip, then settles. */
 const smoothFall = (t) => 1 - (1 - t) ** 1.6;
-
-/** Ground covered by one loop: how fast planted feet slide back under the body. */
-function strideOf(source) {
-  const d = lib.duration(source), n = 120, speeds = [];
-  for (const foot of ['ball_l', 'ball_r']) {
-    for (let i = 0; i < n; i++) {
-      const a = lib.solve(lib.sample(source, (d * i) / n))[lib.index[foot]].p;
-      const b = lib.solve(lib.sample(source, (d * (i + 1)) / n))[lib.index[foot]].p;
-      if (a.y < 0.03 && b.y < 0.03) speeds.push(((a.z - b.z) / d) * n);
-    }
-  }
-  speeds.sort((a, b) => a - b);
-  return speeds[speeds.length >> 1] * d;
-}
 
 export const bakeTroopers = () => Object.fromEntries(Object.keys(SETS).map((n) => [n, bakeSet(n)]));

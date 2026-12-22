@@ -1,7 +1,7 @@
 import type { Builder, Mounts } from './blueprint';
 import { mirrorPos } from './blueprint';
 import type { Pen } from './pen';
-import { mirrorPoly, rect, type Slice } from './pen';
+import { insetPoly, mirrorPoly, rect, type Slice } from './pen';
 import type { ArmKind, ArmRecipe, PauldronKind, Side, SurfaceRole, V3 } from './types';
 
 /** Curling digit built from bevelled phalanges. Curl is about local x. */
@@ -336,7 +336,14 @@ const ARMS: Record<Exclude<ArmKind, 'none'>, ArmBuild> = {
         pen.at([0, -1.55, 0], [0, 0, 0], () => {
           pen.at([0, 0.02, 0], [Math.PI / 2, 0, 0], () => pen.cyl('frame', 0.11, -0.62, 0.3, 8, 0.02));
           pen.box('armourDark', 0.3, 0.2, 1.3, [0, -0.1, 0.1], [0, 0, 0], 0.06);
-          pen.sidePrism('glow', [[-0.4, -0.2], [0.62, -0.2], [0.78, -3.5], [0.55, -4.15], [-0.34, -4.65], [-0.24, -3.5]], -0.07, 0.07, 0.05);
+          // Glow takes no outline from the ink pass, and cream on snow or sky vanishes, so
+          // the blade carries its own: a band of solid ink, proud of both faces.
+          const edge: [number, number][] = [[-0.4, -0.2], [0.62, -0.2], [0.78, -3.5], [0.55, -4.15], [-0.34, -4.65], [-0.24, -3.5]];
+          pen.sidePrism('glow', edge, -0.07, 0.07, 0.05);
+          pen.at([0, 0, 0], [0, Math.PI / 2, 0], () => {
+            const core = edge.map(([z, y]) => [-z, y] as [number, number]); // counter-clockwise, so a negative inset grows it
+            pen.frame('frame', insetPoly(core, -0.17), core, -0.09, 0.09, 0.02);
+          });
           pen.sidePrism('armourDark', [[-0.2, -0.2], [0.34, -0.2], [0.14, -1.0], [-0.08, -1.1]], -0.1, 0.1, 0.02);
         });
       });

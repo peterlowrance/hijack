@@ -11,6 +11,9 @@ type Corner = number[];
 
 /** Keeps the part of a polygon where n.p <= d. */
 function clip(poly: Corner[], { n, d }: Plane): Corner[] {
+  let over = false;
+  for (const c of poly) if (c[0] * n.x + c[1] * n.y + c[2] * n.z > d) { over = true; break; }
+  if (!over) return poly;
   const out: Corner[] = [];
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i], b = poly[(i + 1) % poly.length];
@@ -53,6 +56,17 @@ export function fracture(pen: Pen, w: number, h: number, d: number, count: numbe
   }
   const [iu, iv] = pen.atlas.flat(inside.value);
 
+  // Squared distance from every corner to every seed. A corner belongs to its nearest one.
+  const n = seeds.length, reach = new Map<Bucket, Float32Array>();
+  for (const b of pen.buckets.values()) {
+    const far = new Float32Array(b.part.length * n);
+    for (let v = 0; v < b.part.length; v++) for (let j = 0; j < n; j++) {
+      const x = b.p[v * 3] - seeds[j].x, y = b.p[v * 3 + 1] - seeds[j].y, z = b.p[v * 3 + 2] - seeds[j].z;
+      far[v * n + j] = x * x + y * y + z * z;
+    }
+    reach.set(b, far);
+  }
+
   return seeds.map((s, i) => {
     const planes: Plane[] = [];
     seeds.forEach((o, j) => {
@@ -60,19 +74,27 @@ export function fracture(pen: Pen, w: number, h: number, d: number, count: numbe
       const n = o.clone().sub(s).normalize();
       planes.push({ n, d: n.dot(o.clone().add(s).multiplyScalar(0.5)) });
     });
-    const surfaces = new Map<Surface, Bucket>();
+    const surfaces = new Map<Surface, Bucket>(), cuts: number[] = [];
     const bucket = (k: Surface): Bucket => {
       if (!surfaces.has(k)) surfaces.set(k, { p: [], n: [], uv: [], part: [], index: [] });
       return surfaces.get(k);
     };
     for (const [surface, b] of pen.buckets) {
+      const far = reach.get(b);
       for (let t = 0; t < b.index.length; t += 3) {
-        let poly: Corner[] = [0, 1, 2].map((k) => {
-          const v = b.index[t + k];
-          return [b.p[v * 3], b.p[v * 3 + 1], b.p[v * 3 + 2], b.n[v * 3], b.n[v * 3 + 1], b.n[v * 3 + 2], b.uv[v * 2], b.uv[v * 2 + 1]];
-        });
-        for (const pl of planes) if ((poly = clip(poly, pl)).length < 3) break;
-        if (poly.length >= 3) push(bucket(surface), poly, b.part[b.index[t]], s);
+        const v0 = b.index[t], v1 = b.index[t + 1], v2 = b.index[t + 2];
+        // Most triangles lie wholly in one piece. Only those across a split need cutting.
+        let away = false;
+        cuts.length = 0;
+        for (let j = 0; j < seeds.length && !away; j++) {
+          const d0 = far[v0 * n + i] - far[v0 * n + j], d1 = far[v1 * n + i] - far[v1 * n + j], d2 = far[v2 * n + i] - far[v2 * n + j];
+          if (d0 > 0 && d1 > 0 && d2 > 0) away = true;
+          else if (d0 > 0 || d1 > 0 || d2 > 0) cuts.push(j < i ? j : j - 1);
+        }
+        if (away) continue;
+        let poly: Corner[] = [v0, v1, v2].map((v) => [b.p[v * 3], b.p[v * 3 + 1], b.p[v * 3 + 2], b.n[v * 3], b.n[v * 3 + 1], b.n[v * 3 + 2], b.uv[v * 2], b.uv[v * 2 + 1]]);
+        for (const j of cuts) if ((poly = clip(poly, planes[j])).length < 3) break;
+        if (poly.length >= 3) push(bucket(surface), poly, b.part[v0], s);
       }
     }
     // Torn faces: a big square on each split, cut down by the box and the other splits.

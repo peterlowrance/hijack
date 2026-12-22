@@ -9,7 +9,7 @@ import { Pen } from './models/pen';
 import { rocketTrooper } from './models/rocket';
 import { shieldTrooper } from './models/shield';
 import { sniper } from './models/sniper';
-import type { PoseLibrary, SetId } from './poses';
+import type { PoseLibrary, PoseSet, SetId } from './poses';
 
 export { loadPoses, type PoseLibrary } from './poses';
 
@@ -56,14 +56,14 @@ export interface Fall {
   floor?: number;
 }
 
-interface KindDef { set: SetId; draw: (p: Pen) => void; group: 'trooper' | 'climber' | 'drone'; walks: number }
+interface KindDef { set: SetId; draw: (p: Pen) => void; group: 'trooper' | 'climber' | 'drone' }
 const KINDS: Record<InfantryKind, KindDef> = {
-  grunt: { set: 'rifle', draw: grunt, group: 'trooper', walks: 2.4 },
-  shield: { set: 'shield', draw: shieldTrooper, group: 'trooper', walks: 2.4 },
-  rocket: { set: 'rocket', draw: rocketTrooper, group: 'trooper', walks: 2.4 },
-  sniper: { set: 'sniper', draw: sniper, group: 'trooper', walks: 2.4 },
-  climber: { set: 'climber', draw: climber, group: 'climber', walks: 0 },
-  drone: { set: 'drone', draw: drone, group: 'drone', walks: 0 },
+  grunt: { set: 'rifle', draw: grunt, group: 'trooper' },
+  shield: { set: 'shield', draw: shieldTrooper, group: 'trooper' },
+  rocket: { set: 'rocket', draw: rocketTrooper, group: 'trooper' },
+  sniper: { set: 'sniper', draw: sniper, group: 'trooper' },
+  climber: { set: 'climber', draw: climber, group: 'climber' },
+  drone: { set: 'drone', draw: drone, group: 'drone' },
 };
 export const INFANTRY_KINDS = Object.keys(KINDS) as InfantryKind[];
 /** Buffers: most alive at once, and bodies kept after that. */
@@ -71,6 +71,10 @@ export const INFANTRY_CAPS = { trooper: [48, 24], climber: [80, 16], drone: [12,
 
 const PITCH_SHARE: Record<string, number> = { spine1: 0.2, spine2: 0.6, cape1: 0.8, cape2: 0.4 };
 const FADE = 0.13;
+/** Slower than this is standing still, metres per second. */
+const MOVING = 0.3;
+/** How far past the line between two gaits the speed must go to change them, so nobody dithers on it. */
+const GAIT_HOLD = 1.07;
 const BODY_SECONDS = 9, SINK_SECONDS = 1.2;
 const UP = new THREE.Vector3(0, 1, 0);
 const ICE = new THREE.Color();
@@ -89,6 +93,8 @@ class Trooper implements Figure {
   seen = 0;
   /** Share of the walk cycle. Driven by distance, so feet do not skate. */
   stride = 0;
+  /** Which of the set's gaits it moves in, slowest first. -1 stands. */
+  gait = -1;
   clock = 0;
   pos = new THREE.Vector3();
   turn = new THREE.Quaternion();
@@ -104,6 +110,24 @@ const STILL = new THREE.Quaternion();
 const GROUPS = Object.keys(INFANTRY_CAPS) as KindDef['group'][];
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+interface Gait { clip: string; /** Fastest speed it suits, metres per second. */ upTo: number }
+
+/** The clips a set can move in, slowest first. Each takes over where its feet need the smaller change of pace. */
+function gaitsOf(set: PoseSet): Gait[] {
+  const own = (clip: string) => { const c = set.clips[clip]; return (c.stride * c.fps) / c.frames; };
+  const clips = Object.keys(set.clips).filter((c) => set.clips[c].stride > 0).sort((a, b) => own(a) - own(b));
+  return clips.map((clip, i) => ({ clip, upTo: i + 1 < clips.length ? Math.sqrt(own(clip) * own(clips[i + 1])) : Infinity }));
+}
+
+function pickGait(gaits: Gait[], now: number, speed: number): number {
+  if (speed < MOVING) return -1;
+  let g = Math.max(now, 0);
+  const hold = now < 0 ? 1 : GAIT_HOLD;
+  while (speed > gaits[g].upTo * hold) g++;
+  while (g > 0 && speed < gaits[g - 1].upTo / hold) g--;
+  return g;
+}
+
 /**
  * Every enemy soldier, climber and drone. Each frame:
  *   begin(dt); show(state) for each living enemy; end()
@@ -116,6 +140,7 @@ export class InfantryView {
   private byId = new Map<number, Trooper>();
   private bodies: Record<KindDef['group'], Trooper[]> = { trooper: [], climber: [], drone: [] };
   private spare: Trooper[] = [];
+  private gaits = {} as Record<SetId, Gait[]>;
   private clock = { value: 0 };
   private frame = 0;
   private dt = 0;
@@ -128,6 +153,7 @@ export class InfantryView {
     STATUS.pulled = display(ELEMENT_COLORS.magnet);
     for (const kind of INFANTRY_KINDS) {
       const def = KINDS[kind], set = poses.sets[def.set];
+      this.gaits[def.set] = gaitsOf(set);
       const pen = new Pen(set, (bone) => (set.bones.indexOf(bone) < set.top ? 0 : PITCH_SHARE[bone] ?? 1));
       def.draw(pen);
       const [alive, dead] = INFANTRY_CAPS[def.group];
@@ -169,13 +195,15 @@ export class InfantryView {
     if (!frozen) {
       t.clock += dt;
       // Legs follow the movement. Past a right angle they walk backwards instead.
-      let heading = speed > 0.3 && i.moveYaw !== undefined ? wrap(i.moveYaw - i.yaw) : 0;
+      let heading = speed > MOVING && i.moveYaw !== undefined ? wrap(i.moveYaw - i.yaw) : 0;
       let way = 1;
       if (Math.abs(heading) > 1.75) { heading = wrap(heading + Math.PI); way = -1; }
       t.legs += wrap(heading - t.legs) * Math.min(1, dt * 10);
       t.pitch += ((i.pitch ?? 0) - t.pitch) * Math.min(1, dt * 14);
-      const gait = speed < 0.3 ? null : speed < def.walks ? 'walk' : 'run';
-      if (gait) t.stride += (way * speed * dt) / (set.clips[gait].stride || 1);
+      const gaits = this.gaits[def.set];
+      t.gait = pickGait(gaits, t.gait, speed);
+      const gait = t.gait < 0 ? null : gaits[t.gait].clip;
+      if (gait) t.stride += (way * speed * dt) / set.clips[gait].stride;
       t.wind += (Math.min(speed / 6, 1) - t.wind) * Math.min(1, dt * 5);
       if (def.group === 'trooper') this.poseTrooper(t, i, gait);
       else this.poseMachine(t, i, gait);
@@ -288,6 +316,7 @@ export class InfantryView {
     t.seed = (i.id * 0.61803) % 1;
     t.clock = t.seed * 10;
     t.stride = t.seed;
+    t.gait = -1;
     t.legs = t.flash = t.wind = t.tumble = 0;
     t.pitch = i.pitch ?? 0;
     this.byId.set(i.id, t);
@@ -347,7 +376,9 @@ export class InfantryView {
       // Each element moves in its own way as well as having its own colour.
       want = status === 'shocked' ? (Math.sin(beat * 47) > 0.1 ? 0.95 : 0.15)
         : status === 'burning' ? -0.6 - 0.35 * Math.sin(beat * 17)
-        : status === 'pulled' ? 0.55 + 0.3 * Math.sin(beat * 6) : 0.6;
+        : status === 'pulled' ? 0.55 + 0.3 * Math.sin(beat * 6)
+        // Any weaker and the cyan cancels against the red cloth into grey.
+        : 0.9;
     }
     t.tintStrength = status ? want : t.tintStrength < 0 ? 0 : Math.max(0, t.tintStrength - this.dt * 5);
   }

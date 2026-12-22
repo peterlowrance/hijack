@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { inkMaterial, setInkColor } from '../ink';
+import { inkMaterial, setInkColor, type InkRampColors } from '../ink';
+import { COCKPITS } from './cockpit-styles';
+import { EjectView } from './eject';
 import { MuzzleFlash } from './flash';
 import { Rig, Sketch, Spring, UNITS_PER_METRE, type HandPen, type V3 } from './rig';
 import { GUNS, track, type Grasp, type GunId, type GunMotion } from './weapons';
@@ -9,7 +11,11 @@ import { mirrorPoly, rect } from '../titan/pen';
 export interface HandsInput {
   /** Null for empty hands. Changing it plays the swap. */
   gun: GunId | null;
-  move: 'stand' | 'sprint' | 'slide' | 'wallLeft' | 'wallRight' | 'air';
+  /**
+   * The last three are the eject: thrown up out of the cockpit, floating at the top, falling
+   * hands first. They put the gun away; a shot, a reload, a bow draw or a swap brings it back.
+   */
+  move: 'stand' | 'sprint' | 'slide' | 'wallLeft' | 'wallRight' | 'air' | 'launch' | 'apex' | 'dive';
   /** Ground speed in m/s, for the bob. */
   speed: number;
   /** View angles in radians, as in three.js: +yaw turns left, +pitch looks up. */
@@ -31,12 +37,14 @@ type Side = 'R' | 'L';
 /** Bend of each joint: four fingers from the index down, three joints each; then the thumb. */
 interface Curl { fingers: number[][]; spread: number; thumb: [V3, number, number] }
 const row = (a: number, b: number, c: number) => [a, b, c];
-const CURLS: Record<Grasp['curl'], Curl> = {
+const CURLS: Record<Grasp['curl'] | 'float' | 'reach', Curl> = {
   grip: { fingers: [row(0.95, 1.35, 0.8), row(1.0, 1.4, 0.8), row(1.05, 1.4, 0.8), row(1.1, 1.4, 0.8)], spread: 0, thumb: [[-0.1, 0.75, 0.15], 0.35, 0.3] },
   trigger: { fingers: [row(0.7, 1.15, 0.7), row(1.0, 1.4, 0.8), row(1.05, 1.4, 0.8), row(1.1, 1.4, 0.8)], spread: 0.02, thumb: [[-0.05, 0.7, 0.1], 0.35, 0.25] },
   cradle: { fingers: [row(0.55, 0.75, 0.5), row(0.6, 0.8, 0.5), row(0.65, 0.85, 0.5), row(0.7, 0.85, 0.5)], spread: 0.06, thumb: [[-0.55, 0.5, 0], 0.2, 0.3] },
   pinch: { fingers: [row(0.75, 1.0, 0.45), row(0.85, 1.05, 0.5), row(1.0, 1.25, 0.7), row(1.15, 1.35, 0.8)], spread: 0.03, thumb: [[-0.1, 0.8, 0], 0.4, 0.25] },
   open: { fingers: [row(0.12, 0.3, 0.2), row(0.05, 0.25, 0.2), row(0.1, 0.28, 0.2), row(0.2, 0.35, 0.25)], spread: 0.2, thumb: [[-0.75, 0.35, 0], 0.15, 0.15] },
+  float: { fingers: [row(0.3, 0.5, 0.35), row(0.45, 0.65, 0.4), row(0.6, 0.7, 0.45), row(0.65, 0.7, 0.45)], spread: 0.1, thumb: [[-0.35, 0.5, 0], 0.25, 0.25] },
+  reach: { fingers: [row(-0.06, 0.12, 0.12), row(-0.16, 0.1, 0.1), row(-0.1, 0.14, 0.12), row(0.02, 0.2, 0.16)], spread: 0.14, thumb: [[-0.85, 0.15, 0], 0.1, 0.12] },
   fist: { fingers: [row(1.1, 1.5, 0.9), row(1.15, 1.5, 0.9), row(1.2, 1.5, 0.9), row(1.25, 1.5, 0.9)], spread: 0, thumb: [[0.05, 0.95, 0.2], 0.5, 0.5] },
 };
 const FINGERS = [
@@ -163,6 +171,11 @@ class Arm {
     this.thumb = [0, 1, 2].map((j) => rig.bone(`${side}t${j}`));
   }
 
+  /** The next job starts in place instead of easing over from wherever the hand was. */
+  forget(): void {
+    this.job = '';
+  }
+
   /** Starts easing over from the current pose whenever `job` changes. */
   begin(job: string, dt: number, seconds: number): void {
     if (job !== this.job) {
@@ -175,7 +188,7 @@ class Arm {
   }
 
   /** `pos` and `quat` already hold the goal in view space. */
-  finish(curl: Curl, elbow: V3, dt: number): void {
+  finish(curl: Curl, elbow: V3, dt: number, flutter = 0, time = 0): void {
     const u = this.blend * this.blend * (3 - 2 * this.blend);
     if (u < 1) {
       this.pos.lerpVectors(this.fromPos, this.pos, u);
@@ -200,7 +213,7 @@ class Arm {
     const to = (v: number) => (b[n] += (v - b[n]) * ease, b[n++]);
     curl.fingers.forEach((joints, i) => joints.forEach((a, j) => {
       const bone = this.fingers[i * 3 + j];
-      bone.rotation.y = k * to(a);
+      bone.rotation.y = k * (to(a) + flutter * Math.sin(time * (5 + flutter * 160) + i * 1.3 - j * 0.7 + k));
       if (j === 0) bone.rotation.x = (i - 1.5) * curl.spread;
     }));
     const [base, mid, tip] = curl.thumb;
@@ -230,6 +243,8 @@ function drawHatch(s: Sketch): void {
 }
 
 const ELBOW: Record<Side, V3> = { R: [4.4, -5.0, 0.2], L: [-3.6, -5.6, -1.4] };
+const FLOAT_ELBOW: Record<Side, V3> = { R: [8.6, -5.4, -2.6], L: [-8.6, -5.4, -2.6] };
+const DIVE_ELBOW: Record<Side, V3> = { R: [7.0, -5.6, -2.2], L: [-7.0, -5.6, -2.2] };
 const HATCH_ELBOW: Record<Side, V3> = { R: [4.6, -4.4, -1.4], L: [-4.6, -4.4, -1.4] };
 
 /** Extra placement of the whole gun for each way of moving: position, then pitch, yaw, roll. */
@@ -240,8 +255,12 @@ const STANCE: Record<HandsInput['move'], readonly number[]> = {
   wallLeft: [0.25, 0.1, 0.2, 0.05, 0.05, -0.24],
   wallRight: [-0.75, 0.1, 0.5, 0.12, 0.22, 0.3],
   air: [0, 0.18, 0.1, -0.05, 0, 0.03],
+  launch: [0, 0.18, 0.1, -0.05, 0, 0.03],
+  apex: [0, 0.3, 0.1, -0.08, 0, 0.06],
+  dive: [0, 0.18, 0.1, -0.05, 0, 0.03],
 };
 const LOOK = { ramp: 'hero' as const, patch: 0.1 };
+const isEject = (m: HandsInput['move']) => m === 'launch' || m === 'apex' || m === 'dive';
 // Darker than the scenery, so only the edges that catch the sun print light
 const GLOVE = { all: LOOK, armour: { value: -0.12, patch: 0.2 }, armourDark: { value: -0.14 }, frame: { value: -0.12 } };
 const METAL = { all: LOOK, armour: { value: -0.14, patch: 0.3 }, armourDark: { value: -0.16 }, frame: { value: -0.16 }, glow: { core: 1 } };
@@ -249,14 +268,21 @@ const METAL = { all: LOOK, armour: { value: -0.14, patch: 0.3 }, armourDark: { v
 /** Gloves, guns and everything they do. Add `root` to a view-space scene in decimetres. */
 export class Hands {
   readonly root = new THREE.Group();
-  /** Hidden while the player is in a titan. */
   readonly flash = new MuzzleFlash();
+  /** Boots and the torn cockpit, for the way out of a titan. */
+  readonly eject = new EjectView(GLOVE, COCKPITS.minigun.colors);
   private readonly arms: Rig;
   private readonly hatch: Rig;
   private readonly guns = new Map<GunId, Rig>();
   private readonly right: Arm;
   private readonly left: Arm;
   private readonly cable: THREE.Mesh;
+  /** In the air since an eject. */
+  private aloft = false;
+  /** Gun put away by the eject, both hands free. */
+  private stowed = false;
+  private lastMove: HandsInput['move'] = 'stand';
+  private lastGun: GunId | null = null;
   private accent: THREE.ColorRepresentation = 0x202020;
   private gun: GunId | null = null;
   /** 1 = gun up, 0 = below the screen. */
@@ -301,7 +327,7 @@ export class Hands {
     this.cable = new THREE.Mesh(wire, inkMaterial('armour', { ramp: 'hero' }));
     this.cable.frustumCulled = false;
     this.cable.visible = false;
-    this.root.add(this.cable, this.flash.root);
+    this.root.add(this.cable, this.flash.root, this.eject.root);
     this.setAccent(null);
   }
 
@@ -309,6 +335,15 @@ export class Hands {
   reveal(): void {
     this.root.visible = this.hatch.root.visible = this.cable.visible = true;
     this.guns.forEach((g) => (g.root.visible = true));
+    this.eject.reveal();
+  }
+
+  /** The first frame back on foot. `colors` are the inks of the cockpit just left. */
+  leaveTitan(colors: InkRampColors): void {
+    this.aloft = false;
+    this.right.forget();
+    this.left.forget();
+    this.eject.paint(colors);
   }
 
   /** Colour of the light strip on every gun: the element of the gun boon, or null for off. */
@@ -322,6 +357,9 @@ export class Hands {
   fire(strength = 1): void {
     const def = this.gun && GUNS[this.gun];
     if (!def) return;
+    // Shot straight from the hip: the gun is there at once, whatever the hands were doing
+    this.stowed = false;
+    this.raised = Math.max(this.raised, 0.8);
     this.motion.sinceShot = 0;
     this.motion.shots++;
     this.back.v += def.kick.back * 34 * strength;
@@ -351,13 +389,24 @@ export class Hands {
       this.lastPitch = i.pitch;
     }
     this.time += dt;
+    const beat = isEject(i.move);
+    if (beat && !this.aloft) {
+      this.aloft = this.stowed = true;
+      if (i.move === 'launch') {
+        this.raised = 0;
+        this.eject.start();
+      }
+    } else if (!beat && i.grapple === null && (i.move !== 'air' || i.rip !== null)) this.aloft = this.stowed = false;
+    if (i.reload !== null || i.charge > 0 || (i.gun !== this.lastGun && i.move === this.lastMove)) this.stowed = false;
+    this.lastGun = i.gun;
+    this.lastMove = i.move;
     const m = this.motion;
     m.sinceShot += dt;
     m.reload = i.reload ?? -1;
     m.charge = i.charge;
 
     // The gun goes down for a swap or when both hands are needed, and comes up again after
-    const wantDown = i.rip !== null || i.gun !== this.gun;
+    const wantDown = this.stowed || i.rip !== null || i.gun !== this.gun;
     this.raised = THREE.MathUtils.clamp(this.raised + (wantDown ? -dt / 0.13 : dt / 0.2), 0, 1);
     if (this.raised === 0 && i.gun !== this.gun) {
       this.gun = i.gun;
@@ -410,12 +459,18 @@ export class Hands {
     const ripping = i.rip !== null;
     this.hatch.root.visible = ripping;
     if (ripping) this.poseHatch(i.rip);
+    const free = this.stowed && !ripping;
+    let flutter = 0;
     let curlR: Curl = CURLS.open, curlL: Curl = CURLS.open, elbowR = ELBOW.R, elbowL = ELBOW.L;
     if (ripping) {
       R.begin('rip', dt, 0.12);
       this.hold(R, this.hatch.bone('hatch'), HATCH_GRASP.R);
       curlR = CURLS.grip;
       elbowR = HATCH_ELBOW.R;
+    } else if (free) {
+      flutter = this.fly(R, 1, i, dt, sx, sy);
+      curlR = i.move === 'dive' ? CURLS.reach : CURLS.float;
+      elbowR = i.move === 'dive' ? DIVE_ELBOW.R : FLOAT_ELBOW.R;
     } else if (def) {
       R.begin('gun', dt, 0.18);
       this.hold(R, rig.root, def.right);
@@ -435,8 +490,8 @@ export class Hands {
       L.begin('grapple', dt, 0.07);
       const g = i.grapple;
       L.pos.set(
-        track(g, [[0, -3.0], [0.3, -2.6], [0.55, -1.15], [1, -1.3]]) + sx * 2,
-        track(g, [[0, -1.6], [0.3, -1.2], [0.55, -0.55], [1, -0.75]]) + bobY + sy * 2,
+        track(g, [[0, -3.0], [0.3, -2.6], [0.55, -1.5], [1, -2.0]]) + sx * 2,
+        track(g, [[0, -1.6], [0.3, -1.2], [0.55, -1.0], [1, -1.75]]) + bobY + sy * 2,
         track(g, [[0, -2.6], [0.3, -2.2], [0.55, -6.2], [1, -5.4]]),
       );
       wristRotation(L.quat, [0.12, 0.16, -1], [0.35, -1, -0.1], 'L');
@@ -447,6 +502,10 @@ export class Hands {
       L.pos.set(-3.1 + bobX * 0.6, -0.3 + bobY * 1.5, -4.4 + Math.sin(this.step) * 0.35 * pace);
       wristRotation(L.quat, [-0.45, 0.75, -0.6], [-1, -0.1, 0.35], 'L');
       elbowL = [-3.6, -4.6, 0.6];
+    } else if (free) {
+      this.fly(L, -1, i, dt, sx, sy);
+      curlL = i.move === 'dive' ? CURLS.reach : CURLS.float;
+      elbowL = i.move === 'dive' ? DIVE_ELBOW.L : FLOAT_ELBOW.L;
     } else if (def) {
       const g = reach ?? def.left;
       L.begin(reach ? 'busy' : 'gun', dt, reach && this.gun !== 'bow' ? 0.1 : 0.16);
@@ -457,9 +516,10 @@ export class Hands {
       L.begin('empty', dt, 0.25);
       this.idle(L, -1, bobX, bobY + breath, i.move === 'sprint' ? pace : 0);
     }
-    R.finish(curlR, elbowR, dt);
-    L.finish(curlL, elbowL, dt);
+    R.finish(curlR, elbowR, dt, flutter, this.time);
+    L.finish(curlL, elbowL, dt, i.grapple === null ? flutter : 0, this.time);
     this.poseCable(i);
+    this.eject.update(dt, this.aloft, i.pitch, this.time);
 
     if (def) this.muzzle(this.flash.root.position);
     this.flash.update(dt);
@@ -478,6 +538,29 @@ export class Hands {
     const swing = Math.sin(this.step) * run * side;
     arm.pos.set(side * (2.5 - run * 0.4) + bobX, -2.3 + bobY + run * 0.7 + Math.max(0, swing) * 0.9, -4.0 - swing * 1.1);
     wristRotation(arm.quat, [side * -0.35, 0.3 + run * 0.5, -1], [side * -1, run ? 0 : -0.5, 0], arm.side);
+  }
+
+  /** Free hands between titans: gone at the blast, weightless at the top, reaching on the way down. Returns the finger flutter. */
+  private fly(arm: Arm, side: 1 | -1, i: HandsInput, dt: number, sx: number, sy: number): number {
+    const { time } = this, up = Math.sin(time * 1.5 + side * 0.6), out = Math.sin(time * 1.1 + side);
+    if (i.move === 'launch' || i.grapple !== null) {
+      // Left behind by the launch, or trailing while the other hand is on the cable
+      arm.begin('launch', dt, 0.12);
+      arm.pos.set(side * 6.4, -7.5, -4.4);
+      wristRotation(arm.quat, [side * -0.5, 0.5, -0.7], [side * -0.4, -1, 0], arm.side);
+      return 0;
+    }
+    if (i.move === 'dive') {
+      arm.begin('dive', dt, 0.38);
+      const shiver = Math.sin(time * 37 + side * 2) * 0.035;
+      arm.pos.set(side * (3.55 + out * 0.07) + sx * 2 + shiver, -0.85 + up * 0.1 + sy * 2 + shiver, -6.7);
+      wristRotation(arm.quat, [side * -0.1, 0.94, -0.3], [side * -0.22, -0.3, -1], arm.side);
+      return 0.045;
+    }
+    arm.begin('apex', dt, 0.5);
+    arm.pos.set(side * (4.35 + out * 0.16) + sx * 3, -1.75 + up * 0.24 + sy * 3, -6.1);
+    wristRotation(arm.quat, [side * -0.86, 0.4 + up * 0.05, -0.5], [side * -0.15, -1, -0.12 + out * 0.08], arm.side);
+    return 0.018;
   }
 
   private poseHatch(t: number): void {
@@ -518,6 +601,7 @@ export class Hands {
     this.cable.geometry.dispose();
     (this.cable.material as THREE.Material).dispose();
     this.flash.dispose();
+    this.eject.dispose();
   }
 }
 

@@ -12,11 +12,14 @@ import type { MaterialFactory, SurfaceRole, TitanRecipe, WeakPointDef } from './
 
 const blueprints = new Map<string, TitanBlueprint>();
 
-/** Geometry and rig for a recipe, built once and shared by every instance. */
-export function blueprintFor(recipe: TitanRecipe): TitanBlueprint {
-  const cached = blueprints.get(recipe.id);
-  if (cached) return cached;
-  const b = new Builder(recipe);
+/**
+ * Past this a titan is drawn coarse: distance times tan(half the vertical fov),
+ * so a zoomed view keeps its detail. About 35 m at the game's field of view.
+ */
+const COARSE_BEYOND = 26;
+
+function draw(b: Builder): Builder {
+  const { recipe } = b;
   b.node('hips', null, [0, recipe.stance.hipHeight, 0]);
   buildLegs(b);
   b.node('chest', 'hips', [0, 0.42, 0]);
@@ -24,7 +27,14 @@ export function blueprintFor(recipe: TitanRecipe): TitanBlueprint {
   buildArm(b, 'L', recipe.armL, mounts);
   buildArm(b, 'R', recipe.armR, mounts);
   buildBack(b, mounts);
-  const made = finish(b);
+  return b;
+}
+
+/** Geometry and rig for a recipe, built once and shared by every instance. */
+export function blueprintFor(recipe: TitanRecipe): TitanBlueprint {
+  const cached = blueprints.get(recipe.id);
+  if (cached) return cached;
+  const made = finish(draw(new Builder(recipe)), draw(new Builder(recipe, true)).pen);
   blueprints.set(recipe.id, made);
   return made;
 }
@@ -85,10 +95,29 @@ export class Titan {
       mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 3.5, 0), 10);
       mesh.castShadow = role !== 'glass' && role !== 'glow';
       mesh.receiveShadow = role !== 'glow';
+      this.levelOfDetail(mesh, geometry, bp.detail.get(role));
       this.root.add(mesh);
       this.meshes.set(role, mesh);
     }
     this.anim = new TitanAnimator(this);
+  }
+
+  /**
+   * Shadows are always cast by the coarse half of the geometry, and a distant
+   * titan is drawn with it. A material that leaves no colour (the player's own
+   * titan) draws nothing at all. The geometry is shared, so the range is put back.
+   */
+  private levelOfDetail(mesh: THREE.SkinnedMesh, geometry: THREE.BufferGeometry, n: { full: number; coarse: number }): void {
+    const full = () => geometry.setDrawRange(0, n.full);
+    mesh.onBeforeShadow = () => geometry.setDrawRange(n.full, n.coarse);
+    mesh.onBeforeRender = (_renderer, _scene, camera, _geometry, material) => {
+      if (!material.colorWrite) return geometry.setDrawRange(n.full, 0);
+      const at = this.root.matrixWorld.elements;
+      const eye = camera.matrixWorld.elements;
+      const away = Math.hypot(at[12] - eye[12], at[13] - eye[13], at[14] - eye[14]) / camera.projectionMatrix.elements[5];
+      if (away > COARSE_BEYOND * this.root.scale.y) geometry.setDrawRange(n.full, n.coarse);
+    };
+    mesh.onAfterRender = mesh.onAfterShadow = full;
   }
 
   node(name: string): THREE.Bone {

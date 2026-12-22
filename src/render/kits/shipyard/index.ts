@@ -5,9 +5,9 @@ import {
 import { drift, strokes } from '../shapes';
 import { createSeededRandom } from '../../../game/random';
 import type { ArenaPlan, Kit, Look } from '../types';
-import { DOOR_TRAVEL, backdrop, doorFrame, doorLeaf } from './backdrop';
+import { DOOR_TRAVEL, backdrop, doorFrame, doorLeaf, doorLight, doorSign } from './backdrop';
 import { deckhouse, hull } from './ships';
-import { anchor, bollard, cableReel, cables, chains, crane, floodlight, gantry, ice, icicleRow, keelblock, propeller, snowdrift } from './yard';
+import { anchor, bollard, cableReel, cables, chains, crane, floodlight, gantry, ice, icicleRow, keelblock, paintIce, propeller, snowdrift } from './yard';
 
 const floor: Look = (pen, { w, h, d }) => {
   pen.ink('ground');
@@ -108,7 +108,7 @@ export const SHIPYARD: Kit = {
   // High enough for clear shadows, and off both axes so no two walls print alike.
   sun: [0.52, 0.72, 0.4],
   lamp: 0xf4fbe6,
-  paintAtlas: (atlas) => paintIndustrial(atlas, createSeededRandom(31)),
+  paintAtlas: (atlas) => { paintIndustrial(atlas, createSeededRandom(31)); paintIce(atlas, createSeededRandom(32)); },
   paintGround,
   solids: {
     floor, ramp, wallrun, pillar, ice, deckhouse,
@@ -121,6 +121,8 @@ export const SHIPYARD: Kit = {
     walkway: deck(WINTER, true),
     platform: deck(WINTER, false),
     barrier,
+    // Drawn at their own size: give them boxes of 0.9 x 10 x 0.9 and 0.9 x 1 x 0.9.
+    floodlight, bollard,
   },
   breakables: {
     ...industrialBreakables(WINTER),
@@ -131,6 +133,10 @@ export const SHIPYARD: Kit = {
     reel: cableReel, icicles: icicleRow,
     crane: (pen) => crane(pen, 14, 22, 15, 9),
   },
-  door: { frame: doorFrame, leaf: doorLeaf, travel: DOOR_TRAVEL },
+  door: {
+    frame: doorFrame, leaf: doorLeaf, sign: doorSign, light: doorLight, travel: DOOR_TRAVEL,
+    // Green is nobody's: not an element, an enemy, a rip target or the ice.
+    colors: { shut: 0x12303f, open: 0x2dff7c, light: 0xd9ffd0 },
+  },
   backdrop,
 };

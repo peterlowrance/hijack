@@ -126,6 +126,25 @@ export class Pen {
     this.face4(a, b, c, d, cell);
   }
 
+  /**
+   * A quad cut into tiles of about `size` metres, each printing whatever cell `pick` returns, half of
+   * them mirrored. Keeps paint sharp up close where one cell would be stretched. No lines between tiles.
+   */
+  tiled(a: V3, b: V3, c: V3, d: V3, size: number, pick: () => Cell, rnd: () => number): void {
+    const span = (p: V3, q: V3) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    const nx = Math.max(1, Math.round(Math.max(span(a, b), span(d, c)) / size)), ny = Math.max(1, Math.round(Math.max(span(a, d), span(b, c)) / size));
+    const at = (i: number, j: number): V3 => {
+      const u = i / nx, v = j / ny, k = [(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v];
+      return [0, 1, 2].map((n) => a[n] * k[0] + b[n] * k[1] + c[n] * k[2] + d[n] * k[3]) as unknown as V3;
+    };
+    this.one(() => {
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+        const cell = pick();
+        this.face4(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), rnd() < 0.5 ? cell : [cell[2], cell[1], cell[0], cell[3]]);
+      }
+    });
+  }
+
   /** Flat convex polygon, counter-clockwise from the front. */
   fan(points: readonly V3[]): void {
     this.begin();

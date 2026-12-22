@@ -44,14 +44,30 @@ export function paintIndustrial(atlas: Atlas, rnd: () => number): void {
       strokes(g, w * 0.5 + rnd() * 40, h * 0.4, 7, h * 0.4, 8, 0.1, 3, rnd);
     });
   }
-  // Wall-run panel: clean, pale and unmistakable, with run marks that point both ways.
-  atlas.paint('run', 384, 288, 0.17, (g, w, h) => {
-    g.fillStyle = dark(0.3);
-    for (let i = 0; i < 9; i++) g.fillRect(rnd() * w * 0.5, h * (0.2 + rnd() * 0.6), w * (0.15 + rnd() * 0.4), 2 + rnd() * 3);
-    g.fillStyle = dark(-0.18);
-    strokes(g, w * 0.08, 0, 8, h * 0.3, 7, 0.4, 3, rnd);
-    strokes(g, w * 0.7, h * 0.72, 9, h * 0.28, 7, -0.3, 3, rnd);
-  });
+  // Wall-run panel, 2.3 m of it: clean, pale and unmistakable from afar. Close up it is worn by
+  // boots: scrapes, tread prints and rivets, all thin enough to melt away with distance.
+  for (let i = 0; i < 4; i++) {
+    atlas.paint(`run${i}`, 320, 240, 0.17, (g, w, h) => {
+      g.fillStyle = dark(-0.3);
+      for (let x = 20; x < w; x += 56) { g.beginPath(); g.arc(x, h - 9, 4.2, 0, 7); g.fill(); }
+      // Long scrapes along the way people run
+      for (let k = 0; k < 6; k++) {
+        const l = 16 + rnd() * rnd() * 90, x = 6 + rnd() * (w - l - 12), y = 44 + rnd() * (h - 60), t = 0.8 + rnd() * 1.2;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + l * 0.7, y - l * 0.26 - t); g.lineTo(x + l, y - l * 0.33); g.lineTo(x + l * 0.65, y - l * 0.2 + 1); g.fill();
+      }
+      if (i === 1 || i === 2) strokes(g, w * (0.12 + rnd() * 0.4), h * 0.2, 8, h * 0.4, 7, 0.4, 3, rnd);
+      if (i) {
+        // Two boot prints: rows of tread, a gap, then the heel
+        for (const [px, py] of [[w * 0.2, h * 0.66], [w * 0.66, h * 0.42]]) {
+          g.save();
+          g.translate(px, py);
+          g.rotate(-0.35);
+          for (let b = 0; b < 9; b++) if (b !== 5 && b !== 6 && rnd() < 0.85) g.fillRect(b * 5.4, -7 + rnd() * 2, 3, (b > 6 ? 11 : 14) - rnd() * 3);
+          g.restore();
+        }
+      }
+    });
+  }
   atlas.paint('hazard', 256, 48, 0.24, (g, w, h) => {
     g.fillStyle = dark(-0.42);
     for (let x = -h; x < w + h; x += 42) {
@@ -119,14 +135,14 @@ export const masonry = (weather: Weather): Look => (pen, { w, h, d, rnd }) => {
  * The promise "you can run on this", the same in every biome: a pale clean
  * panel between two heavy dark rails, with chevrons and no clutter.
  */
-export const wallrun: Look = (pen, { w, h, d }) => {
+export const wallrun: Look = (pen, { w, h, d, rnd }) => {
   const rail = Math.min(0.35, h * 0.1);
   sides(pen, w, d, (l) => {
     if (l < 2) { pen.ink('main', -0.3); pen.quad([-l / 2, 0, 0], [l / 2, 0, 0], [l / 2, h, 0], [-l / 2, h, 0]); return; }
-    const n = Math.max(1, Math.round(l / 7)), step = l / n, cell = pen.atlas.cell('run');
+    const n = Math.max(1, Math.round(l / 7)), step = l / n, cell = () => pen.atlas.cell(`run${Math.floor(rnd() * 4)}`);
     for (let i = 0; i < n; i++) {
       const x = -l / 2 + i * step;
-      pen.quad([x, rail, 0], [x + step, rail, 0], [x + step, h - rail, 0], [x, h - rail, 0], cell);
+      pen.tiled([x, rail, 0], [x + step, rail, 0], [x + step, h - rail, 0], [x, h - rail, 0], 2.1, cell, rnd);
       // Chevrons lean away from the middle of the wall, so either way along it reads as "go".
       const way = x + step / 2 < 0 ? -1 : 1, s = Math.min(1.1, h * 0.16), cy = h * 0.5;
       pen.ink('main', -0.34);

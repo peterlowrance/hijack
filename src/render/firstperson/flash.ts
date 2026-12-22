@@ -4,7 +4,7 @@ import { inkMaterial, setInkColor } from '../ink';
 
 const LIFE = 0.075;
 
-function star(points: number, inner: number, rnd: () => number): THREE.ShapeGeometry {
+export function star(points: number, inner: number, rnd: () => number): THREE.ShapeGeometry {
   const s = new THREE.Shape();
   for (let i = 0; i < points * 2; i++) {
     const r = i % 2 ? inner : 0.75 + rnd() * 0.75, a = (i / points) * Math.PI;

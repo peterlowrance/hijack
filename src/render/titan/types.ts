@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { InkRampColors } from '../ink';
+import type { BiomeId, InkRampColors } from '../ink';
 
 /**
  * What a surface is, not what it looks like. 'signal' is the reserved hot
@@ -35,6 +35,8 @@ export interface TitanPaint {
   dark?: InkRampColors;
   glow: number;
   value: number;
+  /** Biomes whose scenery `body` would disappear into, and what the titan wears there. */
+  biomes?: Partial<Record<BiomeId, InkRampColors>>;
 }
 
 export interface TitanRecipe {

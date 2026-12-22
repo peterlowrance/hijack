@@ -222,6 +222,11 @@ export function setInkColor(material: THREE.ShaderMaterial, color: THREE.ColorRe
   put(material.uniforms.uColor.value, color);
 }
 
+/** Reprints a material made with its own `colors` in four other inks. */
+export function setInkRamp(material: THREE.ShaderMaterial, colors: InkRampColors): void {
+  colors.forEach((c, i) => put(material.uniforms.uRamp.value[i], c));
+}
+
 /** Replaces every material on a loaded model. `pick` chooses the look for each original. */
 export function inkify(
   root: THREE.Object3D,

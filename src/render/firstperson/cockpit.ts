@@ -249,7 +249,7 @@ class Interior {
     for (const [side, at] of [['R', style.right], ['L', style.left]] as const) {
       if (!at) continue;
       this.arms[side] = new TitanArm(id, side, at);
-      outside.add(this.arms[side].root);
+      outside.add(this.arms[side].root, this.arms[side].loose);
     }
   }
 
@@ -365,7 +365,12 @@ export class Cockpit {
     const arms = this.now?.arms;
     if (!arms) return;
     this.lastBarrel = arms.L && (this.lastBarrel === 'R' || !arms.R) && this.now.id !== 'bulwark' ? 'L' : 'R';
-    arms[this.lastBarrel]?.fire();
+    const arm = arms[this.lastBarrel];
+    arm?.fire();
+    if (arm?.blade) {
+      this.side.v -= 2.4 * strength; // the body turns into the cut
+      return;
+    }
     this.flash.pop(8 * strength);
     this.jolt.v += 0.9 * strength;
   }

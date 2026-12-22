@@ -77,9 +77,17 @@ export interface Kit {
   solids: Record<string, Look>;
   breakables: Record<string, Breakable>;
   props: Record<string, Prop>;
-  /** The frame around an exit, and one of its two sliding leaves (drawn at x 0..width/2). */
-  door: { frame: Prop; leaf: Prop; travel: number };
-  backdrop(ctx: BackdropContext): void;
+  door: {
+    /** The frame around an exit, and one of its two sliding leaves (drawn at x 0..width/2). */
+    frame: Prop; leaf: Prop;
+    /** How far a leaf slides, metres. */
+    travel: number;
+    /** Drawn in the 'lamp' surface only. `sign` is always there and changes colour; `light` fills the way out and widens with the gap. */
+    sign: Prop; light: Prop;
+    colors: { shut: THREE.ColorRepresentation; open: THREE.ColorRepresentation; light: THREE.ColorRepresentation };
+  };
+  /** Yield after each big piece: that is where a long build may pause for a frame. */
+  backdrop(ctx: BackdropContext): Generator<void>;
   /** Colour of floodlights and lit windows. */
   lamp: THREE.ColorRepresentation;
 }
