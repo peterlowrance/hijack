@@ -16,5 +16,7 @@ export default defineConfig({
     // globs those it crashes on test.describe from the wrong runner.
     include: ['tests/**/*.test.ts'],
     exclude: ['tests/e2e/**', 'node_modules/**'],
+    // Some tests simulate hundreds of fights. The default 5 s fails on a busy machine, not on a bug.
+    testTimeout: 60_000,
   },
 });

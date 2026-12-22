@@ -1,0 +1,42 @@
+{
+  "tracks": {
+    "shipyard": {
+      "bpm": 150,
+      "beatsPerBar": 4,
+      "bars": 64,
+      "loopStart": 0,
+      "loopEnd": 102.4,
+      "intensities": {
+        "explore": {
+          "file": "shipyard-explore.ogg",
+          "gain": 1.0
+        },
+        "fight": {
+          "file": "shipyard-fight.ogg",
+          "gain": 1.0
+        },
+        "rampage": {
+          "file": "shipyard-rampage.ogg",
+          "gain": 1.0
+        }
+      }
+    },
+    "icebreaker": {
+      "bpm": 125,
+      "beatsPerBar": 4,
+      "bars": 48,
+      "loopStart": 0,
+      "loopEnd": 92.16,
+      "intensities": {
+        "fight": {
+          "file": "icebreaker-fight.ogg",
+          "gain": 1.0
+        },
+        "rampage": {
+          "file": "icebreaker-rampage.ogg",
+          "gain": 1.0
+        }
+      }
+    }
+  }
+}
