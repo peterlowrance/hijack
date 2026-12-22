@@ -1,0 +1,37 @@
+{
+  "name": "threejs-agent-skeleton",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "shot": "node scripts/screenshot.mjs",
+    "audit": "bash scripts/audit.sh",
+    "check": "node scripts/screenshot.mjs --check --wait 3000 --out shots/check.png",
+    "fps": "node scripts/fps.mjs",
+    "verify:fast": "npm run typecheck && npm run test && npm run audit",
+    "verify": "npm run typecheck && npm run test && npm run audit && npm run build && npm run check"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.19.3",
+    "cannon-es": "^0.20.0",
+    "howler": "^2.2.4",
+    "lil-gui": "^0.21.0",
+    "three": "^0.185.1",
+    "tone": "^15.1.22",
+    "yuka": "^0.7.8"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@types/howler": "^2.2.13",
+    "@types/three": "^0.185.4",
+    "@types/yuka": "^0.7.4",
+    "playwright": "^1.62.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.0",
+    "vitest": "^4.1.10"
+  },
+  "type": "module"
+}

@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+// Headless screenshot + game-state dump for agent self-verification (offline).
+//
+// Usage: npm run shot -- [options]
+//   --wait <ms>      extra settle time before capture (default 1000)
+//   --keys A,B,C     press these keys first, e.g. KeyW,KeyW,Space
+//   --click x,y      click a viewport coordinate
+//   --hold <code>    hold a key down for the whole --wait window (e.g. KeyW)
+//   --seed <n>       deterministic run: seeds the game (window.seed) and Math.random
+//   --fps            measure average FPS over 2s and print it
+//   --out <path>     screenshot path (default shots/latest.png)
+//   --preview        serve the production build instead of the dev server
+//   --check          assert zero console errors, warn on high render counts
+//
+// Render counts are guides and never fail the check. The hard performance limit
+// is frame rate in a real Chrome: scripts/fps.mjs.
+//
+// It always starts its OWN server on a free ephemeral port and verifies the
+// page is this project (via the x-app-id meta tag) before trusting it. It will
+// never attach to an unrelated dev server that happens to be running.
+import { mkdirSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+
+// Browsers live inside node_modules (installed with PLAYWRIGHT_BROWSERS_PATH=0)
+// so the whole project transfers as one folder. Must match at runtime.
+process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
+const { chromium } = await import('playwright');
+
+const APP_ID = 'threejs-agent-skeleton';
+const args = process.argv.slice(2);
+const opt = (name, dflt) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : dflt;
+};
+const has = (name) => args.includes(`--${name}`);
+
+const out = resolve(opt('out', 'shots/latest.png'));
+const waitMs = parseInt(opt('wait', '1000'), 10);
+const keys = opt('keys', '');
+const hold = opt('hold', '');
+const click = opt('click', '');
+const seed = opt('seed', '');
+mkdirSync(dirname(out), { recursive: true });
+
+// Ask the OS for a free port so we can never collide with another dev server.
+const freePort = await new Promise((res, rej) => {
+  const s = createServer();
+  s.on('error', rej);
+  s.listen(0, '127.0.0.1', () => {
+    const { port } = s.address();
+    s.close(() => res(port));
+  });
+});
+const url = `http://localhost:${freePort}/`;
+
+const cmd = has('preview')
+  ? ['vite', 'preview', '--port', String(freePort), '--strictPort']
+  : ['vite', '--port', String(freePort), '--strictPort'];
+const server = spawn('npx', cmd, { stdio: 'ignore' });
+
+let html = null;
+for (let i = 0; i < 60; i++) {
+  await new Promise((r) => setTimeout(r, 500));
+  html = await fetch(url, { signal: AbortSignal.timeout(2000) })
+    .then((r) => r.text())
+    .catch(() => null);
+  if (html) break;
+}
+if (html === null) {
+  console.error(`FAIL: dev server never came up on ${url}`);
+  server.kill();
+  process.exit(1);
+}
+if (!html.includes(APP_ID)) {
+  console.error(`FAIL: ${url} is not this project (missing x-app-id="${APP_ID}").`);
+  console.error('Refusing to screenshot an unrelated app.');
+  server.kill();
+  process.exit(1);
+}
+
+// Mulberry32 — deterministic Math.random so repeated runs are comparable.
+const seedScript = (n) => `(() => {
+  let s = ${n} >>> 0;
+  Math.random = () => {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  window.__TEST_MODE__ = true;
+})()`;
+
+const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const problems = [];
+page.on('console', (m) => {
+  if (m.type() === 'error' || m.type() === 'warning') problems.push(`console.${m.type()}: ${m.text()}`);
+});
+page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+
+// Accept KeyW / Digit5 / Space / ArrowUp style codes; map to playwright names.
+const toKey = (c) =>
+  c.startsWith('Key') ? c.slice(3).toLowerCase() : c.startsWith('Digit') ? c.slice(5) : c;
+
+try {
+  if (seed) await page.addInitScript(seedScript(parseInt(seed, 10)));
+  await page.goto(url, { waitUntil: 'load', timeout: 20000 });
+  await page
+    .waitForFunction(() => window.__gameReady === true, null, { timeout: 15000 })
+    .catch(() => problems.push('warning: window.__gameReady never became true (set it after first render)'));
+  if (seed) await page.evaluate((n) => window.seed?.(n), parseInt(seed, 10));
+
+  for (const code of keys.split(',').filter(Boolean)) {
+    await page.keyboard.down(toKey(code));
+    await page.waitForTimeout(120);
+    await page.keyboard.up(toKey(code));
+    await page.waitForTimeout(80);
+  }
+  if (click) {
+    const [x, y] = click.split(',').map(Number);
+    await page.mouse.click(x, y);
+  }
+
+  if (hold) await page.keyboard.down(toKey(hold));
+  await page.waitForTimeout(waitMs);
+  if (hold) await page.keyboard.up(toKey(hold));
+
+  if (has('fps')) {
+    const fps = await page.evaluate(
+      () =>
+        new Promise((res) => {
+          let frames = 0;
+          const t0 = performance.now();
+          const step = () => {
+            frames++;
+            if (performance.now() - t0 < 2000) requestAnimationFrame(step);
+            else res(Math.round((frames / (performance.now() - t0)) * 1000));
+          };
+          requestAnimationFrame(step);
+        }),
+    );
+    // Headless renders via SwiftShader (software). Treat this as "does the loop
+    // run at all", NOT as a performance measurement. Use the drawCalls /
+    // triangles in gameState for real perf signal. See .claude/skills/verification/SKILL.md
+    console.log(`fps: ${fps} (software rasteriser — smoke test only, not a perf number)`);
+  }
+
+  await page.screenshot({ path: out });
+  const state = await page.evaluate(() => (window.__gameState ? window.__gameState() : null));
+  console.log(`screenshot: ${out}`);
+  console.log(`gameState: ${JSON.stringify(state, null, 2)}`);
+  if (problems.length) {
+    console.log('--- page problems ---');
+    for (const p of problems) console.log(p);
+  }
+
+  if (has('check')) {
+    // Console errors fail. High render counts only warn: they say where to look
+    // when `npm run fps` fails. Whether the game is any good is the critic's job.
+    const GUIDES = [
+      ['drawCalls', 500],
+      ['triangles', 1_500_000],
+      ['lights', 16],
+      ['shadowLights', 4],
+    ];
+    const r = state?.render ?? {};
+    let bad = 0;
+
+    console.log('--- check ---');
+    for (const [key, guide] of GUIDES) {
+      const v = r[key];
+      if (typeof v !== 'number') {
+        // A silently absent counter is worse than no check: the output reads as
+        // covered while nothing is being measured. Missing means failing.
+        console.log(`  FAIL ${key}: not reported by __gameState().render — add it`);
+        bad++;
+        continue;
+      }
+      if (v > guide) console.log(`  warn ${key}: ${v}, above the ${guide} guide. Run npm run fps`);
+      else console.log(`  ok   ${key}: ${v} (guide ${guide})`);
+    }
+
+    // Warnings are noise; errors are not. Only errors fail.
+    const errors = problems.filter((p) => !p.startsWith('console.warning'));
+    if (errors.length) {
+      console.log(`  FAIL console: ${errors.length} error(s)`);
+      bad++;
+    } else console.log('  ok   console: no errors');
+
+    if (bad) {
+      console.log('\ncheck FAILED');
+      await browser.close();
+      server.kill();
+      process.exit(1);
+    }
+    console.log('\ncheck clean');
+  }
+} finally {
+  await browser.close();
+  server.kill();
+}

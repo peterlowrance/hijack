@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Identity marker: scripts/screenshot.mjs refuses to attach to a server
+         that doesn't serve this, so it can never screenshot someone else's app. -->
+    <meta name="x-app-id" content="threejs-agent-skeleton" />
+    <title>Game</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+      #app { width: 100%; height: 100%; }
+      #hud {
+        position: fixed; inset: 0; pointer-events: none; color: #fff;
+        font-family: system-ui, -apple-system, sans-serif;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+      }
+      /* .t — the in-play top bar */
+      #hud .t {
+        position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+        font-size: 22px; font-weight: 600; letter-spacing: 0.06em;
+        font-variant-numeric: tabular-nums;
+      }
+      /* .c — centred panels (menu, game over) */
+      #hud .c {
+        position: absolute; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 4px; text-align: center;
+      }
+      #hud .c h1 {
+        margin: 0 0 8px; font-size: 52px; letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      #hud .c p { margin: 2px; font-size: 17px; opacity: 0.85; }
+      #hud b { color: #63d2ff; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hud"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
