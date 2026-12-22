@@ -51,8 +51,8 @@ describe.each([{ level: 1, share: 0.5 }, { level: 3, share: 0.2 }])('Rush Job, l
     const gun = newWeapon('nailgun', 1);
     stepWeapon(w, pilot, gun, nail(), true);
     settle(w);
-    flow(w, 1 / 60);
-    stepWeapon(w, pilot, gun, nail(), true);
+    flow(w, 1);                                       // the time it takes to notice and press R
+    stepWeapon(w, pilot, gun, nail(), false, { reload: true });
     return gun.reloadUntil - w.tick;
   };
   it('shortens the reload only while you are hasted', () => {

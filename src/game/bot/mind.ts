@@ -84,6 +84,8 @@ export class Mind {
     const { want, skill, rng } = this, { player: p } = w, { pilot } = p, { seen } = this.eyes;
     const gun = p.guns[p.hand], def: WeaponDef | null = gun ? Content.weapons.get(gun.id) : null, hurt = pilot.hp / pilot.maxHp;
 
+    if (def?.mag && !gun.reloadUntil && (gun.ammo <= 0 || gun.ammo < def.mag * 0.4 && !seen.some((s) => s.inView))) want.reload = true;
+
     const prize = this.kind === 'foot' ? null : this.pickPrize(seen, w);
     const eager = this.kind === 'titan' || !pilot.grounded && p.gravity < 20 || prize?.kneeling || w.tick - this.onFootSince > ticks(skill.hesitates);
     const lying = this.kind !== 'titan' && lies(w) && seen.some((s) => s.kind === 'boss');
@@ -108,9 +110,8 @@ export class Mind {
 
     // Its bulk is in plain sight, but shooting at armour is a waste while something glows.
     this.shoot(w, foe, yaw, pitch, boss ? this.mark !== null || !lying : foe.inView);
-    if (def?.mag && !gun.reloadUntil && gun.ammo < def.mag * 0.4 && !seen.some((s) => s.inView)) want.reload = true;
     // Empty in front of somebody: the other gun is quicker than a reload.
-    if (p.guns.length > 1 && gun?.reloadUntil > w.tick + 20 && !p.guns[1 - p.hand].reloadUntil && rng.next() < skill.tricks * 0.5) want.swap = true;
+    if (p.guns.length > 1 && gun?.reloadUntil > w.tick + 20 && !p.guns[1 - p.hand].reloadUntil && p.guns[1 - p.hand].ammo > 0 && rng.next() < skill.tricks * 0.5) want.swap = true;
     if (pilot.grounded && rng.next() < 0.03 + skill.dodges * 0.05) want.hop = true;
   }
 

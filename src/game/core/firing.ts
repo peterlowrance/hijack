@@ -10,6 +10,7 @@ export const newWeapon = (id: string, ammo = 0): WeaponState => ({ id, ammo, hea
  * Rate, ammo, heat, charge and reloading for one carried weapon. Call it every
  * tick for every weapon a body carries, whether or not the trigger is down.
  * Pilots, titans, infantry and boss arms all use this; for an arm, say which.
+ * A pilot's empty gun waits for `reload`. Everything else reloads itself.
  */
 export function stepWeapon(w: World, body: Actor, s: WeaponState, def: WeaponDef, held: boolean, o: { reload?: boolean; arm?: Owned } = {}): void {
   const h = body.holder, onFoot = body.kind === 'pilot';
@@ -18,9 +19,10 @@ export function stepWeapon(w: World, body: Actor, s: WeaponState, def: WeaponDef
     s.reloadUntil = 0; s.heat = 0; s.ammo = def.mag ?? 0;
   }
   if (!held) s.heat = Math.max(0, s.heat - TUNING.cooling * DT);
-  if (def.mag && (s.ammo <= 0 || (o.reload && s.ammo < def.mag))) {
-    s.reloadUntil = w.tick + Math.max(1, ticks((def.reload ?? 1) * stat(h, 'gun.reload')));
+  if (def.mag && (o.reload ? s.ammo < def.mag : s.ammo <= 0)) {
     s.charge = 0;
+    if (onFoot && !o.reload) return;
+    s.reloadUntil = w.tick + Math.max(1, ticks((def.reload ?? 1) * stat(h, 'gun.reload')));
     return;
   }
   const rate = def.rate * stat(h, onFoot ? 'gun.fireRate' : 'titan.fireRate');

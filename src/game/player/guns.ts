@@ -7,15 +7,16 @@ import { Btn, type InputFrame } from '../input';
 import { take } from './press';
 import { PILOT as P } from './tuning';
 
-/** Both guns step every tick, so the one on your back finishes its reload, even while you drive. */
+/** Both guns step every tick, so the one on your back finishes a reload you started, even while you drive. */
 export function stepGuns(w: World, f: InputFrame, handsFree: boolean): void {
   const { player: p } = w, { guns, pilot } = p;
   if (!guns.length) return;
   if (handsFree && guns.length > 1 && take(w, Btn.swap, P.buffer)) draw(w, (p.hand + 1) % guns.length);
   for (let i = 0; i < guns.length; i++) {
-    const g = guns[i], ready = handsFree && i === p.hand && w.tick >= p.swapUntil, before = g.reloadUntil;
+    const g = guns[i], def = Content.weapons.get(g.id), ready = handsFree && i === p.hand && w.tick >= p.swapUntil, before = g.reloadUntil;
     if (!ready) g.charge = 0;                          // a drawn bow is let down, not fired from the hip
-    stepWeapon(w, pilot, g, Content.weapons.get(g.id), ready && ((f.held | f.pressed) & Btn.fire) !== 0, ready && take(w, Btn.reload, P.buffer) ? RELOAD : KEEP);
+    if (ready && def.mag && g.ammo <= 0 && !before && f.pressed & Btn.fire) out(w, { t: 'dry', who: pilot.id });
+    stepWeapon(w, pilot, g, def, ready && ((f.held | f.pressed) & Btn.fire) !== 0, ready && take(w, Btn.reload, P.buffer) ? RELOAD : KEEP);
     if (i === p.hand && g.reloadUntil && !before) out(w, { t: 'reload', who: pilot.id, weapon: g.id, seconds: (g.reloadUntil - w.tick) / TICK_RATE });
   }
 }

@@ -2,6 +2,7 @@
 import { TUNING } from '../../game/core/tuning';
 import { h, live, play, type Live } from '../dom';
 import { icon, setIcon, type IconName } from '../icons';
+import { keyCap } from '../keycap';
 import { SLOT } from '../look';
 import type { HudData } from './data';
 import type { Widget } from './pilot';
@@ -11,15 +12,18 @@ const HIT: Keyframe[] = [{ transform: 'scale(1.5)', opacity: 1 }, { transform: '
 export function crosshair(): Widget {
   const hook = live(h('div.cross-hook', icon('steal'))), hit = h('div.cross-hit', h('i'), h('i'), h('i'), h('i')), kill = h('div.cross-kill', h('i'), h('i'), h('i'), h('i'));
   const ring = live(h('div.cross-ring'));
-  const el = h('div.cross', h('div.cross-ticks', h('i'), h('i'), h('i'), h('i'), h('b')), ring.el, hit, kill, hook.el);
+  const reloadKey = h('span.key-slot'), reload = live(h('div.cross-reload', reloadKey, 'Reload'));
+  const el = h('div.cross', h('div.cross-ticks', h('i'), h('i'), h('i'), h('i'), h('b')), ring.el, hit, kill, hook.el, reload.el);
   const root = live(el), marks = live(hit);
-  let hits = 0, weak = 0, kills = 0;
+  let hits = 0, weak = 0, kills = 0, key = '';
   return {
     el,
-    update(d) {
+    update(d, keys) {
       root.show(d.place !== 'dead').flag('big', d.place === 'titan');
       hook.show(d.place === 'foot' && d.hook === 'reach');
       const wind = d.place === 'foot' && d.gun ? d.gun.reload ?? d.gun.charge : 0;
+      reload.show(d.place === 'foot' && !!d.gun && d.gun.mag > 0 && d.gun.ammo <= 0 && d.gun.reload === null);
+      if (key !== keys.reload) { key = keys.reload; reloadKey.replaceChildren(keyCap(key)); }
       ring.show(wind > 0).amount('--v', wind);
       if (d.beat.kill !== kills) { kills = d.beat.kill; play(kill, HIT, 420, 'ease-out'); }
       if (d.beat.weak !== weak) { weak = d.beat.weak; hits = d.beat.hit; marks.flag('weak', true); play(hit, HIT, 240, 'ease-out'); }

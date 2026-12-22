@@ -84,7 +84,8 @@ export function player(w: World, boss: Actor): InputFrame {
   const goal = up ? { ...copy(boss.pos), y: 7 } : boss.pos;
   aim ??= vec(goal.x, boss.pos.y + boss.height * 0.6, goal.z);
   const to = sub(aim, eye), far = Math.hypot(goal.x - eye.x, goal.z - eye.z), t = w.tick;
-  let pressed = 0, held = Btn.fire;
+  const gun = w.player.guns[w.player.hand], reload = gun && gun.ammo <= 0 ? Btn.reload : 0;
+  let pressed = reload, held = Btn.fire;
   if (t % 45 === 0) pressed |= Btn.jump;
   if (t % 110 === 0) pressed |= Btn.dash;
   // Miss a third of the time, as people do.
@@ -92,7 +93,7 @@ export function player(w: World, boss: Actor): InputFrame {
   const yaw = yawOf(to) + wobble;
   if (way) {
     const l = Math.max(1, Math.hypot(way.x, way.z)), c = Math.cos(yaw), s = Math.sin(yaw), x = way.x / l, z = way.z / l;
-    return { moveX: x * c - z * s, moveZ: -(x * s + z * c), yaw, pitch: pitchOf(to), held: held | (!onDeck && t % 50 < 8 ? Btn.jump : 0), pressed: !onDeck && t % 50 === 0 ? Btn.jump : 0, keys: [] };
+    return { moveX: x * c - z * s, moveZ: -(x * s + z * c), yaw, pitch: pitchOf(to), held: held | (!onDeck && t % 50 < 8 ? Btn.jump : 0), pressed: reload | (!onDeck && t % 50 === 0 ? Btn.jump : 0), keys: [] };
   }
   return {
     moveX: Math.sin(t / 130) > 0 ? 1 : -1, moveZ: far > 22 ? 1 : far < 13 ? -1 : 0,

@@ -27,10 +27,10 @@ function aim({ pilot }: Armed, at: Vec): void {
   pilot.intent.yaw = yawOf(to);
   pilot.intent.pitch = pitchOf(to);
 }
-/** One tick with the trigger held or not. */
+/** One tick with the trigger held or not. Whoever shoots here reloads the moment the gun is empty. */
 function tick({ w, pilot, gun, def }: Armed, held = false): void {
   w.tick++;
-  stepWeapon(w, pilot, gun, def, held);
+  stepWeapon(w, pilot, gun, def, held, { reload: gun.ammo <= 0 });
   stepEffects(w);
   stepDoomed(w);
   settle(w);

@@ -212,6 +212,7 @@ export class AudioCues {
         if (!e.strike && (e.def === 'furnace' || e.def === 'bomber')) this.burn(`fire:${e.titan}`, 'fire_ground', ULT_BURNS, e.at);
         break;
       case 'eject': a.play('eject'); break;
+      case 'dry': a.play('dry'); break;
       case 'grappleMiss': a.play('dry', { pitch: 1.4 }); break;
       case 'revived': a.play('heal', { pitch: 0.7 }); break;
       case 'bossPart': if (e.stage === 'broken') a.play('explosion', { at: e.at }); break;

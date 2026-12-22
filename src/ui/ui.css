@@ -125,6 +125,8 @@
 .cross-hit.weak i { background: var(--rip); height: 0.28rem; }
 .cross-kill i { background: var(--coral); width: 1.3rem; height: 0.36rem; margin: -0.18rem -0.65rem; }
 .cross-hook { left: 1.5rem; top: 1.3rem; font-size: 1.5rem; color: var(--rip); filter: drop-shadow(0 0 0.1rem var(--ink)) drop-shadow(0.08rem 0.08rem 0 var(--ink)); }
+.cross-reload { left: 0; top: 2.4rem; transform: translateX(-50%); display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.9rem 0.3rem 0.45rem; background: var(--coral); color: var(--ink); font: 400 1.25rem/1 'HIJACK Cut'; letter-spacing: 0.03em; white-space: nowrap; }
+.cross-reload .key-slot { font-size: 0.85rem; }
 .cross-ring { left: -1.6rem; top: 1.5rem; width: 3.2rem; height: 0.36rem; background: var(--ink); }
 .cross-ring::after { content: ''; position: absolute; inset: 0.08rem; background: var(--paper); transform-origin: 0 50%; transform: scaleX(var(--v)); }
 

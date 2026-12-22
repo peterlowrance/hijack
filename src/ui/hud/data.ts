@@ -257,7 +257,7 @@ export class HudReader {
       const g = this.gun, def = Content.weapons.get(held.id);
       g.id = held.id; g.name = def.name; g.ammo = held.ammo; g.mag = def.mag ?? 0; g.charge = held.charge;
       g.reload = held.reloadUntil > tick ? this.wait(`reload${held.id}`).ready(held.reloadUntil, tick) : null;
-      if (g.reload !== null && !this.reloading && held.ammo > 0) this.teacher.learned('reload');
+      if (g.reload !== null && !this.reloading) this.teacher.learned('reload');
       this.reloading = g.reload !== null;
       if (this.hand !== p.hand) { this.hand = p.hand; this.teacher.learned('swap'); }
       d.gun = g;
@@ -390,7 +390,7 @@ export class HudReader {
     m.crew = this.crewUntil - tick > (d.lesson?.id === 'crew' ? 0 : SEEN);
     m.wall = !!pilot.wall && !pilot.grounded;
     m.healthLow = d.health < d.maxHealth * 0.45;
-    m.ammoLow = !!d.gun && d.gun.mag > 0 && d.gun.ammo <= d.gun.mag * 0.25 && d.gun.reload === null;
+    m.ammoLow = !!d.gun && d.gun.ammo > 0 && d.gun.ammo <= d.gun.mag * 0.25 && d.gun.reload === null;
     m.twoGuns = p.guns.length > 1;
     const t = d.titan;
     m.hullLow = !!t && t.hull < t.maxHull * 0.35;

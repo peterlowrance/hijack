@@ -374,6 +374,20 @@ describe('guns', () => {
     expect(p.saw('fired').length).toBeGreaterThan(shots);
     expect(p.p.guns[0].ammo).toBe(45);
   });
+  it('an empty gun clicks and stays empty until you press reload', () => {
+    const p = play();
+    giveGun(p.w, 'shotgun'); p.tick(20);
+    p.p.guns[0].ammo = 1;
+    p.down('fire').tick(120).up('fire').tick(2);
+    expect(p.saw('fired')).toHaveLength(1);
+    expect(p.p.guns[0]).toMatchObject({ ammo: 0, reloadUntil: 0 });
+    expect(p.saw('dry')).toHaveLength(0);              // held down since the last shot
+    p.tap('fire').tick(2);
+    expect(p.saw('dry')).toHaveLength(1);
+    p.tap('reload').tick(120);
+    expect(p.saw('reload')).toHaveLength(1);
+    expect(p.p.guns[0].ammo).toBe(6);
+  });
   it('a third gun replaces the one in hand', () => {
     const p = play();
     p.p.guns = [newWeapon('shotgun'), newWeapon('burst')]; p.p.hand = 1;

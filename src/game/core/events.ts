@@ -48,6 +48,8 @@ export type SimEvent =
   | { t: 'arrival'; who: number; stage: 'omen' | 'burst' | 'land' | 'name' | 'part' | 'ready'; at: Vec; part: string | null }
   // On foot.
   | { t: 'reload'; who: number; weapon: string; seconds: number }
+  /** The trigger was pulled on an empty gun. */
+  | { t: 'dry'; who: number }
   | { t: 'swap'; weapon: string }
   /** Nothing in reach. `at` is where the hook gave up. */
   | { t: 'grappleMiss'; at: Vec }
