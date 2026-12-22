@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Headless screenshot + game-state dump for agent self-verification (offline).
+// Headless screenshot + game-state dump for checking the game by eye.
 //
 // Usage: npm run shot -- [options]
 //   --wait <ms>      extra settle time before capture (default 1000)
@@ -33,7 +33,7 @@ import { createServer } from 'node:net';
 process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
 const { chromium } = await import('playwright');
 
-const APP_ID = 'threejs-agent-skeleton';
+const APP_ID = 'hijack';
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
   const i = args.indexOf(`--${name}`);
@@ -174,7 +174,7 @@ try {
       );
       // Headless renders via SwiftShader (software). Treat this as "does the loop
       // run at all", NOT as a performance measurement. Use the drawCalls /
-      // triangles in gameState for real perf signal. See .claude/skills/verification/SKILL.md
+      // triangles in gameState for real perf signal.
       console.log(`fps: ${fps} (software rasteriser — smoke test only, not a perf number)`);
     }
 
@@ -189,7 +189,7 @@ try {
 
     if (has('check')) {
       // Console errors fail. High render counts only warn: they say where to look
-      // when `npm run fps` fails. Whether the game is any good is the critic's job.
+      // when `npm run fps` fails.
       const GUIDES = [
         ['drawCalls', 500],
         ['triangles', 1_500_000],

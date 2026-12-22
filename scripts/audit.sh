@@ -6,7 +6,7 @@
 #
 #   1. Offline violations   — work on the dev machine, dead on the air-gapped VM
 #   2. Unseeded randomness  — a failing playtest can never be reproduced
-#   3. Missing test hooks   — `npm run shot` breaks, the critic goes blind
+#   3. Missing test hooks   — `npm run shot` breaks
 #   4. Impure game logic    — three.js in src/game/ and vitest can't run in Node
 #
 # Cheap, deterministic, and no subagent required. Wired into `npm run verify`.

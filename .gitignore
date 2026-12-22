@@ -1,18 +1,20 @@
-# node_modules is excluded from GIT only — the offline transfer is a tar of the
-# whole folder (see README), which carries node_modules + vendored Chromium.
-# Don't prune it from disk.
 node_modules/
-# refs/ is the same deal: ~50MB of publisher press screenshots, kept out of git
-# but carried by the tar. Regenerate with scripts/fetch-refs.sh while online.
-refs/*/
-# Raw third-party asset packs (~660MB). Sources and licences: assets-src/README.md
-assets-src/*/
 dist/
 shots/
 test-results/
 playwright-report/
 *.log
-.claude/loop-count
-.claude/autonomy-off
-# Host names, server paths and links that are nobody else's business.
-private/
+
+# Raw third-party asset packs (~660MB). Sources and licences: assets-src/README.md
+assets-src/*/
+
+# Working notes, agent setup and concept art: kept on disk, not in git.
+/private/
+/CLAUDE.md
+/.claude/
+/refs/
+/spikes/
+/replace.sh
+/scripts/fetch-refs.sh
+/docs/*
+!/docs/screenshots/

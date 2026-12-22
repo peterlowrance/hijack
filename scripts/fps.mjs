@@ -36,7 +36,7 @@ const browser = await chromium
 let page = null;
 for (const p of browser.contexts().flatMap((c) => c.pages())) {
   const isGame = await p
-    .evaluate(() => document.querySelector('meta[name="x-app-id"]')?.content === 'threejs-agent-skeleton')
+    .evaluate(() => document.querySelector('meta[name="x-app-id"]')?.content === 'hijack')
     .catch(() => false);
   if (isGame) page = p;
 }

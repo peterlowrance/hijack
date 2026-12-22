@@ -34,7 +34,7 @@ const box = (x: Span, y: Span, z: Span): SolidDef =>
 const both = (x: Span, y: Span, z: Span): SolidDef[] => [box(x, y, z), box([-x[1], -x[0]], y, z)];
 
 // What is left of each walker, lying on its back with its feet at -z: boxes under what is really drawn, measured from
-// the models (`node spikes/boss.shoot.mjs`), and the places its parts wait. Metres in body space. No step is higher
+// the models, and the places its parts wait. Metres in body space. No step is higher
 // than one jump. A third part of one slot only comes when the first two are of that slot as well.
 
 const FIST = vec(4.9, 5.6, -2.4), BOW = vec(0, 8, 1.3);
