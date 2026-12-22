@@ -51,6 +51,15 @@ describe.each(arenas)('$def.id', ({ def, a, boss }) => {
     }
   });
 
+  if (def.biome === 'skycity' && !boss) it('opens on a drop: part of what lies below eye level is open air', () => {
+    const [p] = a.spawns.pilot, ahead = Math.atan2(-p.z, -p.x), eye = vec(p.x, p.y + 1.65, p.z);
+    let open = 0, all = 0;
+    for (let turn = -0.7; turn <= 0.7; turn += 0.05) for (let down = 0.15; down <= 0.5; down += 0.05, all++) {
+      if (!g.ray(eye, vec(Math.cos(ahead + turn) * Math.cos(down), -Math.sin(down), Math.sin(ahead + turn) * Math.cos(down)), 200)) open++;
+    }
+    expect(open / all).toBeGreaterThan(0.12);
+  });
+
   it('has no hollow under a dune that somebody could stand in', () => {
     for (const [i, s] of a.solids.entries()) {
       if (a.looks[i] !== 'dune') continue;

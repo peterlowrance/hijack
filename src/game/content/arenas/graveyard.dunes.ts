@@ -21,8 +21,10 @@ export default arena({
     b.block(vec(14, 0, -28), vec(10, 8, 10), 'torso', -0.4);
     b.block(vec(6.4, 0, -25), vec(4, 4.8, 4.6), 'plate', -0.4);
     b.block(vec(2.6, 0, -22), vec(3, 2, 3), 'plate', -0.4);
-    b.block(vec(-48, 0, 24), vec(4, 9, 4), 'limb', 0.2);
-    b.block(vec(-38, 0, 29), vec(4, 11, 4), 'limb', 0.5);
+    // In the middle of it all one is still going under: an arm reaching out of the highest crest, and the head beside it.
+    b.block(vec(3, 0, 0), vec(5, 17, 5), 'limb', 0.15);
+    b.block(vec(-6, 0, 9), vec(9, 10, 9), 'skull', -0.15);
+    b.block(vec(-46, 0, 26), vec(4, 10, 4), 'limb', 0.5);
     b.block(vec(54, 0, 8), vec(7, 7, 7), 'skull', 0.6);
     b.block(vec(-50, 0, -40), vec(9, 6.6, 9), 'torso', 0.8);
     b.block(vec(52, 0, -44), vec(8, 7, 8), 'skull', 0.3);
@@ -30,26 +32,27 @@ export default arena({
     // Plates standing on edge where they fell, a line of them from the way in to the exits.
     b.wallrun(vec(-54, 0, 6), vec(-40, 0, 14), 7.5);
     b.wallrun(vec(-30, 0, 18), vec(-16, 0, 14), 8);
-    b.wallrun(vec(-10, 3, 4), vec(4, 3, -4), 9);
-    b.wallrun(vec(14, 2, -6), vec(26, 2, 4), 9);
+    b.wallrun(vec(-6, 3, 26), vec(9, 3, 24), 8);
+    b.wallrun(vec(19, 0, 21), vec(29, 0, 11), 8);
     b.wallrun(vec(34, 1, 12), vec(46, 1, 20), 9);
     b.wallrun(vec(-20, 0, -30), vec(-8, 0, -24), 8);
 
     containers(b, [[-14, -8, 1], [22, 34, 1, true], [52, -12, 1, true], [-46, -8, 1, true], [23, -50, 1], [0, 48, 1]], 'scrap', vec(4.5, 2.4, 3), 70);
     for (const [x, z, yaw] of [[-18, 6, 1.2], [18, 12, 1.5], [54, 24, 1.4], [-34, 44, 0.3], [16, -14, 0.8], [-56, -20, 1.5], [56, -4, 1.5], [-32, -46, 0.1]]) b.breakable(vec(x, 0, z), vec(3.4, 1.2, 0.8), 40, 'plating', yaw);
 
-    b.prop('sword', vec(-32, 4.8, -14), 0.6);
+    b.prop('sword', vec(-17, 1.2, -17), 0.6);
     b.prop('sword', vec(34, 5.3, -16), 2.6);
     b.prop('bones', vec(-54, 0, 44), 0.5);
     b.prop('bones', vec(24, 0, 48), 2);
     b.prop('banner', vec(-14, 8, 38), 0);
     b.prop('cables', vec(14, 8, -28), 1);
 
-    b.spawn('pilot', vec(-61, 0, -4));
+    // On a crest already, with the rest of them rolling away in front.
+    b.spawn('pilot', vec(-30.3, 4.75, -8));
     spawns(b, 'titan', [[-14, -18], [20, 2], [-46, 42], [-30, 26], [20, 44], [52, -24], [30, -44], [60, 19], [-18, 10], [62, -12], [20, -54]]);
     spawns(b, 'infantry', [
-      [58, 14], [58, -14], [10, -16], [26, 26], [-40, 46], [-24, -46], [56, 50], [40, -50], [-58, 30], [22, -40], [20, 20], [-48, -20],
-      [4, 24, 5.5], [-1, 6, 5.5], [32, -20, 5], [-34, -20, 4.5], [-14, 38, 8], [14, -28, 8],
+      [58, 14], [58, -14], [10, -16], [26, 26], [-40, 46], [-24, -46], [56, 50], [40, -50], [-58, 30], [22, -40], [24, 4], [-48, -20],
+      [5.6, 34, 5.5], [2.1, 16.5, 5.6], [32, -20, 5], [-34, -20, 4.5], [-14, 38, 8], [14, -28, 8],
     ]);
     spawns(b, 'air', [[-32, -14, 12], [34, -16, 13], [2, 16, 14], [54, 8, 13]]);
     doors(b, EAST, [[65, -16], [65, 0], [65, 16]]);

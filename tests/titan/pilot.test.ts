@@ -170,7 +170,7 @@ describe('wits', () => {
     run(w, 3);
     const { pilot } = w.player;
     pilot.maxHp = pilot.hp = 1e6;
-    w.player.mode = { k: 'latched', titan: t, rip: 0, need: 9999 };
+    w.player.mode = { k: 'latched', titan: t, rip: 0, need: 9999, sure: false };
     run(w, 0.3);
     const yaw = new Set<number>(), events = run(w, 3, () => { yaw.add(Math.round(t.yaw * 10)); });
     expect(w.player.mode.k).toBe('latched');

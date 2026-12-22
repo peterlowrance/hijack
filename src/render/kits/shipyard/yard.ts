@@ -197,6 +197,12 @@ export function paintIce(atlas: Atlas, rnd: () => number): void {
       for (let b = 0; b < 5; b++) { g.beginPath(); g.arc(x + (rnd() - 0.5) * 7, y - b * 13, 4.4 - b * 0.7, 0, 7); g.fill(); }
     }
   }));
+  // One row of rivets, 2.4 m of it: a lapped seam as it looks from a ladder
+  atlas.paint('rivets', 260, 44, -0.24, (g, w, h) => {
+    g.fillStyle = grey(-0.44);
+    g.fillRect(0, h - 5, w, 5);
+    for (let x = 13; x < w; x += 26) { g.fillStyle = grey(-0.5); g.beginPath(); g.arc(x + 1.5, h * 0.48 + 2, 8.5, 0, 7); g.fill(); g.fillStyle = grey(0.12); g.beginPath(); g.arc(x, h * 0.45, 7, 0, 7); g.fill(); }
+  });
   // Lake ice from above, 3 m of it
   for (let i = 0; i < 3; i++) {
     atlas.paint(`sheet${i}`, 300, 300, -0.16, (g, w, h) => {

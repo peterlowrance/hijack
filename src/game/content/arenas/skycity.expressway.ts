@@ -2,10 +2,10 @@
 // goes two ways, so everything here is about getting round the side.
 import { arena } from '../../core/define';
 import { vec } from '../../core/vec';
-import { containers, doors, EAST, floorWith, rail, spawns, walkway } from '../../director/build';
+import { containers, doors, EAST, floorWith, kerbs, rail, slope, spawns, walkway } from '../../director/build';
 
 export default arena({
-  biome: 'skycity', name: 'The Expressway', size: vec(164, 44, 88),
+  biome: 'skycity', name: 'The Expressway', size: vec(180, 44, 88),
   build(b) {
     floorWith(b, vec(), { x: 152, z: 26 }, [{ x: -24, z: -8, w: 13, d: 10.02 }, { x: 24, z: 8, w: 13, d: 10.02 }]);
     // Landing pads hang off the sides, each on two short bridges.
@@ -28,7 +28,7 @@ export default arena({
       rail(b, vec(at(-76), 0, s * 12.7), vec(at(76), 0, s * 12.7), [[0, 0.1], [1, 9], [27, 35], [48, 50.6], [83, 91], [93.5, 106.5], [109, 117], [130, 132.6]]);
     }
 
-    b.wallrun(vec(-72, 0, -15.5), vec(-54, 0, -15.5), 7.5);
+    b.wallrun(vec(-39, 0, 15.5), vec(-23, 0, 15.5), 7.5);
     b.wallrun(vec(-31, 0, -7), vec(-17, 0, -7), 8);
     b.wallrun(vec(-6, 0, -15.5), vec(12, 0, -15.5), 7.5);
     b.wallrun(vec(17, 0, 7), vec(31, 0, 7), 8);
@@ -47,16 +47,20 @@ export default arena({
     b.block(vec(-24, 0, -31), vec(7, 7, 6), 'tower');
     b.block(vec(24, 0, 31), vec(7, 7, 6), 'tower');
 
-    containers(b, [[-66, -7, 1], [-38, 8, 1], [-12, -8, 1], [14, 8, 1], [38, -7, 1], [68, 7, 1]], 'truck', vec(7, 3.2, 2.6), 90);
+    containers(b, [[-66, 8, 1], [-38, 8, 1], [-12, -8, 1], [14, 8, 1], [38, -7, 1], [68, 7, 1]], 'truck', vec(7, 3.2, 2.6), 90);
     for (const [x, z, yaw] of [[-48, -5, 0.3], [-34, 3, 1.2], [-18, 9, 0.1], [-6, 7, 0.6], [4, -6, 2.8], [18, -4, 0.2], [34, 4, 1.8], [46, 6, 0.4], [64, -6, 2.9], [-66, 24, 0.5], [66, -24, 0.4]]) b.breakable(vec(x, 0, z), vec(4.4, 1.5, 2), 40, 'car', yaw);
 
-    b.prop('flag', vec(-74, 0, -11), 0);
+    b.prop('flag', vec(-74, 0, 11), 0);
     b.prop('flag', vec(74, 0, 11), 0);
     b.prop('antenna', vec(-24, 7, -31), 0);
     b.prop('antenna', vec(24, 7, 31), 1);
 
-    b.spawn('pilot', vec(-73, 0, 0));
-    spawns(b, 'titan', [[-50, 6], [-26, 6], [-34, -26], [4, 3], [24, -6], [34, 25], [47, -5], [62, -28], [-54, 27], [50, 10]]);
+    // A landing off the end of the road and above it: the whole flyover ahead, the city it flies over beside it.
+    b.floor(vec(-84.5, 5, -7.5), vec(8.6, 2, 8.6));
+    kerbs(b, vec(-84.5, 5, -7.5), { x: 8.6, z: 8.6 }, 'east', 7);
+    slope(b, vec(-62.5, 0, -6.5), vec(-80.4, 5, -7.5), 7);
+    b.spawn('pilot', vec(-81.8, 5, -9.4));
+    spawns(b, 'titan', [[-50, 6], [-26, 6], [-34, -26], [4, 3], [24, -6], [34, 25], [47, -5], [62, -28], [-54, 27], [50, 10], [-60, 1]]);
     spawns(b, 'infantry', [
       [-42, -8], [-14, 6], [14, -9], [40, 8], [70, -9], [72, 0], [-16, -30], [14, 30], [70, -30], [48, -30], [-70, 29], [-46, 30], [-38, -31], [36, 32],
       [-56, 0, 9], [0, 0, 9], [54, 0, 9],

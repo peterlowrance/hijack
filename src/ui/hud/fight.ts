@@ -3,7 +3,7 @@ import { TUNING } from '../../game/core/tuning';
 import { h, live, play, type Live } from '../dom';
 import { icon, setIcon, type IconName } from '../icons';
 import { SLOT } from '../look';
-import type { HudData, Marker } from './data';
+import type { HudData } from './data';
 import type { Widget } from './pilot';
 
 const HIT: Keyframe[] = [{ transform: 'scale(1.5)', opacity: 1 }, { transform: 'scale(1)', opacity: 1, offset: 0.4 }, { transform: 'scale(.9)', opacity: 0 }];
@@ -29,9 +29,9 @@ export function crosshair(): Widget {
 }
 
 export function chainWidget(): Widget {
-  const count = live(h('b.chain-count')), what = live(h('span.chain-what')), bonus = live(h('span.chain-bonus'));
+  const count = live(h('b.chain-count')), what = live(h('span.chain-what')), bonus = live(h('span.chain-bonus')), until = h('span.chain-until', 'until you land');
   const lost = live(h('div.chain-lost'));
-  const main = live(h('div.chain-main', count.el, h('div.chain-words', what.el, bonus.el)));
+  const main = live(h('div.chain-main', count.el, h('div.chain-words', what.el, bonus.el, until)));
   const el = h('div.chain', main.el, lost.el);
   let shown = 0, losses = 0;
   return {
@@ -40,7 +40,7 @@ export function chainWidget(): Widget {
       main.show(d.chain > 0);
       if (d.chain > 0) {
         count.text(`×${d.chain}`);
-        what.text(d.chain === 1 ? 'Titan stolen' : 'Steals without landing');
+        what.text(d.chain === 1 ? 'Titan stolen' : 'Titans in a row');
         bonus.text(`+${Math.round(d.bonus * 100)}% damage`);
         main.set('--size', Math.min(1, 0.55 + d.chain * 0.09)).flag('hot', d.chain >= 5);
         if (d.chain > shown) play(count.el, [{ transform: 'scale(2.2) rotate(-14deg)', opacity: 0.3 }, { transform: 'scale(.92) rotate(2deg)', opacity: 1, offset: 0.6 }, { transform: 'none' }], 380, 'ease-out');
@@ -82,12 +82,14 @@ export function bossWidget(): Widget {
   const name = live(h('div.boss-name')), goal = live(h('div.boss-goal'));
   const bar = live(h('div.bar.boss-bar', h('i'), h('u'))), parts = h('div.boss-parts');
   const el = h('div.boss', name.el, bar.el, parts, goal.el), root = live(el);
+  const hint = live(h('span.boss-hint', 'Shoot these'));
+  parts.append(hint.el);
   const chips: { root: Live; name: Live; art: SVGSVGElement }[] = [];
   let marks = '', slow = 1;
   const chip = (i: number) => {
     if (!chips[i]) {
-      const art = icon('core'), label = live(h('span'));
-      chips[i] = { root: live(h('div.boss-part', art, label.el, h('i'))), name: label, art };
+      const art = icon('core'), name = live(h('span'));
+      chips[i] = { root: live(h('div.boss-part', art, name.el, h('i'))), name, art };
       parts.append(chips[i].root.el);
     }
     return chips[i];
@@ -116,13 +118,12 @@ export function bossWidget(): Widget {
         c.name.text(p.broken ? `${p.name} knocked out` : p.name);
         if (c.art.dataset.slot !== p.slot) { c.art.dataset.slot = p.slot; setIcon(c.art, SLOT[p.slot].icon); }
       }
-      goal.show(!!b.goal);
+      // One order at a time.
+      goal.show(!!b.goal); hint.show(!b.goal);
       if (b.goal) goal.text(b.goal);
     },
   };
 }
-
-const WORD: Record<Marker['kind'], string> = { attack: '', steal: 'Steal', blast: 'Exploding', find: '' };
 
 export function markerWidget(): Widget {
   const el = h('div.markers');
@@ -144,14 +145,21 @@ export function markerWidget(): Widget {
         if (p.icon !== m.icon) { p.icon = m.icon; setIcon(p.art, m.icon); }
         const angle = Math.round((m.angle * 180) / Math.PI / 3) * 3;
         if (m.edge && p.angle !== angle) { p.angle = angle; p.arrow.style.rotate = `${angle}deg`; }
-        // In view it has its name over its head already.
-        p.word.text((m.edge || m.kind === 'find') && m.name ? m.name : WORD[m.kind]);
+        p.word.text(m.kind === 'steal' ? 'Steal' : m.name);
       });
     },
   };
 }
 
 const HURTS = 6;
+/** On foot the marks ring the crosshair. In a titan they stand on the frame round the glass, on the side the blow came from. */
+function onFrame(angle: number): [x: number, y: number] {
+  const x = Math.sin(angle), y = -Math.cos(angle), out = 1 / Math.max(Math.abs(x), Math.abs(y));
+  return [0.5 + x * out * FRAME.x, FRAME.y + y * out * FRAME.h];
+}
+const FRAME = { x: 0.265, y: 0.41, h: 0.265 };
+
+const MIDDLE: [number, number] = [0.5, 0.5];
 export function hurtWidget(): Widget {
   const wedges = Array.from({ length: HURTS }, () => live(h('div.hurt', h('i'))));
   const edge = live(h('div.hurt-edge')), el = h('div.hurts', edge.el, ...wedges.map((w) => w.el));
@@ -161,7 +169,7 @@ export function hurtWidget(): Widget {
       wedges.forEach((w, i) => {
         const u = d.hurts[i];
         w.show(!!u);
-        if (u) w.set('rotate', `${Math.round((u.angle * 180) / Math.PI / 2) * 2}deg`).set('opacity', Math.round(u.fresh * 10) / 10);
+        if (u) w.at(...(d.place === 'titan' ? onFrame(u.angle) : MIDDLE)).set('rotate', `${Math.round((u.angle * 180) / Math.PI / 2) * 2}deg`).set('opacity', Math.round(u.fresh * 10) / 10);
       });
       const low = d.place === 'foot' ? 1 - d.health / (d.maxHealth * 0.4) : d.place === 'dead' ? 1 : 0;
       edge.show(low > 0).set('opacity', Math.round(Math.min(1, 0.45 + low * 0.55) * 20) / 20);

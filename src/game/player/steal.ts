@@ -14,6 +14,7 @@ import { callOff } from '../titan/body';
 import { isElite } from '../titan/spawn';
 import { jumped, refill, setMode, show, toFoot } from './mode';
 import { forget, pressed, take } from './press';
+import type { PlayerMode } from './state';
 import { PILOT as P } from './tuning';
 
 const defOf = (t: Actor) => Content.titans.get(t.def);
@@ -28,9 +29,9 @@ function outward(t: Actor): Vec {
 /** Where the pilot's feet are while hanging on the hatch. */
 export const grip = (t: Actor): Vec => add(add(hatchOf(t), outward(t), P.gripOut), vec(0, -P.gripDown));
 
-/** Ticks of holding E to tear this hatch off. A kneeling titan cannot stop you, so it is instant. */
+/** Ticks it takes to tear this hatch off. A kneeling titan cannot fight back, so it goes quickly. */
 export const ripNeed = (w: World, t: Actor): number =>
-  w.tick < t.kneelUntil ? 0 : ticks((isElite(t) ? P.ripElite : P.rip) * stat(w.player.holder, 'rip.time'));
+  ticks((w.tick < t.kneelUntil ? P.ripKneeling : isElite(t) ? P.ripElite : P.rip) * stat(w.player.holder, 'rip.time'));
 
 const canGrab = (w: World, t: Actor): boolean => {
   const { pilot, own } = w.player;
@@ -52,7 +53,7 @@ export function latch(w: World, titan: Actor): void {
   p.buckUntil = 0;
   p.jumps = 0; p.dashes = 0;
   forget(w, Btn.jump);                                 // jumping off takes a new press
-  setMode(w, { k: 'latched', titan, rip: 0, need: ripNeed(w, titan) });
+  setMode(w, { k: 'latched', titan, rip: 0, need: ripNeed(w, titan), sure: false });
 }
 
 /** What E would do on foot: climb on, or start on a boss part. */
@@ -102,21 +103,22 @@ export function stepLatched(w: World, f: InputFrame): void {
   set(b.vel, t.vel);
   if (take(w, Btn.jump, P.buffer)) return kickClear(w, t);
 
-  m.need = ripNeed(w, t);
+  if (!m.sure) m.need = ripNeed(w, t);
   if (w.tick < p.buckUntil) {
     // An elite's one real go at throwing you off: keep holding E and you stay on.
     if (!(f.held & Btn.use) && w.tick > p.buckUntil - P.buckTicks + P.buckGrace) kickClear(w, t);
     return;
   }
   const tapped = take(w, Btn.use, P.jumpBuffer);
-  if (!tapped && !(f.held & Btn.use)) return;          // letting go only pauses it
+  if (!m.sure && !tapped && !(f.held & Btn.use)) return;   // letting go only pauses it
+  if (!m.sure && w.tick < t.kneelUntil) seize(w, t, m);
   if (m.rip === 0) {
     t.titan.hatch = 'ripping';
-    out(w, { t: 'hatch', titan: t.id, stage: 'ripping' });
+    out(w, { t: 'hatch', titan: t.id, stage: 'ripping', ticks: m.need });
     show(w, 'rip', m.need);
   }
   if (++m.rip < m.need) {
-    if (isElite(t) && !own.bucked && m.rip >= m.need / 2) {
+    if (isElite(t) && !m.sure && !own.bucked && m.rip >= m.need / 2) {
       own.bucked = true;
       p.buckUntil = w.tick + P.buckTicks;
       show(w, 'buck', P.buckTicks);
@@ -124,6 +126,16 @@ export function stepLatched(w: World, f: InputFrame): void {
     return;
   }
   board(w, t);
+}
+
+/** From the first pull on a kneeling titan it is yours: it cannot get up, blow up or be shot from under you, and nobody can hurt you. */
+function seize(w: World, t: Actor, m: Extract<PlayerMode, { k: 'latched' }>): void {
+  const { pilot } = w.player, end = w.tick + Math.max(0, m.need - m.rip) + 1;
+  m.sure = true;
+  t.kneelUntil = Math.max(t.kneelUntil, end);
+  t.safeUntil = Math.max(t.safeUntil, end);
+  pilot.safeUntil = Math.max(pilot.safeUntil, end);
+  if (t.doomAt !== null) t.doomAt = Math.max(t.doomAt, end + 1);
 }
 
 /**

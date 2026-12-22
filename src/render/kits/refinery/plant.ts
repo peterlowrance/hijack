@@ -1,6 +1,5 @@
-import * as THREE from 'three';
-import { type Weather, deck, ramp, wallrun as runPanel } from '../industrial';
-import { Pen } from '../pen';
+import { type Weather, deck, ramp } from '../industrial';
+import type { Pen } from '../pen';
 import { plating, sides, spans } from '../shapes';
 import type { Look, LookContext, V2, V3 } from '../types';
 import {
@@ -74,7 +73,7 @@ export const rooted = (look: Look): Look => (pen, box) => {
 };
 
 /** Over acid the pool lies 0.4 m below the box, so carry it on down. */
-const footing = (pen: Pen, { w, d, occupied }: LookContext, value = -0.36): void => {
+export const footing = (pen: Pen, { w, d, occupied }: LookContext, value = -0.36): void => {
   if (occupied(0, -0.3, 0) || !occupied(0, -0.7, 0)) return;
   pen.ink('main', value);
   pen.box(w - 0.06, 0.6, d - 0.06, 0, -0.6, 0, { skip: 'yY' });
@@ -437,36 +436,6 @@ export const walkway: Look = (pen, box) => {
     p.tube([[-L / 2, -0.24, -0.5], [L / 2, -0.24, -0.5]], 0.17, 6);
   });
   for (const turn of [0, Math.PI]) overgrow(brush.at(0, 0, 0, turn).at(0, -0.75, W / 2 + 0.06), onWall(L / 2, 0.75 + h), -L / 2, L / 2, 1.05 + h * 0.5, 0.9, rnd, 0.3, 1.5);
-};
-
-/** The same promise in every biome, printed in cream here so it never sinks into the leaves. */
-export const wallrun: Look = (pen, box) => {
-  const { w, h, d, rnd, occupied } = box, own = new Pen(pen.atlas);
-  runPanel(own, box);
-  own.buckets.set('accent', own.buckets.get('main'));
-  own.buckets.delete('main');
-  pen.stamp(own, new THREE.Matrix4());
-  footing(pen, box, -0.44);
-  // A lit vein in every arrow. Half these walls stand in shade, where cream and black print the same.
-  sides(pen, w, d, (l) => {
-    if (l < 2) return;
-    const n = Math.max(1, Math.round(l / 7)), step = l / n, s = Math.min(1.1, h * 0.16);
-    pen.ink('lamp');
-    for (let i = 0; i < n; i++) for (const k of [-0.75, 0.75]) {
-      // Same sum as the panel's own arrows, or rounding turns the middle one round
-      const x = -l / 2 + i * step + step / 2, a = (x < 0 ? -1 : 1) * s, cx = x + k * s * 1.15, cy = h * 0.5;
-      const v: V2[] = [[cx - a * 0.4, cy + s * 0.8], [cx - a * 0.28, cy + s * 0.8], [cx + a * 0.46, cy], [cx - a * 0.28, cy - s * 0.8], [cx - a * 0.4, cy - s * 0.8], [cx + a * 0.34, cy]];
-      pen.shape(v, 0.032);
-    }
-  });
-  const brush = new Brush(pen);
-  // Green only outside the panel: over the ends of the top rail, and trailing from one that hangs free
-  for (const [turn, end] of [[Math.PI / 2, 1], [Math.PI / 2, -1], [-Math.PI / 2, 1], [-Math.PI / 2, -1]] as const) {
-    if (rnd() < 0.6) clump(brush.at(0, 0, 0, turn).at(0, 0, w / 2 + 0.05), onWall(d / 2, h), end * (d / 2 - 0.5), h + 0.1, 0.8, 0.45, rnd, 1.5);
-  }
-  if (!occupied(0, -0.3, 0) && !occupied(0, -0.7, 0)) {
-    for (const turn of [Math.PI / 2, -Math.PI / 2]) strands(brush.at(0, 0, 0, turn), -d / 2, d / 2, 0.05, w / 2 - 0.1, 1.8, rnd, 1.5);
-  }
 };
 
 /** Narrow slopes are steel; wide ones are poured, with the forest floor on them. */

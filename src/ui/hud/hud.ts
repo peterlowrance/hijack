@@ -10,7 +10,7 @@ import { entranceWidget } from './entrance';
 import { doomWidget, readyWidget } from './cockpit';
 import { bossWidget, chainWidget, crosshair, hurtWidget, markerWidget, meterWidget } from './fight';
 import { gunWidget, healthWidget, movesWidget, type Widget } from './pilot';
-import { goalWidget, titanWidget } from './titans';
+import { goalWidget, roomWidget, titanWidget } from './titans';
 import { promptWidget, shouts, signs, subtitles, type CrewLine, type Sign } from './talk';
 
 export interface Hud {
@@ -36,7 +36,7 @@ export function createHud(parent: HTMLElement, settings: Settings): Hud {
   const sub = subtitles(), loud = shouts(), cheers = callouts(), hung = signs();
   const widgets: Widget[] = [
     hurtWidget(), titanWidget(), markerWidget(), crosshair(), healthWidget(), movesWidget(), gunWidget(), readyWidget(),
-    chainWidget(), meterWidget(), bossWidget(), entranceWidget(), doomWidget(), goalWidget(), promptWidget(),
+    chainWidget(), meterWidget(), bossWidget(), entranceWidget(), doomWidget(), goalWidget(), roomWidget(), promptWidget(),
   ];
   const el = h('div.hud', hung.el, ...widgets.map((w) => w.el), cheers.el, loud.el, sub.el), root = live(el);
   const apply = (): void => { root.flag('calm', set.flashes === 'reduced'); if (!set.subtitles) sub.hush(); };
@@ -46,8 +46,8 @@ export function createHud(parent: HTMLElement, settings: Settings): Hud {
     el,
     update(d, look) {
       for (const w of widgets) w.update(d, set.keys);
-      root.flag('in-titan', d.place === 'titan').flag('has-boss', !!d.boss).flag('busy', !!d.titan && (d.titan.pad || d.titan.doom !== null));
-      root.flag('reading', hung.place(look.view, look.aspect));
+      root.flag('in-titan', d.place === 'titan').flag('has-boss', !!d.boss).flag('busy', !!d.titan && (d.titan.pad || d.titan.doom !== null)).flag('doomed', !!d.titan && d.titan.doom !== null);
+      root.flag('reading', hung.place(look.view, look.aspect, d.place === 'titan'));
     },
     say: (line) => { if (set.subtitles) sub.say(line); },
     hush: sub.hush,

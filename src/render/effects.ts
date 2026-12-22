@@ -5,8 +5,9 @@ import type { WorldView } from '../game/core/world';
 import { createSeededRandom } from '../game/random';
 import { FX_COLORS, type Fx } from './fx';
 import { ELEMENT_COLORS } from './ink';
+import { ROAR, sincePower } from './front';
 import { lookOut } from './throws';
-import { between, findBody, floorUnder, playerBody, type Barrel, type Body, type Frame, type ViewPart } from './part';
+import { between, findBody, floorUnder, inside, playerBody, type Barrel, type Body, type Frame, type ViewPart } from './part';
 
 /** Which element's marks a status floats over a body. Acid borrows fire's licks. */
 const MARKS: Record<StatusId, Element> = { shocked: 'shock', burning: 'fire', frozen: 'frost', pulled: 'magnet', hasted: 'overdrive', melted: 'fire' };
@@ -20,6 +21,14 @@ const WORKS: Record<string, Element> = {
   'tesla.power': 'shock', 'tesla.storm-crown': 'shock', 'icebreaker.ice-road': 'frost', 'icebreaker.permafrost': 'frost',
   bulwark: 'overdrive', 'icebreaker.skates': 'overdrive', 'distiller.runaway-boiler': 'overdrive',
 };
+
+/** Metres a second at which the air outside the window shows. Walking never does. */
+const RUSH = 17;
+/** Ticks the bomber's jets burn at full. */
+const THRUST = 30;
+/** Height of the tesla's pylon in metres: the simulation's lightning starts there. */
+const PYLON = 3;
+const STEAM = 0xe8eef4;
 
 /** The refinery's own lamp colour. */
 const ACID = 0xc8ff2e;
@@ -36,6 +45,9 @@ export class EffectsView implements ViewPart {
   private readonly sizes = new Map<number, Body['size']>();
   private marksAt = 0;
   private fumeAt = 0;
+  /** When the player's titan next blows off steam, or shows how fast it is. */
+  private ventAt = 0;
+  private raisedAt = -1;
   /** Boxes of acid in this arena. */
   private pools: { x: number; y: number; z: number; w: number; d: number }[] = [];
   private poolsOf: WorldView['arena'] = null;
@@ -54,6 +66,7 @@ export class EffectsView implements ViewPart {
     switch (ev.t) {
       case 'spawned': this.sizes.set(ev.who, findBody(w, ev.who)?.size ?? 'infantry'); break;
       case 'fired': {
+        if (mine && me.titan && ev.weapon === `${me.def}.power`) this.power(me, w);
         // Your own flash belongs to the hands or the cockpit.
         if (mine || !this.barrel(ev.by, p, ev.weapon)) break;
         const big = this.sizes.get(ev.by);
@@ -140,17 +153,17 @@ export class EffectsView implements ViewPart {
         if (!who) break;
         p.set(who.pos.x, who.pos.y + 0.05, who.pos.z);
         if (ev.what === 'land') fx.dust(p, who.titan ? 2.2 : 0.45, who.titan ? 11 : 5);
-        else if (ev.what === 'dash') { fx.dust(p, who.titan ? 2 : 0.7, 8); if (ev.who === me.id) fx.screen.burst(0.85); }
+        else if (ev.what === 'dash') { fx.dust(p, who.titan ? 2 : 0.7, 8); if (ev.who === me.id && who.titan) this.thrust(me); else if (ev.who === me.id) fx.screen.burst(0.85); }
         else if (ev.what === 'double') fx.smoke(p, 0.4, 3, 0.4);
         break;
       }
       case 'stomp':
         this.ground(ev.at, w);
+        if (ev.who === me.id) { this.quake(me, w); break; }
         fx.shockwave(p, ev.radius * 1.15, undefined, 0.4);
         fx.groundCrack(p, ev.radius * 0.65, 7);
         fx.dust(p, 2.4, 12);
         fx.debris(p, UP, 9, 0.3, 9, p.y);
-        if (ev.who === me.id) this.quake(me, w);
         break;
     }
   }
@@ -183,15 +196,83 @@ export class EffectsView implements ViewPart {
     }
   }
 
-  /** Your own stomp. The feet are far below the window, so the ground has to come up into it: rubble in front, and a wall of dust rolling away. */
+  /**
+   * Your own stomp. The feet are far below the window, so the ground has to answer out in front of it: a ring races
+   * away over it, cracks run after the ring, and slabs jump up in rows.
+   */
   private quake(me: Body, w: WorldView): void {
-    const { fx } = this, free = lookOut(w, 24), sx = -Math.sin(me.yaw), sz = -Math.cos(me.yaw), near = Math.max(4, Math.min(8, free - 3));
-    r.set(me.pos.x, p.y, me.pos.z);
-    fx.dustWall(r, near, Math.max(near + 2, Math.min(24, free)), 2.3, 22, me.yaw, 1.9);
+    const { fx } = this, free = lookOut(w, 26), near = Math.max(5, Math.min(10, free - 4)), far = Math.max(near + 1, Math.min(20, free - 1));
+    fx.shockwave(p, 30, undefined, 0.6);
+    fx.groundCrack(p, 26, 6, 17);
+    fx.heave(p, me.yaw, near, far, 1.5);
+    fx.dustWall(p, near + 2, far + 3, 1.2, 7, me.yaw, 0.9);
+    const sx = -Math.sin(me.yaw), sz = -Math.cos(me.yaw);
     for (const at of [-1, 1]) {
-      r.set(me.pos.x + sx * near + sz * at * 4, p.y + 0.3, me.pos.z + sz * near - sx * at * 4);
-      fx.debris(r, d.set(sx * 0.35 + sz * at * 0.12, 1, sz * 0.35 - sx * at * 0.12), 9, 0.42, 17, p.y);
+      r.set(p.x + sx * near + sz * at * 4, p.y + 0.3, p.z + sz * near - sx * at * 4);
+      fx.debris(r, d.set(sx * 0.35 + sz * at * 0.12, 1, sz * 0.35 - sx * at * 0.12), 8, 0.42, 17, p.y, undefined, true);
     }
+  }
+
+  /** A place as seen from the player's seat: metres to the right, up and ahead of the eye. */
+  private outside(me: Body, right: number, up: number, away: number, out: THREE.Vector3): THREE.Vector3 {
+    const s = Math.sin(me.intent.yaw), c = Math.cos(me.intent.yaw);
+    return out.set(me.pos.x + right * c - away * s, me.pos.y + me.eye + up, me.pos.z - right * s - away * c);
+  }
+
+  /** The player's titan used its power. What it does may take a moment; that it does something shows now, outside the glass. */
+  private power(me: Body, w: WorldView): void {
+    const { fx } = this;
+    this.barrel(me.id, r);
+    d.set(-Math.sin(me.yaw), 0, -Math.cos(me.yaw));
+    switch (me.def) {
+      // Everything hot goes out at once.
+      case 'minigun':
+        for (const x of [0.2, 1, 2]) fx.vent(r, p.set(-d.z * x, 1.4, d.x * x).normalize(), 0.55, 3, 16, STEAM);
+        break;
+      // It digs its feet in.
+      case 'railgun':
+        for (const x of [-1, 1]) fx.vent(this.outside(me, x * 3.2, -2.2, 5.5, p), UP, 0.8, 4, 5);
+        fx.sparks(r, d, 14, 0xfff07a, 9);
+        break;
+      case 'tesla':
+        for (let i = -1; i < 2; i++) fx.lightning(r, this.outside(me, i * 3.5, 1.2 - Math.abs(i), 9, p), undefined, 0.07);
+        break;
+      case 'duelist': case 'bulwark':
+        fx.rush(this.outside(me, 0, 0, 12, p), d, 14, 8, 11);
+        break;
+      // Full thrust, straight down past the window.
+      case 'bomber':
+        fx.dustWall(this.ground(me.pos, w), 6, 16, 1.6, 12, me.yaw, 1.2);
+        break;
+    }
+  }
+
+  /** The player's titan dashes: its thrusters kick up smoke on the side it leaves, and the air streaks past. */
+  private thrust(me: Body): void {
+    const { fx } = this, { dashDir: to } = me.titan, right = to.x * Math.cos(me.intent.yaw) - to.z * Math.sin(me.intent.yaw);
+    r.set(-to.x, 0.5, -to.z).normalize();
+    for (const x of Math.abs(right) > 0.4 ? [-Math.sign(right)] : [-1, 1]) fx.vent(this.outside(me, x * 4.2, -2, 5.5, p), r, 0.75, 4, 9);
+    fx.rush(this.outside(me, 0, 0, 12, p), to, 10, 8, 10);
+  }
+
+  /** The player's own titan, for as long as something about it goes on. */
+  private machine(me: Body, w: WorldView, time: number): void {
+    const { fx } = this, { act, titan: rig } = me, since = sincePower(me, w.tick);
+    if (act.id === 'stomp' && act.at !== this.raisedAt) {
+      // The leg comes up with a hiss.
+      this.raisedAt = act.at;
+      for (const x of [-1, 1]) fx.vent(this.outside(me, x * 4, -2.3, 5.5, p), UP, 0.4, 2, 7, STEAM);
+    }
+    if (me.def === 'furnace' && since < ROAR && this.barrel(me.id, p)) {
+      this.outside(me, 0, -me.eye, 13, r);
+      fx.flamethrower(p, d.subVectors(r, p).normalize(), 12, true);
+    }
+    if (me.def === 'bomber' && since < THRUST) for (const x of [-1, 1]) fx.exhaust(this.outside(me, x * 4.1, 1.9, 6, p), this.outside(me, x * 4.5, -4.5, 6, r), 0.55);
+    if (time < this.ventAt) return;
+    this.ventAt = time + 0.05;
+    const fast = Math.hypot(me.vel.x, me.vel.y, me.vel.z);
+    if (fast > RUSH) fx.rush(this.outside(me, 0, 0, 12, p), d.set(me.vel.x, me.vel.y, me.vel.z).divideScalar(fast), 5, 8, Math.min(12, fast * 0.4));
+    if (rig.noHeat > 0 && this.barrel(me.id, p)) fx.vent(p, d.set(-Math.cos(me.intent.yaw) * -0.5, 1, Math.sin(me.intent.yaw) * -0.5).normalize(), 0.22, 1, 7, STEAM);
   }
 
   /** Somebody the player killed: a burst where it was hit and ink along the way it flies. The heavier the weapon, the more. */
@@ -230,6 +311,9 @@ export class EffectsView implements ViewPart {
   sync(f: Frame): void {
     const { fx } = this, { w, alpha, time } = f;
     this.frame++;
+    const me = playerBody(w), seated = inside(w);
+    fx.screen.seated = seated;
+    if (seated && me.titan) this.machine(me, w, time);
     for (let i = this.tethers.length - 1; i >= 0; i--) {
       const t = this.tethers[i], a = findBody(w, t.a), b = findBody(w, t.b);
       if (!a || !b || w.tick >= t.until) { this.tethers.splice(i, 1); continue; }
@@ -248,6 +332,8 @@ export class EffectsView implements ViewPart {
       at.y = floorUnder(w, at.x, at.y, at.z) + 0.02;
       const element = z.element ?? WORKS[z.look];
       if (z.drift) { fx.smoke(at.setY(at.y + 1), z.radius * 0.45, 3, 0.9, element === 'fire' ? 0xff8a2a : 0xb8c4d8); if (element) fx.element(element, at.setY(at.y - 1), z.radius, 0.3); n.nextAt = time + 0.12; }
+      else if (z.look === 'furnace.power') { fx.burningGround(at, z.radius, left, 2.8); n.nextAt = Infinity; }
+      else if (z.look === 'tesla.power') this.pylon(at, z.radius, left, n, time);
       else if (element === 'fire' && !z.follow) { fx.burningGround(at, z.radius, left); n.nextAt = Infinity; }
       else if (element) { fx.element(element, at, z.radius, 0.3); n.nextAt = time + (element === 'frost' ? 1.8 : 0.55); }
       else { fx.smoke(at, Math.min(2.4, z.radius * 0.5), 3, 1, 0x9ac42a); fx.shockwave(at, z.radius, 0x9ac42a, 0.7); n.nextAt = time + 0.6; }
@@ -259,7 +345,7 @@ export class EffectsView implements ViewPart {
     // Marks over anything with a status, a few times a second.
     if (time >= this.marksAt) {
       this.marksAt = time + 0.16;
-      const me = playerBody(w), { camera } = f;
+      const { camera } = f;
       for (const a of w.actors as readonly Body[]) {
         if (!a.alive || a.seat || a === me || !a.status.size) continue;
         if (camera.position.distanceToSquared(p.set(a.pos.x, a.pos.y + a.height * 0.6, a.pos.z)) > 55 * 55) continue;
@@ -271,6 +357,18 @@ export class EffectsView implements ViewPart {
         fx.sparks(p, UP, 5, FX_COLORS.gun, 10);
       }
     }
+  }
+
+  /** A mast stands where it landed, and lightning runs from its tip to the edge of what it reaches. */
+  private pylon(at: THREE.Vector3, radius: number, left: number, n: { nextAt: number }, time: number): void {
+    const { fx } = this;
+    if (n.nextAt < 0) fx.mast(at, PYLON, left);
+    fx.element('shock', at, radius, 0.3);
+    p.set(at.x, at.y + PYLON, at.z);
+    const a = this.random() * 6.28;
+    fx.lightning(p, r.set(at.x + Math.cos(a) * radius, at.y, at.z + Math.sin(a) * radius));
+    fx.status('shock', p, 1.1);
+    n.nextAt = time + 0.45;
   }
 
   /** Fumes and bubbles over the acid. */
@@ -288,7 +386,7 @@ export class EffectsView implements ViewPart {
     this.tethers.length = 0;
     this.zones.clear();
     this.sizes.clear();
-    this.marksAt = this.fumeAt = 0;
+    this.marksAt = this.fumeAt = this.ventAt = 0;
     this.fx.clear();
   }
 

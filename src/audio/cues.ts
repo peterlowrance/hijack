@@ -17,6 +17,8 @@ export interface AudioEvent {
   /** For 'code' keys: which way was typed. */
   dir?: 'up' | 'down' | 'left' | 'right';
   def?: string; source?: string | null; action?: string | null; aim?: Point; seconds?: number;
+  /** For 'hatch' being ripped: how long the pull is. */
+  ticks?: number;
   lastInMag?: boolean; deflected?: boolean; strike?: number;
 }
 
@@ -87,6 +89,8 @@ const BRACE = 0.7, WALL_BURNS = 7, ULT_BURNS = 6, HOP = 1.05, METEOR = 1.5;
 const WALL_AHEAD = 16;
 /** Drones heard at once, and how long after its last movement one keeps buzzing. */
 const BUZZ = 3, BUZZ_HOLD = 0.25;
+/** Seconds into the recording of a hatch at which the metal gives. */
+const GIVES = 0.7;
 /** Kills this many seconds apart climb the scale together, a semitone each, up to an octave. */
 const STREAK = 1.6, OCTAVE = 12;
 
@@ -189,8 +193,12 @@ export class AudioCues {
         break;
       case 'grapple': a.play('grapple_fire'); break;
       case 'hatch':
-        // The rip strains for 0.7 s before it gives.
-        if (e.stage === 'ripping') a.play('hatch_rip');
+        // One recording: metal straining, and then giving way. However long the pull, it gives when the hatch does.
+        if (e.stage === 'ripping' && e.ticks) {
+          const pull = e.ticks / 60;
+          a.play('hatch_rip', { from: Math.max(0, GIVES - pull), until: GIVES, pitch: Math.max(0.5, Math.min(1, GIVES / pull)) });
+        }
+        if (e.stage === 'open') { a.stop('hatch_rip'); a.play('hatch_rip', { from: GIVES }); }
         if (e.stage === 'thrown') a.play('hatch_throw');
         break;
       case 'stolen': this.titan = e.def!; a.chain(e.chain ?? 1); break;

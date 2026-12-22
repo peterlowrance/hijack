@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { inkCrackMaterial, inkMaterial, inkScreenMaterial, type InkMaterialOptions } from '../ink';
 import { insetPoly, rect } from '../titan/pen';
-import { COCKPITS, type CockpitId, type CockpitStyle } from './cockpit-styles';
+import { arc, COCKPITS, windowShape, type CockpitId, type CockpitStyle } from './cockpit-styles';
 import { crackGeometry, crackPane } from './cracks';
 import { MuzzleFlash } from './flash';
 import { Rig, roundedPoly, Sketch, Spring, type HandPen, type V3 } from './rig';
@@ -34,21 +34,22 @@ export interface CockpitInput {
 
 type P = [number, number];
 /** The console between the sticks, tilted up at the player: all of its screen shows, whatever the pilot looks at. */
-const PAD = { at: [0, -2.98, -7.3] as V3, tilt: -0.62, w: 2.96, h: 1.12 };
+const PAD = { at: [0, -2.97, -7.3] as V3, tilt: -0.62, w: 4.1, h: 1.0 };
+/** The crew's television, in the corner by the left stick. */
+const TV = { at: [-5.45, -2.95, -7.35] as V3, turn: [-0.14, 0.42, 0.03] as V3, scale: 0.8 };
 /** Decimetres. */
 const SINKS = 0.1;
-const Z = -9; // the windscreen
+const Z = -9; // the windscreen, whose glass ends LIP behind it
+const LIP = 0.8;
 const SIDE_TURN = 0.92; // how far the side panels fold back, radians
 const LAMPS: { at: V3; size: number }[] = [
-  { at: [4.55, -3.0, -7.5], size: 1.55 }, // the big beacon
-  { at: [3.35, -3.42, -7.35], size: 0.72 }, { at: [-2.5, -3.05, -8.0], size: 0.62 }, { at: [2.5, -3.05, -8.0], size: 0.62 },
-  { at: [-6.3, -3.2, -7.5], size: 0.9 },
+  { at: [5.75, -3.55, -7.2], size: 1.25 }, // the big beacon
+  { at: [5.25, -2.9, -7.9], size: 0.72 }, { at: [-3.9, -3.0, -8.0], size: 0.66 }, { at: [3.9, -3.0, -8.0], size: 0.66 },
+  { at: [-4.08, -3.5, -7.3], size: 0.8 },
 ];
-const DIALS: V3[] = [[5.75, -3.45, -7.0], [6.6, -2.75, -7.1], [-6.95, -2.6, -7.2]];
+/** Hull and heat. */
+const DIALS: V3[] = [[4.65, -3.4, -7.0], [6.6, -2.6, -7.1]];
 
-function windowShape(w: CockpitStyle['window']): P[] {
-  return roundedPoly([[w.bottom, w.y0], [w.top, w.y1], [-w.top, w.y1], [-w.bottom, w.y0]], w.round);
-}
 /** In the folded-back panel's own plane, whose x starts at the pillar. */
 function sideShape(w: CockpitStyle['window']): P[] {
   const lean = (w.top - w.bottom) * 0.62;
@@ -71,20 +72,20 @@ function rivets(p: HandPen, line: readonly P[], z: number, gap: number, r: numbe
 function drawCockpit(s: Sketch, style: CockpitStyle): void {
   const w = style.window, glass = windowShape(w), side = sideShape(w);
   s.bone('shell', null);
-  s.bone('stickL', 'shell', [-2.95, -4.1, -7.3]);
-  s.bone('stickR', 'shell', [2.95, -4.1, -7.3]);
+  s.bone('stickL', 'shell', [-3.2, -4.35, -7.3]);
+  s.bone('stickR', 'shell', [3.2, -4.35, -7.3]);
   DIALS.forEach((at, i) => s.bone(`needle${i}`, 'shell', at, [-0.55, 0, 0]));
 
   s.on('shell', (p) => {
-    // Windscreen: a lit lip, a heavy black frame, an outer collar with rivets
-    p.frame('armour', insetPoly(glass, -0.2), glass, Z - 1.3, Z - 0.25, 0.07);
-    p.frame('frame', insetPoly(glass, -1.75), insetPoly(glass, -0.18), Z - 1.2, Z + 0.1, 0.16);
-    p.frame('armourDark', insetPoly(glass, -1.2), insetPoly(glass, -0.62), Z - 0.3, Z + 0.24, 0.09);
-    rivets(p, insetPoly(glass, -0.91), Z + 0.23, 1.0, 0.085);
+    // Windscreen: a lit lip, a black bulkhead that closes everything around it, a collar with rivets
+    p.frame('armour', insetPoly(glass, -0.2), glass, Z - LIP, Z - 0.25, 0.07);
+    p.frame('frame', roundedPoly([[w.bottom + 1.9, w.y0 - 1.4], [w.top + 1.9, w.y1 + 2.4], [-w.top - 1.9, w.y1 + 2.4], [-w.bottom - 1.9, w.y0 - 1.4]], 0.3, arc(w)), insetPoly(glass, -0.18), Z - 0.75, Z + 0.1, 0.1);
+    p.frame('armourDark', insetPoly(glass, -0.9), insetPoly(glass, -0.42), Z - 0.3, Z + 0.24, 0.09);
+    rivets(p, insetPoly(glass, -0.66), Z + 0.23, 1.2, 0.085);
     // Pillars: a raised rail with clamps
     p.both(() => {
       const dx = w.top - w.bottom, dy = w.y1 - w.y0, lean = -Math.atan2(dx, dy), len = Math.hypot(dx, dy);
-      p.at([(w.top + w.bottom) / 2 + 1.75, (w.y0 + w.y1) / 2, Z + 0.5], [0, -0.3, lean], () => {
+      p.at([(w.top + w.bottom) / 2 + 1.35, (w.y0 + w.y1) / 2, Z + 0.5], [0, -0.3, lean], () => {
         p.box('frame', 1.0, len + 3.4, 1.1, [0, 0, 0], [0, 0, 0], 0.16);
         p.box('armourDark', 0.42, len + 2, 0.3, [-0.08, 0, 0.62], [0, 0, 0], 0.08);
         for (const y of [-0.34, 0.3]) {
@@ -114,7 +115,6 @@ function drawCockpit(s: Sketch, style: CockpitStyle): void {
     // Roof and everything above the frame
     p.box('frame', 26, 5, 9, [0, w.y1 + 4.0, -6.2], [0.12, 0, 0], 0.2);
     p.box('armourDark', w.top * 1.5, 0.7, 0.8, [0, w.y1 + 1.35, Z + 0.7], [0.3, 0, 0], 0.12);
-    p.hose('frame', [[-w.top * 0.76, w.y1 + 1.2, Z + 0.8], [-w.top * 0.74, w.y1 - 0.15, Z + 0.75], [-w.top * 0.66, w.y1 - 0.42, Z + 0.75], [w.top * 0.66, w.y1 - 0.42, Z + 0.75], [w.top * 0.74, w.y1 - 0.15, Z + 0.75], [w.top * 0.76, w.y1 + 1.2, Z + 0.8]], 0.12, 26, 8);
     p.both(() => p.box('frame', 6, 3.4, 1.2, [w.top + 2.2, w.y1 + 1.9, Z - 0.3], [0, 0, 0], 0.1));
     // Struts
     const post = (x0: number, y0: number, x1: number, y1: number, t: number) => {
@@ -124,31 +124,35 @@ function drawCockpit(s: Sketch, style: CockpitStyle): void {
         p.box('armour', t * 0.4, l, 0.16, [0, 0, 0.4], [0, 0, 0], 0.04);
       });
     };
-    if (style.bars === 'post') post(0, w.y1 - 1.2, 0, w.y1 + 0.4, 0.5);
-    if (style.bars === 'brow') { post(-w.top, w.y1 - 1.0, w.top, w.y1 - 1.0, 0.3); post(-w.top * 0.45, w.y1 - 1.0, -w.top * 0.45, w.y1 + 0.4, 0.26); post(w.top * 0.45, w.y1 - 1.0, w.top * 0.45, w.y1 + 0.4, 0.26); }
-    if (style.bars === 'cross') p.both(() => { post(w.bottom * 0.62, w.y0 - 0.3, w.top * 0.72, w.y1 + 0.3, 0.42); });
-    if (style.bars === 'ribs') p.both(() => { post(w.bottom + 0.3, w.y0 + 1.6, w.bottom * 0.56, w.y0 - 0.3, 0.4); post(w.top + 0.3, w.y1 - 1.6, w.top * 0.56, w.y1 + 0.3, 0.4); });
+    if (style.bars === 'post') post(0, w.y1 - 0.7, 0, w.y1 + 0.4, 0.5);
+    if (style.bars === 'brow') { post(-w.top, w.y1 - 0.8, w.top, w.y1 - 0.8, 0.28); p.both(() => post(w.top * 0.45, w.y1 - 0.8, w.top * 0.45, w.y1 + 0.4, 0.26)); }
+    if (style.bars === 'cross') p.both(() => post(w.bottom * 0.78, w.y0 - 0.3, w.top * 0.84, w.y1 + 0.3, 0.36));
+    if (style.bars === 'ribs') p.both(() => { post(w.bottom + 0.3, w.y0 + 1.3, w.bottom * 0.78, w.y0 - 0.3, 0.36); post(w.top + 0.3, w.y1 - 1.5, w.top * 0.72, w.y1 + 0.3, 0.36); });
+    if (style.bars === 'clamps') for (let i = 1; i < glass.length; i += 3) {
+      // A furnace door is dogged shut all round
+      const [x, y] = glass[i], mid = (w.y0 + w.y1) / 2, turn = Math.atan2((y - mid) * 2.6, x);
+      if (y < w.y0 + 1.4) continue; // the dash is in the way
+      p.at([x, y, Z - 0.2], [0, 0, turn], () => { p.box('armour', 1.0, 0.5, 0.36, [0.22, 0, 0.1], [0, 0, 0], 0.08); p.at([0.4, 0, 0.28], [0, 0, 0], () => p.bolt(0, 0, 0.13)); });
+    }
 
     // Dash: a sloping deck with a raised console in the middle
     p.sidePrism('frame', [[Z + 0.05, w.y0 - 0.25], [-8.3, w.y0 - 0.35], [-6.5, w.y0 - 1.75], [-5.5, -7], [Z, -7]], -9, 9, 0.12);
     p.box('armourDark', w.bottom * 2.3, 0.3, 0.5, [0, w.y0 - 0.32, -8.55], [0.2, 0, 0], 0.08);
     p.at(PAD.at, [PAD.tilt, 0, 0], () => {
-      p.prism('armourDark', roundedPoly([[2.35, -1.4], [2.05, 0.95], [-2.05, 0.95], [-2.35, -1.4]], 0.2, 1), -1.2, 0.2, 0.12);
-      p.prism('armour', roundedPoly([[2.0, -1.2], [1.85, 0.72], [-1.85, 0.72], [-2.0, -1.2]], 0.16, 1), 0.12, 0.34, 0.07);
-      p.frame('frame', rect(PAD.w + 0.34, PAD.h + 0.3, 0.12, 0, 0), rect(PAD.w, PAD.h, 0.06, 0, 0), 0.2, 0.52, 0.05);
-      p.at([0, 0, 0.34], [0, 0, 0], () => { p.both(() => { p.bolt(1.76, 0.5, 0.08); p.bolt(1.82, -0.95, 0.08); }); p.ticks(-1.5, -1.04, 7, 0.24, 0.1, 0.08, 0.04); });
+      p.prism('armourDark', roundedPoly([[2.7, -1.3], [2.5, 0.8], [-2.5, 0.8], [-2.7, -1.3]], 0.2, 1), -1.2, 0.2, 0.12);
+      p.prism('armour', roundedPoly([[2.5, -1.1], [2.36, 0.68], [-2.36, 0.68], [-2.5, -1.1]], 0.16, 1), 0.12, 0.34, 0.07);
+      p.frame('frame', rect(PAD.w + 0.34, PAD.h + 0.26, 0.12, 0, 0), rect(PAD.w, PAD.h, 0.06, 0, 0), 0.2, 0.52, 0.05);
+      p.at([0, 0, 0.34], [0, 0, 0], () => { p.both(() => p.bolt(2.3, -0.88, 0.08)); p.ticks(-1.9, -0.98, 7, 0.24, 0.1, 0.08, 0.04); });
     });
     // Television for the crew, on a bracket by the left stick
-    p.at([-4.75, -2.42, -7.35], [-0.14, 0.42, 0.03], () => {
+    p.at(TV.at, TV.turn, () => {
       p.prism('frame', roundedPoly([[1.35, -1.2], [1.3, 1.2], [-1.3, 1.2], [-1.35, -1.2]], 0.3, 2), -1.5, 0.1, 0.14);
       p.frame('armour', roundedPoly([[1.38, -1.24], [1.34, 1.24], [-1.34, 1.24], [-1.38, -1.24]], 0.32, 3), roundedPoly([[1.02, -0.86], [1.02, 0.98], [-1.02, 0.98], [-1.02, -0.86]], 0.22, 3), -0.1, 0.32, 0.09);
       p.at([0, -1.05, 0.3], [0, 0, 0], () => { for (const x of [-0.7, -0.4]) p.at([x, 0, 0], [Math.PI / 2, 0, 0], () => p.cyl('frame', 0.1, 0, 0.14, 8, 0.03)); for (let i = 0; i < 5; i++) p.seam([[0.1 + i * 0.16, -0.07], [0.1 + i * 0.16, 0.07]], 0.05, 0.03); });
       p.box('frame', 0.7, 1.6, 0.7, [0, -1.9, -0.6], [0, 0, 0], 0.1);
-      p.hose('frame', [[0.4, 1.2, -0.6], [0.8, 1.9, -0.7], [0.9, 2.9, -1.4]], 0.05, 8, 5);
-      p.hose('frame', [[0.0, 1.2, -0.6], [-0.3, 2.0, -0.7], [-0.6, 2.6, -0.9]], 0.05, 8, 5);
-    });
+    }, TV.scale);
     // Dials
-    DIALS.forEach((at) => p.at(at, [-0.55, at[0] > 0 ? -0.2 : 0.2, 0], () => {
+    DIALS.forEach((at) => p.at(at, [-0.55, -0.2, 0], () => {
       p.at([0, 0, 0], [Math.PI / 2, 0, 0], () => {
         p.lathe('armourDark', [[0.62, -0.5], [0.62, 0.08], [0.54, 0.14], [0.44, 0.14], [0.42, 0]], 16, false, 'end');
         p.lathe('frame', [[0.44, 0.01], [0, 0.015]], 14);
@@ -161,10 +165,9 @@ function drawCockpit(s: Sketch, style: CockpitStyle): void {
       p.at([3.9, -4.15, -6.7], [-0.62, 0, 0], () => { for (let i = 0; i < 4; i++) { p.box('armourDark', 0.2, 0.3, 0.2, [i * 0.3, 0, 0.1], [0, 0, 0], 0.03); p.box('armour', 0.09, 0.2, 0.09, [i * 0.3, 0.06, 0.26], [i % 2 ? 0.5 : -0.5, 0, 0], 0.02); } });
       p.hose('frame', [[7.6, -5, -6.8], [7.2, -2.6, -7.0], [8.2, 0.5, -6.8], [7.8, 5, -6.5]], 0.2, 12, 8);
     });
-    // Parked wiper
-    const wx = w.bottom * 0.5;
-    p.hose('frame', [[wx, w.y0 - 0.3, Z + 0.25], [wx + 0.9, w.y0 + 0.5, Z - 0.05], [w.bottom + 0.2, w.y0 + 1.9, Z - 0.1]], 0.06, 8, 5);
-    p.hose('frame', [[wx + 0.35, w.y0 + 0.2, Z - 0.1], [w.bottom + 0.1, w.y0 + 1.5, Z - 0.15], [w.bottom + 0.75, w.y0 + 3.2, Z - 0.15]], 0.05, 8, 5);
+    // Wiper, parked along the sill
+    const sill = w.y0 + 0.16;
+    p.hose('frame', [[w.bottom * 0.3, w.y0 - 0.3, Z + 0.15], [w.bottom * 0.4, sill, Z - 0.1], [w.bottom * 0.86, sill + 0.1, Z - 0.1]], 0.07, 8, 5);
   });
   for (const bone of ['stickL', 'stickR']) s.on(bone, (p) => {
     p.lathe('frame', [[0.6, -0.4], [0.52, 0.1], [0.42, 0.18], [0.46, 0.3], [0.32, 0.42], [0.35, 0.52], [0.2, 0.62]], 12);
@@ -177,7 +180,9 @@ function drawCockpit(s: Sketch, style: CockpitStyle): void {
 
 /** Blocks in the hull bar, and the share of it under which the bar blinks. */
 const BLOCKS = 12, LOW = 0.35;
-/** Draws the ult code as arrows, and under it what is left of the hull. Brightness is all that counts; the screen shader adds the colour. */
+/** Left edge of the arrows and of the hull bar, and the line between them. Pixels. */
+const LEFT = 172, RULE = 110;
+/** "EJECT CODE" and its arrows, and under it what is left of the hull. Brightness is all that counts; the screen shader adds the colour. */
 class CodePad {
   readonly texture: THREE.CanvasTexture;
   private readonly ctx: CanvasRenderingContext2D;
@@ -185,8 +190,8 @@ class CodePad {
 
   constructor() {
     const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 194;
+    canvas.width = 656;
+    canvas.height = 160;
     this.ctx = canvas.getContext('2d');
     this.texture = new THREE.CanvasTexture(canvas);
     this.texture.generateMipmaps = false;
@@ -197,24 +202,27 @@ class CodePad {
     const full = Math.ceil(hull * BLOCKS), dim = hull < LOW && blink, key = `${code}/${typed}/${wrong}/${full}/${dim}`;
     if (key === this.drawn) return;
     this.drawn = key;
-    const { ctx } = this, W = 512, H = 134, typing = typed >= 0;
+    const { ctx } = this, { width: W, height: H } = ctx.canvas, typing = typed >= 0;
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, W, 194);
+    ctx.fillRect(0, 0, W, H);
+    const word = (text: string, y: number, size: number) => { ctx.font = `${size}px 'HIJACK Cut', sans-serif`; ctx.fillText(text, 14, y, LEFT - 30); };
     ctx.fillStyle = dim ? '#606060' : '#e0e0e0';
-    ctx.font = "30px 'HIJACK Cut', sans-serif";
-    ctx.fillText('HULL', 14, 176);
-    for (let i = 0, x = 88, w = (W - x - 14) / BLOCKS; i < BLOCKS; i++) {
+    word('HULL', 150, 42);
+    for (let i = 0, w = (W - LEFT - 12) / BLOCKS; i < BLOCKS; i++) {
       ctx.fillStyle = i < full ? (dim ? '#606060' : '#e0e0e0') : '#303030';
-      ctx.fillRect(x + i * w, 150, w - 5, 30);
+      ctx.fillRect(LEFT + i * w, RULE + 9, w - 5, 32);
     }
-    if (wrong) { ctx.fillStyle = '#b0b0b0'; ctx.fillRect(0, 0, W, H); }
-    const cell = Math.min(118, (W - 24) / Math.max(1, code.length)), left = (W - cell * code.length) / 2;
+    if (wrong) { ctx.fillStyle = '#b0b0b0'; ctx.fillRect(0, 0, W, RULE); }
+    ctx.fillStyle = wrong ? '#000' : '#e0e0e0';
+    word('EJECT', 49, 52);
+    word('CODE', 99, 52);
+    const cell = Math.min(116, (W - LEFT - 8) / Math.max(1, code.length));
     for (let i = 0; i < code.length; i++) {
-      const x = left + cell * (i + 0.5), done = i < typed, next = typing && i === typed;
+      const x = LEFT + cell * (i + 0.5), done = i < typed, next = typing && i === typed;
       ctx.fillStyle = wrong ? '#000' : done ? '#fff' : next ? '#a8a8a8' : typing ? '#606060' : '#8c8c8c';
-      if (next) ctx.fillRect(x - cell * 0.4, H - 14, cell * 0.8, 9);
+      if (next) ctx.fillRect(x - cell * 0.4, RULE - 9, cell * 0.8, 8);
       ctx.save();
-      ctx.translate(x, H / 2 - 5);
+      ctx.translate(x, RULE / 2 - 3);
       ctx.rotate({ W: 0, D: Math.PI / 2, S: Math.PI, A: -Math.PI / 2 }[code[i]] ?? 0);
       const s = Math.min(cell, 104) * 0.43;
       ctx.beginPath();
@@ -248,7 +256,7 @@ class Interior {
     this.rig = new Rig(sketch, {
       all, armour: { value: -0.04, patch: 0.75 }, armourDark: { value: -0.14, patch: 0.4 }, frame: { value: -0.2, patch: 0.12 }, glow: { color: style.display, core: 1 },
     });
-    const w = style.window, panes = [{ ...crackPane(windowShape(w), 9, 11 + id.length * 7, 0), place: new THREE.Matrix4().makeTranslation(0, 0, Z - 0.9) }];
+    const w = style.window, panes = [{ ...crackPane(windowShape(w), 11, 11 + id.length * 7, 0), place: new THREE.Matrix4().makeTranslation(0, 0, Z - 0.7) }];
     if (style.sideWindows) {
       const turn = new THREE.Matrix4().makeRotationY(-SIDE_TURN).setPosition(...sideAt(w)), mirror = new THREE.Matrix4().makeScale(-1, 1, 1);
       panes.push({ ...crackPane(sideShape(w), 4, 31, -0.5), place: turn }, { ...crackPane(sideShape(w), 4, 47, -0.5), place: mirror.multiply(turn) });
@@ -256,6 +264,8 @@ class Interior {
     this.glass = new THREE.Mesh(crackGeometry(panes), this.crack);
     this.glass.frustumCulled = false;
     this.code = new THREE.Mesh(new THREE.PlaneGeometry(PAD.w + 0.04, PAD.h + 0.02), inkScreenMaterial({ map: codePad, color: style.display, lines: 28 }));
+    // Never tears or flickers, least of all in a dying titan: these words and arrows have to be read at a glance
+    this.code.material.uniforms.uSignal.value = 1.1;
     this.code.position.set(...PAD.at);
     this.code.rotation.x = PAD.tilt;
     this.code.translateZ(0.42);
@@ -309,15 +319,16 @@ export class Cockpit {
   private readonly side = new Spring(15, 0.3);
   private readonly steerX = new Spring(14, 0.8);
   private readonly steerY = new Spring(14, 0.8);
-  private readonly needles = [new Spring(11, 0.45), new Spring(11, 0.45), new Spring(11, 0.45)];
+  private readonly needles = [new Spring(11, 0.45), new Spring(11, 0.45)];
   private readonly tint = new THREE.Color();
 
   constructor() {
     this.tv = new THREE.Mesh(new THREE.PlaneGeometry(2.06, 1.86), inkScreenMaterial({ map: black, color: DEAD_AIR, lines: 46 }));
-    this.tv.position.set(-4.75, -2.42, -7.35);
-    this.tv.rotation.set(-0.14, 0.42, 0.03);
-    this.tv.translateZ(0.13);
-    this.tv.translateY(0.06);
+    this.tv.position.set(...TV.at);
+    this.tv.rotation.set(...TV.turn);
+    this.tv.scale.setScalar(TV.scale);
+    this.tv.translateZ(0.13 * TV.scale);
+    this.tv.translateY(0.06 * TV.scale);
     const sketch = new Sketch();
     sketch.bone('dome', null);
     sketch.on('dome', (p) => {
@@ -336,8 +347,8 @@ export class Cockpit {
     });
     this.frame.add(this.tv, this.lamps);
     this.root.add(this.frame, this.mounts.L, this.mounts.R, this.flash.root);
-    this.mounts.L.position.set(-20, 2, -22);
-    this.mounts.R.position.set(20, 2, -22);
+    this.mounts.L.position.set(-22.5, 3.5, -22);
+    this.mounts.R.position.set(22.5, 3.5, -22);
   }
 
   /** Builds a titan's interior ahead of time, so stealing one does not cost a frame. */
@@ -402,7 +413,7 @@ export class Cockpit {
 
   /** Muzzle in view space, decimetres. */
   muzzle(out: THREE.Vector3): THREE.Vector3 {
-    const arm = this.now?.arms[this.lastBarrel];
+    const arms = this.now?.arms, arm = arms?.[this.lastBarrel] ?? arms?.R;
     if (!arm) return out.set(12, -8, -40);
     arm.root.updateMatrix();
     return out.copy(arm.muzzle).applyMatrix4(arm.root.matrix);
@@ -444,8 +455,8 @@ export class Cockpit {
     now.crack.uniforms.uDamage.value = i.doomed ? 1 : 1 - i.hull;
     const sx = this.steerX.step(i.moveX, dt), sy = this.steerY.step(i.moveY, dt);
     for (const name of ['stickL', 'stickR']) now.rig.bone(name).rotation.set(-0.12 - sy * 0.26, 0, -sx * 0.24);
-    const levels = [i.hull, i.heat, i.dash];
-    for (let n = 0; n < 3; n++) {
+    const levels = [i.hull, i.heat];
+    for (let n = 0; n < levels.length; n++) {
       const shake = n === 0 ? danger * 0.12 * Math.sin(this.time * 41) : 0;
       now.rig.bone(`needle${n}`).rotation.z = 2.1 - 4.2 * this.needles[n].step(levels[n], dt) + shake;
     }
@@ -465,7 +476,6 @@ export class Cockpit {
     this.signal += ((this.live ? 1 : 0) - this.signal) * (1 - Math.exp(-dt * 7));
     this.tv.material.uniforms.uSignal.value = this.live && (!i.doomed || !blink(3, 0.25)) ? this.signal : this.signal * 0.4;
     this.pad.show(i.code, i.typed, i.wrong, i.hull, blink(2.5));
-    now.code.material.uniforms.uSignal.value = i.doomed && blink(4, 0.2) ? 0.6 : 1;
 
     this.muzzle(this.flash.root.position);
     this.flash.update(dt);

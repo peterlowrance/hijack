@@ -13,7 +13,8 @@ export interface CodeEntry { typed: number; lockedUntil: number; open: boolean; 
 export type PlayerMode =
   | { k: 'foot' }
   | { k: 'hooked'; to: Vec | Actor; since: number; blocked: number }
-  | { k: 'latched'; titan: Actor; rip: number; need: number }
+  /** `sure`: it was on its knees when you pulled, so the hatch comes off whatever happens next. */
+  | { k: 'latched'; titan: Actor; rip: number; need: number; sure: boolean }
   | { k: 'boarding'; titan: Actor; since: number }
   | { k: 'titan'; titan: Actor; code: CodeEntry | null }
   | { k: 'ult'; titan: Actor; since: number }

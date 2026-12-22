@@ -76,6 +76,9 @@ export class View {
     this.scene.add(this.scenery.group, this.titans.group, this.bosses.group, shots.group, warnings.group, this.fx.group);
     this.parts = [this.scenery, this.titans, this.bosses, shots, warnings, this.effects];
     this.frame = { w: null, alpha: 0, dt: 0, gameDt: 0, time: 0, camera: this.rig.camera };
+    this.rig.stand = (id, deep, from, to) => this.titans.stand(id, deep, from, to);
+    this.front.theft = this.titans.theft;
+    shots.onSalvo = this.front.salvo;
     this.bosses.quake = (at, amount, reach) => this.rig.shakeFrom(at, amount, reach);
     this.titans.steps = {
       footfall: (who, at, strength) => {
@@ -187,6 +190,7 @@ export class View {
     this.rig.fov = s.fov;
     this.rig.shake = s.shake;
     this.fx.screen.reduced = s.reducedFlashes;
+    this.front.apply(s.shake, s.reducedFlashes);
     if (this.sharpness !== s.sharpness) { this.sharpness = s.sharpness; this.resize(); }
   }
 
@@ -224,8 +228,10 @@ export class View {
     f.w = w; f.alpha = alpha; f.dt = dt;
     f.gameDt = Math.min(0.1, Math.max(0, time - f.time));
     f.time = time;
+    this.titans.sync(f);
     this.rig.sync(f, look);
-    for (const p of this.parts) p.sync(f);
+    this.titans.rob(f);
+    for (const p of this.parts) if (p !== this.titans) p.sync(f);
     this.front.sync(f, look);
     this.screen(w);
     this.fx.update(time, dt);
@@ -238,6 +244,8 @@ export class View {
     const free = !pilot.seat && mode.k !== 'latched' && mode.k !== 'dead';
     screen.speed = free ? Math.min(0.9, Math.max(0, (speed - 15) / 20)) : 0;
     if (free) screen.heading(pilot.vel, this.rig.camera);
+    // The hatch is in the middle of the picture, wherever you came flying from.
+    else if (this.titans.theft.active) screen.heading(STILL, this.rig.camera);
     screen.danger = pilot.seat ? 0 : Math.max(0, 1 - pilot.hp / pilot.maxHp / 0.35) * 0.6;
   }
 
@@ -282,5 +290,6 @@ export class View {
   }
 }
 
+const STILL = { x: 0, y: 0, z: 0 };
 /** Lets the loading bar move. */
 const breath = (): Promise<void> => new Promise((done) => setTimeout(done));

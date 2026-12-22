@@ -67,7 +67,10 @@ function pod(b: Builder, at: V3, scale = 1): void {
   b.node('hatch', 'pod', hinge, [WINDOW_TILT, 0, 0]);
   pen.on('hatch', false, () => pen.at([0, -hingeUp, 0], [0, 0, 0], () => {
     pen.frame('signal', scalePoly(WINDOW, 1.16, 1.13), scalePoly(WINDOW, 0.97, 0.98), 0.0, 0.13, 0.035);
-    // Open canopy, so the pilot reads: struts on the frame and two slivers of glass.
+    // A solid lower half, so it is a hatch and not a hoop once it lies torn off. Open above it, so the pilot reads.
+    pen.prism('armour', mirrorPoly([[0.575, -0.02], [0.555, -0.24], [0.335, -0.67]]), 0.01, 0.1, 0.035);
+    pen.both(() => pen.seam([[0.12, -0.16], [0.4, -0.16]], 0.04, 0.105));
+    for (const y of [-0.3, -0.42, -0.54]) pen.decal('frame', rect(0.5, 0.06, 0.02, 0, y), 0.104);
     pen.hose('signal', [[-0.5, 0.36, 0.08], [0, 0.42, 0.16], [0.5, 0.36, 0.08]], 0.028, 4, 4);
     pen.seam([[-0.42, 0.14], [-0.16, 0.52]], 0.05, 0.08, 'glass');
     pen.seam([[-0.36, -0.02], [-0.26, 0.13]], 0.03, 0.08, 'glass');

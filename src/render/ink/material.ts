@@ -188,7 +188,7 @@ function build(
 
 /**
  * A television on the dash. `map` is shown in one colour with scan lines and tearing.
- * Set `uniforms.uSignal` from 0 (static) to 1 (clear). Video and canvas textures must keep
+ * Set `uniforms.uSignal` from 0 (static) to 1 (clear), or above 1 for words: those never tear. Video and canvas textures must keep
  * the default NoColorSpace.
  */
 export function inkScreenMaterial(o: { map?: THREE.Texture; color: THREE.ColorRepresentation; lines?: number }): THREE.ShaderMaterial {

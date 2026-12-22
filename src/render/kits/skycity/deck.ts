@@ -1,4 +1,4 @@
-import { wallrun, type Weather } from '../industrial';
+import type { Weather } from '../industrial';
 import { cable, plating, railing } from '../shapes';
 import type { Pen } from '../pen';
 import type { Look, LookContext, V2 } from '../types';
@@ -168,29 +168,6 @@ export const parapet: Look = (pen, { w, h, d, rnd }) => {
     pen.ink('main', 0.28);
     pen.box(L, rail, W + 0.06, 0, h - rail, 0, { bevel: 0.05 });
   }, long ? 0 : Math.PI / 2);
-};
-
-/** The shared wall-run panel, hung out as a sign: where it has no deck below it, a truss carries it. */
-export const sign: Look = (pen, box) => {
-  wallrun(pen, box);
-  const { d, h, occupied } = box, end = d / 2;
-  const bare = (z: number) => !occupied(0, -0.4, z) && !occupied(0, 0.3, z);
-  pen.ink('main', -0.36);
-  let from: number | null = null;
-  for (let z = -end; z <= end + 0.01; z += 1) {
-    const free = z < end - 0.5 && bare(z + 0.5);
-    if (free && from === null) from = z;
-    if (free || from === null) continue;
-    const a = from, b = Math.min(end, z), n = Math.max(1, Math.round((b - a) / 2.4));
-    from = null;
-    if (b - a < 2) continue;
-    pen.one(() => {
-      for (const y of [-0.12, -1.3]) pen.box(0.3, 0.2, b - a, 0, y - 0.1, (a + b) / 2);
-      for (let i = 0; i < n; i++) { const p = a + ((b - a) * i) / n, q = a + ((b - a) * (i + 1)) / n; pen.bar([0, -0.1, i % 2 ? p : q], [0, -1.3, i % 2 ? q : p], 0.14); }
-    });
-  }
-  // Two stubby masts, so it reads as a sign from the far end of the street
-  for (const s of [-1, 1]) pen.box(0.2, 1.1, 0.2, 0, h, s * (end - 0.5), { skip: 'y' });
 };
 
 /** Way up between decks: pale tread plates, dark cleats, and the drop marked down both sides. Runs along z. */

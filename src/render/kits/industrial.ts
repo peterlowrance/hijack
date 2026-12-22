@@ -44,10 +44,10 @@ export function paintIndustrial(atlas: Atlas, rnd: () => number): void {
       strokes(g, w * 0.5 + rnd() * 40, h * 0.4, 7, h * 0.4, 8, 0.1, 3, rnd);
     });
   }
-  // Wall-run panel, 2.3 m of it: clean, pale and unmistakable from afar. Close up it is worn by
+  // The band people run on, 2.1 m of it: clean, pale and unmistakable from afar. Close up it is worn by
   // boots: scrapes, tread prints and rivets, all thin enough to melt away with distance.
   for (let i = 0; i < 4; i++) {
-    atlas.paint(`run${i}`, 320, 240, 0.17, (g, w, h) => {
+    atlas.paint(`run${i}`, 320, 240, 0.4, (g, w, h) => {
       g.fillStyle = dark(-0.3);
       for (let x = 20; x < w; x += 56) { g.beginPath(); g.arc(x, h - 9, 4.2, 0, 7); g.fill(); }
       // Long scrapes along the way people run
@@ -131,36 +131,49 @@ export const masonry = (weather: Weather): Look => (pen, { w, h, d, rnd }) => {
   weather.top(pen, w - 0.3, d - 0.3, h, rnd);
 };
 
-/**
- * The promise "you can run on this", the same in every biome: a pale clean
- * panel between two heavy dark rails, with chevrons and no clutter.
- */
-export const wallrun: Look = (pen, { w, h, d, rnd }) => {
-  const rail = Math.min(0.35, h * 0.1);
-  sides(pen, w, d, (l) => {
-    if (l < 2) { pen.ink('main', -0.3); pen.quad([-l / 2, 0, 0], [l / 2, 0, 0], [l / 2, h, 0], [-l / 2, h, 0]); return; }
-    const n = Math.max(1, Math.round(l / 7)), step = l / n, cell = () => pen.atlas.cell(`run${Math.floor(rnd() * 4)}`);
-    for (let i = 0; i < n; i++) {
-      const x = -l / 2 + i * step;
-      pen.tiled([x, rail, 0], [x + step, rail, 0], [x + step, h - rail, 0], [x, h - rail, 0], 2.1, cell, rnd);
-      // Chevrons lean away from the middle of the wall, so either way along it reads as "go".
-      const way = x + step / 2 < 0 ? -1 : 1, s = Math.min(1.1, h * 0.16), cy = h * 0.5;
-      pen.ink('main', -0.34);
-      for (const k of [-0.75, 0.75]) {
-        const cx = x + step / 2 + k * s * 1.15, a = s * way;
-        const v: V2[] = [[cx - a * 0.8, cy + s], [cx - a * 0.15, cy + s], [cx + a * 0.75, cy], [cx - a * 0.15, cy - s], [cx - a * 0.8, cy - s], [cx + a * 0.1, cy]];
-        pen.shape(v, 0.02);
-      }
-    }
-    pen.ink('main', -0.4);
-    for (const y of [0, h - rail]) pen.box(l, rail, 0.12, 0, y, 0.02, { skip: 'z' });
-    // A thread of light under the top rail, so the wall still says "run here" from inside a shadow.
-    pen.ink('lamp');
-    pen.box(l - 0.6, 0.09, 0.05, 0, h - rail - 0.09, 0.03, { skip: 'zxX' });
-  });
-  pen.ink('main', 0.1);
-  pen.box(w, 0.04, d, 0, h - 0.04, 0, { skip: 'yxXzZ' });
+/** How high the runnable band of a wall-run piece starts and ends, rails included. */
+export interface Band { low: number; high: number }
+/** The band is the same size everywhere. `at` is where its middle sits, as a share of the height. */
+export const bandOf = (h: number, at = 0.5): Band => {
+  const half = Math.min(3.7, h * 0.56) / 2, mid = Math.max(half, Math.min(h - half, h * at));
+  return { low: mid - half, high: mid + half };
 };
+
+/** The two long sides of a wall-run piece, which always runs along z: each faces +z with x along it. */
+export function runSides(pen: Pen, w: number, d: number, draw: (l: number, side: 1 | -1) => void): void {
+  for (const side of [1, -1] as const) pen.at((side * w) / 2, 0, 0, () => draw(d, side), (side * Math.PI) / 2);
+}
+
+/**
+ * The promise "you can run on this", the one mark all four biomes share: a pale clean band with
+ * chevrons between two heavy dark rails. What carries it is each biome's own: a ship's plate, a bank
+ * of pipes, a billboard, a dead titan's armour. Chevrons and rails carry light of their own, because
+ * in shade pale and dark print nearly the same. Nothing else may be drawn on the band.
+ */
+export function runBand(pen: Pen, l: number, { low, high }: Band, rnd: () => number, surface: 'main' | 'accent' = 'main'): void {
+  const rail = 0.3, tall = high - low - rail * 2, cy = (low + high) / 2, s = tall * 0.34;
+  const n = Math.max(1, Math.round(l / 7)), step = l / n, cell = () => pen.atlas.cell(`run${Math.floor(rnd() * 4)}`);
+  for (let i = 0; i < n; i++) {
+    const x = -l / 2 + i * step, mid = x + step / 2;
+    pen.ink(surface);
+    pen.tiled([x, low + rail, 0.02], [x + step, low + rail, 0.02], [x + step, high - rail, 0.02], [x, high - rail, 0.02], 2.1, cell, rnd);
+    // Chevrons lean away from the middle of the wall, so either way along it reads as "go".
+    const a = mid < -0.01 ? -s : s;
+    for (const k of [-0.75, 0.75]) {
+      const cx = mid + k * s * 1.3, arrow = (t: number, z: number): void => {
+        pen.shape([[cx - a * (0.8 - t), cy + s - Math.abs(t)], [cx - a * (0.05 + t), cy + s - Math.abs(t)], [cx + a * (0.85 - t * 1.6), cy], [cx - a * (0.05 + t), cy - s + Math.abs(t)], [cx - a * (0.8 - t), cy - s + Math.abs(t)], [cx + a * (0.1 + t * 0.9), cy]], z);
+      };
+      pen.ink(surface, -0.5);
+      arrow(0, 0.04);
+      pen.ink('lamp');
+      arrow(0.17, 0.055);
+    }
+  }
+  pen.ink(surface, -0.45);
+  for (const y of [low, high - rail]) pen.box(l, rail, 0.14, 0, y, 0.05, { skip: 'z' });
+  pen.ink('lamp');
+  for (const y of [low + rail, high - rail - 0.09]) pen.box(l - 0.5, 0.09, 0.05, 0, y, 0.05, { skip: 'zxX' });
+}
 
 /** Steel ramp: grated tread with cleats between two stringers. Runs along z. */
 export const ramp: Look = (pen, { w, h, d }) => {

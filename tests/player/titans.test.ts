@@ -83,16 +83,65 @@ describe('ripping the hatch', () => {
     expect(p.p.mode).toMatchObject({ k: 'latched', rip: 15 });
     expect(p.down('use').until(() => p.p.mode.k === 'boarding', 2)).toBe(PILOT.rip * 60 - 15);
   });
-  it('is instant on a kneeling titan, straight from the ground', () => {
+  /** On its knees, with the player right in front of it. */
+  const kneeling = (upgrade?: string) => {
     const p = play([], vec(0, 0, -11)), t = titan(p, vec(0, 0, -15));
-    p.tap('use').tick(12);
-    expect(p.p.mode.k).toBe('foot');                   // standing: the hatch is out of reach
+    if (upgrade) give(p.p.holder, Content.upgrades.get(upgrade));
     strike(p.w, p.p.holder, t, 500, { action: 'gun' }); p.tick(20);
     expect(t.kneelUntil).toBeGreaterThan(p.w.tick);
-    if (p.p.mode.k === 'foot') p.tap('use');
-    p.tick(3);
-    expect(p.p.mode.k).toBe('boarding');
+    return { p, t };
+  };
+  /** Ticks from the press to the hatch coming off, and to sitting inside. */
+  const timed = (p: Pad) => {
+    const from = p.w.tick;
+    p.tap('use').until(() => p.p.mode.k === 'boarding', 2);
+    const torn = p.w.tick - from;
+    p.until(() => p.p.mode.k === 'titan', 2);
+    return { torn, all: p.w.tick - from };
+  };
+  it('cannot be done from the ground while the titan stands', () => {
+    const p = play([], vec(0, 0, -11));
+    titan(p, vec(0, 0, -15));
+    p.tap('use').tick(12);
+    expect(p.p.mode.k).toBe('foot');
+  });
+  it('takes one press on a kneeling titan, from the ground, and under a second from hatch to seat', () => {
+    const { p } = kneeling(), { torn, all } = timed(p);
+    expect(torn).toBeGreaterThanOrEqual(PILOT.ripKneeling * 60);
+    expect(torn).toBeLessThan(PILOT.rip * 60);
+    expect(all).toBeGreaterThanOrEqual(45);
+    expect(all).toBeLessThanOrEqual(52);
     expect(p.p.holder.chain).toBe(1);
+    // In order: it strains, it gives, the pilot goes out, and only then are you in.
+    expect(p.saw('hatch').map((e) => e.stage)).toEqual(['ripping', 'open', 'thrown']);
+    expect(p.saw('hatch')[0].ticks).toBe(PILOT.ripKneeling * 60);
+  });
+  it('Hot Wire skips the pulling: the hatch is off at once, kneeling or not', () => {
+    const { p } = kneeling('steal.overdrive'), { torn, all } = timed(p);
+    expect(torn).toBeLessThanOrEqual(3);
+    expect(all).toBeLessThanOrEqual(timed(kneeling().p).all - 15);
+    const q = play(), t = titan(q, vec(0, 0, -15));
+    give(q.p.holder, Content.upgrades.get('steal.overdrive'));
+    q.look(hatchOf(t)).tap('alt').until(() => q.p.mode.k === 'latched', 3);
+    q.down('use');
+    expect(q.until(() => q.p.mode.k === 'boarding', 1)).toBeLessThanOrEqual(2);
+  });
+  it('a titan about to get up, or to blow up, cannot do either once you pull', () => {
+    for (const elite_ of [false, true]) {
+      const { p, t } = kneeling(), foe = titan(p, vec(60, 0, 60));
+      foe.team = foe.holder.team = 'player';
+      if (elite_) elite(t);
+      t.kneelUntil = p.w.tick + 4;
+      t.doomAt = p.w.tick + 6;
+      p.tap('use').tick(8);
+      const { mode } = p.p;
+      expect(mode).toMatchObject({ k: 'latched', need: PILOT.ripKneeling * 60 });
+      const hp = p.me.hp;
+      strike(p.w, foe.holder, t, 5000); strike(p.w, foe.holder, p.me, 500);
+      p.until(() => p.p.mode.k === 'titan', 1);
+      expect([p.me.alive, p.me.hp, t.alive]).toEqual([true, hp, true]);
+      expect(t.doomAt - p.w.tick).toBeGreaterThan(150);
+    }
   });
   it('an elite takes longer and throws you off unless you hold on', () => {
     for (const hold of [true, false]) {

@@ -3,13 +3,15 @@ import type { SimEvent } from '../game/core/events';
 import type { WorldView } from '../game/core/world';
 import { PILOT } from '../game/player/tuning';
 import { Spring } from './firstperson/rig';
-import { between, clamp01, ease, LedgeEase, playerBody, smooth, wrap, type Body, type Frame } from './part';
+import { between, clamp01, ease, inside, LedgeEase, playerBody, smooth, wrap, type Body, type Frame } from './part';
 
 /** Where the mouse points right now. Newer than the last tick, so turning never waits for one. */
 export interface LiveLook { yaw: number; pitch: number }
 
 /** Seconds the eye takes to glide to its new place when the player starts doing something else. */
-const GLIDE: Partial<Record<WorldView['player']['mode']['k'], number>> = { latched: 0.16, boarding: 0.1, titan: 0.1, ripPart: 0.25, climbout: 0.2 };
+const GLIDE: Partial<Record<WorldView['player']['mode']['k'], number>> = { latched: 0.16, titan: 0.18, ripPart: 0.25, climbout: 0.2 };
+/** Ticks into the climb at which the eye goes in after the pilot, and how far round and down it still looks once it is behind the window. */
+const LEAN_IN = 14, SWING = 0.7, NOD = 0.1;
 /** Radians the view jumps for one unit of kick. */
 const KICK = 0.3;
 /** Guns that shove back: how far up and how far out the view jumps. The rest only tremble. */
@@ -21,6 +23,8 @@ const SHOVE: Record<string, readonly [up: number, out: number]> = {
 const SNAP = 16, MOST_SNAP = 90;
 /** Further than this is a teleport, and gliding through walls would look broken. */
 const TELEPORT = 14;
+
+const feet = new THREE.Vector3();
 
 /**
  * The only code that moves the camera. The place comes from the simulation, the
@@ -35,7 +39,15 @@ export class CameraRig {
   /** Sideways and forwards jolt for the cockpit to join in with, 0 when calm. */
   trauma = 0;
 
+  /** Where to stand to rob a titan and what to look at, both from its feet. The view fills it in; false if there is nothing to see. */
+  stand: (titan: number, deep: number, from: THREE.Vector3, to: THREE.Vector3) => boolean = () => false;
+
   private readonly target = new THREE.Vector3();
+  private readonly sight = new THREE.Vector3();
+  /** 1 while the hands are at work on a hatch: the eye stays on it, whatever the mouse does. */
+  private fixed = 0;
+  /** Where the mouse pointed before the climb in: by then it points out of the window already. */
+  private readonly before = { yaw: 0, pitch: 0 };
   private readonly last = new THREE.Vector3();
   private readonly glide = new THREE.Vector3();
   private glideLeft = 0;
@@ -61,7 +73,7 @@ export class CameraRig {
   /** Jumps to the next position instead of gliding there. */
   cut(): void {
     this.fresh = true;
-    this.trauma = this.fall = this.glideLeft = 0;
+    this.trauma = this.fall = this.glideLeft = this.fixed = 0;
     this.ledge.cut();
     for (const s of [this.dip, this.pitchKick, this.yawKick, this.roll, this.wide]) s.x = s.v = 0;
   }
@@ -110,7 +122,8 @@ export class CameraRig {
         break;
       case 'burst': this.shakeFrom(ev.at, 0.35 + ev.radius * 0.02, ev.radius * 3.5); break;
       case 'stomp':
-        if (ev.who === me) { this.dip.v -= 15; this.wide.v += 60; this.addTrauma(0.5); }
+        // All of its weight on one foot: down hard, a dead stop, and back up.
+        if (ev.who === me) { this.dip.v -= 42; this.roll.v += (this.stride = -this.stride || 1) * 0.5; this.wide.v += 60; this.addTrauma(0.8); }
         else this.shakeFrom(ev.at, 0.5, 30);
         break;
       case 'ult': this.shakeFrom(ev.at, 0.9, 90); break;
@@ -155,14 +168,16 @@ export class CameraRig {
     this.clock += dt;
     // Hanging on to a machine: blend the machine and put the pilot back on it, or the picture jitters.
     const held = seat ?? ('titan' in mode ? (mode.titan as Body) : 'boss' in mode ? (mode.boss as Body) : null);
-    if (seat) {
+    const within = inside(w), age = mode.k === 'boarding' ? w.tick + alpha - mode.since : 0;
+    const robbed = !within && (mode.k === 'latched' || mode.k === 'boarding') ? (mode.titan as Body) : null;
+    // In front of the hatch as it is drawn, on its knees or not, and then in through it.
+    const watching = robbed !== null && this.stand(robbed.id, 0.35 * smooth(clamp01((age - LEAN_IN) / (PILOT.seatAt - LEAN_IN))), this.target, this.sight);
+    if (watching) {
+      between(robbed, alpha, feet);
+      this.target.add(feet); this.sight.add(feet);
+    } else if (seat) {
       between(seat, alpha, this.target);
-      this.target.y = this.ledge.at(this.target.y, seat, dt);
-      // Climbing in: from where the pilot hangs to where the pilot sits.
-      const out = 1 - this.boarded(w, alpha);
-      this.target.x += (pilot.pos.x - seat.pos.x) * out;
-      this.target.y += (pilot.pos.y - seat.pos.y + pilot.eye) * out + seat.eye * (1 - out);
-      this.target.z += (pilot.pos.z - seat.pos.z) * out;
+      this.target.y = this.ledge.at(this.target.y, seat, dt) + seat.eye;
     } else {
       const wantEye = mode.k === 'dead' ? 0.3 : pilot.eye;
       this.eye = this.fresh ? wantEye : ease(this.eye, wantEye, mode.k === 'dead' ? 5 : 16, dt);
@@ -177,17 +192,16 @@ export class CameraRig {
     }
 
     // The simulation changes over at once; the eye takes a moment to follow.
-    if (this.mode !== mode.k) {
-      this.mode = mode.k;
+    const doing = mode.k === 'boarding' && within ? 'titan' : mode.k;
+    if (this.mode !== doing) {
+      this.mode = doing;
       this.ledge.cut();
       if (!this.fresh && this.last.distanceTo(this.target) < TELEPORT) {
         this.glide.subVectors(this.last, this.target);
-        this.glideFor = this.glideLeft = GLIDE[mode.k] ?? 0.14;
+        this.glideFor = this.glideLeft = GLIDE[doing] ?? 0.14;
       }
     }
     this.fresh = false;
-    // Up over the lip of the hatch, then down into the seat.
-    if (mode.k === 'boarding') this.target.y += Math.sin(Math.PI * this.boarded(w, alpha)) * 0.45;
     const pos = this.camera.position.copy(this.target);
     if (this.glideLeft > 0) {
       this.glideLeft = Math.max(0, this.glideLeft - dt);
@@ -195,6 +209,18 @@ export class CameraRig {
       pos.addScaledVector(this.glide, left);
     }
     this.last.copy(pos);
+    this.fixed = within ? 0 : ease(this.fixed, watching && (mode.k !== 'latched' || mode.rip > 0) ? 1 : 0, 18, dt);
+    if (mode.k !== 'boarding' || within) { this.before.yaw = look.yaw; this.before.pitch = look.pitch; }
+    let { yaw, pitch } = this.before;
+    if (this.fixed > 0.001 && watching) {
+      const { x, y, z } = this.sight.sub(pos);
+      yaw += wrap(Math.atan2(-x, -z) - yaw) * this.fixed;
+      pitch += (Math.atan2(y, Math.hypot(x, z)) - pitch) * this.fixed;
+    }
+    // Landing in the seat: the last of the turn, and up from the floor to the window.
+    const round = mode.k === 'boarding' && within ? 1 - smooth(clamp01((age - PILOT.seatAt) / (PILOT.boardTicks - PILOT.seatAt))) : 0;
+    yaw += round * SWING * this.shake;
+    pitch -= round * NOD * this.shake;
 
     // Hands straining at a hatch, or an ult building up, shake for as long as they last.
     const pull = mode.k === 'latched' || mode.k === 'ripPart' ? clamp01(mode.rip / Math.max(1, mode.need)) : 0;
@@ -224,8 +250,8 @@ export class CameraRig {
     pos.y += dip * (seat ? 0.5 : 0.32) * (0.35 + 0.65 * this.shake) + wave(61, 43) * 0.09 * shaking;
     pos.x += wave(53, 37) * 0.09 * shaking;
     this.camera.rotation.set(
-      THREE.MathUtils.clamp(look.pitch + up + pull * 0.1 + wave(47, 71) * 0.035 * shaking, -1.55, 1.55),
-      look.yaw + turn + wave(41, 67) * 0.035 * shaking,
+      THREE.MathUtils.clamp(pitch + up + pull * 0.1 + wave(47, 71) * 0.035 * shaking, -1.55, 1.55),
+      yaw + turn + wave(41, 67) * 0.035 * shaking,
       roll + wave(33, 59) * 0.05 * shaking,
     );
 
@@ -239,12 +265,6 @@ export class CameraRig {
       this.camera.updateProjectionMatrix();
     }
     this.camera.updateMatrixWorld();
-  }
-
-  /** 0 on the hatch, 1 in the seat. */
-  private boarded(w: WorldView, alpha: number): number {
-    const { mode } = w.player;
-    return mode.k === 'boarding' ? smooth(clamp01((w.tick + alpha - mode.since) / PILOT.boardTicks)) : 1;
   }
 
   /** Where a sound or a blow came from, relative to the view: 0 is ahead, positive is right. */

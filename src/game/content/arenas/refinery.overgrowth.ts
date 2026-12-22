@@ -10,7 +10,7 @@ export default arena({
     floorWithAcid(b, { x: 112, z: 108 }, [{ x: -36, z: 14, w: 10, d: 22 }, { x: 34, z: -20, w: 9, d: 20 }, { x: 6, z: 36, w: 20, d: 8 }]);
 
     // The tower, and its terraces: west at 4 m, north at 8 m, east at 12 m.
-    b.block(vec(0, 0, 0), vec(16, 21, 16), 'column');
+    b.block(vec(0, 0, 0), vec(16, 27, 16), 'column');
     b.block(vec(-15, 0, 0), vec(14, 4, 32), 'terrace');
     b.block(vec(0, 0, -26.5), vec(44, 8, 21), 'terrace');
     b.block(vec(0, 0, -12), vec(16, 8, 8), 'terrace');
@@ -28,18 +28,18 @@ export default arena({
     b.block(vec(19, 8, -20), vec(3, 2, 3), 'platform');
 
     // Roots thick enough to hide behind, lying where they grew.
-    for (const [x, z, long, yaw] of [[-34, 34, 15, 0.5], [-42, -14, 13, -0.4], [32, 34, 16, 2.1], [40, 6, 12, 0.2], [2, 48, 12, 1.4], [24, -44, 13, 1.2], [-20, -46, 12, 1.9]]) b.block(vec(x, 0, z), vec(2.2, 2.3, long), 'root', yaw);
-    b.block(vec(-44, 0, 38), vec(8, 8, 8), 'vat');
+    for (const [x, z, long, yaw] of [[-43, 32, 15, 0.5], [-42, -14, 13, -0.4], [32, 34, 16, 2.1], [40, 6, 12, 0.2], [2, 48, 12, 1.4], [24, -44, 13, 1.2], [-20, -46, 12, 1.9]]) b.block(vec(x, 0, z), vec(2.2, 2.3, long), 'root', yaw);
+    b.block(vec(-49, 0, 46), vec(8, 8, 8), 'vat');
     b.block(vec(44, 0, -40), vec(8, 8, 8), 'vat');
     b.block(vec(44, 0, 42), vec(7, 7, 9), 'brick');
     b.block(vec(-44, 0, -36), vec(9, 7, 7), 'brick');
 
     containers(b, [[-10, 38, 1], [36, 22, 2, true], [38.8, 22, 1, true], [-46, 0, 1, true], [6, -45, 1]], 'tank', vec(5, 2.8, 2.6), 60);
-    for (const [x, z] of [[-34, -4], [32, -4], [20, 40], [-24, 44], [46, -14]]) b.breakable(vec(x, 0, z), vec(1.9, 1.05, 1.9), 20, 'drums');
+    for (const [x, z] of [[-34, -4], [32, -4], [20, 40], [-14, 47], [46, -14]]) b.breakable(vec(x, 0, z), vec(1.9, 1.05, 1.9), 20, 'drums');
     for (const [x, y, z, yaw] of [[-18, 4, 13, 0.1], [-6, 8, -20, 0.2], [2, 8, -34, 1.5], [15, 12, 0, 0.1], [12, 12, 13, 0.3], [30, 0, 8, 1.3]]) b.breakable(vec(x, y, z), vec(3.4, 1.2, 0.8), 40, 'barrier', yaw);
 
-    b.prop('vines', vec(0, 21, 8), 0);
-    b.prop('vines', vec(0, 21, -8), Math.PI);
+    b.prop('vines', vec(0, 27, 8), 0);
+    b.prop('vines', vec(0, 27, -8), Math.PI);
     b.prop('vines', vec(22, 12, 4), 1.57);
     b.prop('vines', vec(-6, 8, -37), Math.PI);
     b.prop('roots', vec(-24, 0, 24), 0.7);
@@ -48,10 +48,13 @@ export default arena({
     b.prop('ferns', vec(-10, 8, -30), 2);
     b.prop('ferns', vec(18, 12, 10), 1);
 
-    b.spawn('pilot', vec(-52, 0, 22));
+    // On a ledge to the south-west: the foot of the road, and the tower it winds round.
+    b.block(vec(-35, 0, 48), vec(10, 3.4, 9), 'terrace');
+    slope(b, vec(-20.5, 0, 48), vec(-30, 3.4, 48), 6, 1);
+    b.spawn('pilot', vec(-32.5, 3.4, 47));
     spawns(b, 'titan', [[-15, 8, 4], [-2, -27, 8], [15, 6, 12], [36, 12], [24, 34], [-36, -24], [0, 44], [32, -46], [-30, -8]]);
     spawns(b, 'infantry', [
-      [50, 26], [50, -26], [-50, -48], [50, 50], [-30, 48], [-34, -46], [38, -8], [-6, 30], [14, 28], [52, -4], [-50, -12],
+      [50, 26], [50, -26], [-50, -48], [50, 50], [-26, 38], [-34, -46], [38, -8], [-6, 30], [14, 28], [52, -4], [-50, -12],
       [-20, 10, 4], [-10, 3, 4], [-18, -34, 8], [4, -20, 8], [-12, -24, 8], [18, 12, 12], [12, -6, 12],
     ]);
     spawns(b, 'air', [[0, 12, 16], [-14, 0, 14], [30, -34, 15], [0, -44, 14]]);

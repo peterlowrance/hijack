@@ -9,6 +9,7 @@ import type { CodeKey } from '../../src/game/input';
 import { Content } from '../../src/game/core/registry';
 import { spawn } from '../../src/game/core/world';
 import type { Fortress } from '../../src/game/boss/rig';
+import { PILOT } from '../../src/game/player/tuning';
 import { stepFoot } from '../../src/game/player/foot';
 import { spawnTitan } from '../../src/game/titan/spawn';
 import { play, titan, type Pad } from './pad';
@@ -40,7 +41,7 @@ describe('presses made while climbing in', () => {
     p.until(() => !p.me.seat, 4);
     const second = titan(p, vec(p.me.pos.x, 0, p.me.pos.z - 25));
     steal(p, second);
-    p.tick(20);
+    p.tick(PILOT.boardTicks - 4);
     expect(p.p.mode.k).toBe('boarding');
     p.tap('dash').tick(8);
     expect(second.titan.dashUntil).toBeGreaterThan(0);
@@ -100,7 +101,7 @@ describe('taking a titan in the middle of something', () => {
   it('and not because you sat down either', () => {
     const p = play(), t = railgun(p);
     p.me.pos = vec(hatchOf(t).x, hatchOf(t).y - 1, hatchOf(t).z - 1.5);
-    t.kneelUntil = p.w.tick + 2;                          // ripped at once
+    t.kneelUntil = p.w.tick + 2;                          // ripped before it gets up
     p.down('use');
     p.until(() => p.p.mode.k === 'boarding', 1);
     p.events = [];

@@ -54,6 +54,13 @@ export class Sound {
     void this.engine.unlock().then(() => this.start());
   }
 
+  /** The tab was hidden, or is back. Nothing sounds before the first click either way. */
+  sleep(hidden: boolean): void {
+    if (!this.awake) return;
+    const ctx = this.engine.ctx as AudioContext;
+    void (hidden ? ctx.suspend() : ctx.resume());
+  }
+
   volumes(v: { music: number; sfx: number; voice: number }): void {
     for (const bus of ['music', 'sfx', 'voice'] as const) this.engine.setVolume(bus, v[bus]);
   }

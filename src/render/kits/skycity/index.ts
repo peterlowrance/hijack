@@ -4,8 +4,9 @@ import type { Kit } from '../types';
 import { cloudSea } from './air';
 import { DOOR_TRAVEL, backdrop, doorFrame, doorLeaf, doorLight, doorSign } from './backdrop';
 import { antenna, flag, platform, rod, tower } from './city';
-import { CLEAR, floor, parapet, ramp, sign, walkway } from './deck';
+import { CLEAR, floor, parapet, ramp, walkway } from './deck';
 import { paintCity, paintDecks } from './paint';
+import { wallrun } from './run';
 import { breakables } from './street';
 
 /** Streets in the sky, standing in a moving sea of cloud. */
@@ -17,7 +18,7 @@ export const SKYCITY: Kit = {
   lamp: 0xfff4dc,
   paintAtlas: (atlas) => { paintIndustrial(atlas, createSeededRandom(31)); paintCity(atlas, createSeededRandom(41)); },
   paintGround: paintDecks,
-  solids: { floor, ramp, tower, platform, pillar, parapet, walkway, rod, wallrun: sign, block: bulkhead(CLEAR) },
+  solids: { floor, ramp, tower, platform, pillar, parapet, walkway, rod, wallrun, block: bulkhead(CLEAR) },
   breakables,
   props: { antenna, flag },
   door: {

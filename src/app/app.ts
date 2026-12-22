@@ -4,7 +4,6 @@ import { layoutArena } from '../game/arena/layout';
 import { Bot } from '../game/bot';
 import { pitchOf, sub, yawOf } from '../game/core/vec';
 import { createWorld, eyeOf, type World, type WorldView } from '../game/core/world';
-import { PILOT } from '../game/player/tuning';
 import { Session, type Start } from '../game/run/session';
 import { readSave, type Save } from '../game/run/save';
 import { readSettings, type Settings } from '../ui';
@@ -74,7 +73,7 @@ export class App {
     this.voice = new Voice(this.sound.engine, { say: (line) => { this.keyRadio(line.seconds); this.shell.say(line); }, hush: () => { this.keyRadio(0); this.shell.hush(); }, runs: this.save.career.runs, seed: ask.seed ?? freshSeed() });
     this.view.onFootfall = (who, at) => this.sound.footfall(who, at);
     this.applySettings();
-    addEventListener('resize', () => this.view.resize());
+    addEventListener('resize', () => { this.view.resize(); this.refresh(); });
     addEventListener('keydown', (e) => {
       this.sound.wake();
       // Menus handle their own Escape and mark it as used.
@@ -83,8 +82,8 @@ export class App {
       this.pause();
     });
     addEventListener('pointerdown', () => this.sound.wake());
-    // A hidden tab stops drawing. Do not come back to a fight already lost.
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
+    // A hidden tab stops drawing, and with it everything that ends a sound. Do not come back to a fight already lost.
+    document.addEventListener('visibilitychange', () => { this.sound.sleep(document.hidden); if (document.hidden) this.pause(); });
   }
 
   // ---------- starting up ----------
@@ -190,6 +189,7 @@ export class App {
     const s = this.settings;
     this.controls.apply(s);
     this.view.apply({ fov: s.fov, shake: s.shake, reducedFlashes: s.flashes === 'reduced', sharpness: s.renderScale });
+    this.refresh();
     this.sound.volumes(s.volume);
   }
 
@@ -251,12 +251,20 @@ export class App {
   private turnFor(to: WorldView['player']['mode']['k'], w: World): void {
     const { mode, pilot } = w.player;
     if (to === 'latched' && mode.k === 'latched') this.controls.turnTo(yawOf(sub(mode.titan.pos, pilot.pos)), 0.05, 0.16);
-    if (to === 'boarding' && mode.k === 'boarding') this.controls.turnTo(mode.titan.titan.torsoYaw, 0, PILOT.boardTicks / 60);
+    // The camera keeps its eye on the theft and looks this way once it is behind the window. Turning any later would twist the titan round.
+    if (to === 'boarding' && mode.k === 'boarding') this.controls.face(mode.titan.titan.torsoYaw);
   }
 
   /** The picture again, exactly as it was. */
   redraw(): void {
     this.view.draw(this.seconds);
+  }
+
+  /** A new size wipes the canvas, and behind the title nothing else would draw it again. */
+  private refresh(): void {
+    if (!this.shown) return;
+    this.view.sync(this.shown, this.alpha, 0, this.controls.look);
+    this.redraw();
   }
 
   private draw(dt: number): void {
@@ -290,6 +298,7 @@ export class App {
     const on = this.voice.picture, who = on?.speaker ?? null;
     if (who === this.onScreen) return;
     this.onScreen = who;
+    this.shell.face(who ? this.onAir : 0);
     this.view.front.first.cockpit.broadcast(on?.texture ?? null, who ? ELEMENT[CREW[who].element].colour : undefined);
   }
 
@@ -366,6 +375,11 @@ export class App {
     else this.begin(seed);
   }
 
+  /** The picture is not the game's own yet: loading, or still the last room behind the curtain. */
+  get loading(): boolean {
+    const { world } = this.game;
+    return !this.shown || (!!world && world !== this.shown);
+  }
   get world(): World | null {
     return this.shown;
   }

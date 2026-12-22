@@ -4,7 +4,7 @@ import { Teacher, type Moment } from '../../src/ui/hud/teach';
 const calm: Moment = {
   place: 'foot', settled: 100, fighting: true, opening: null, holding: null, bucked: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
   soldiers: false, soldiersAhead: false, soldiersUnderfoot: false, wall: false, healthLow: false, ammoLow: false, twoGuns: false, chain: 0, landed: false,
-  hullLow: false, doomed: false, typing: false, powerReady: false, arms: null, crew: false, boss: false,
+  hullLow: false, doomed: false, typing: false, powerReady: false, power: '', arms: null, crew: false, boss: false,
   parts: false, partInReach: null, doorInReach: null, doorsOpen: false, gate: false,
 };
 /** Someone who already knows how to walk, jump and slide. */
@@ -43,6 +43,40 @@ describe('prompts', () => {
     expect(t.pick(m, 0).id).toBe('stomp');
     expect(t.pick({ ...m, doomed: true, threats: { aim: 'The Bulwark' } }, 0.05)).toMatchObject({ id: 'code', hold: true });
   });
+  it('teach the eject before the titan is dead, whatever is attacking, until it has been done once', () => {
+    const t = walker(), m: Moment = { ...calm, place: 'titan', threats: { aim: 'The Bulwark', circle: '' } };
+    expect(t.pick(m, 0).id).toBe('circle');
+    // It does not wait for the warning to have had its time.
+    expect(t.pick({ ...m, hullLow: true }, 0.1)).toMatchObject({ id: 'code', keys: ['code'], hold: true, danger: true, lead: 'Titan nearly dead!', text: 'and type the arrows to eject' });
+    // And stays for as long as it is true.
+    expect(t.pick({ ...m, hullLow: true }, 30).id).toBe('code');
+    t.learned('code');
+    expect(t.pick({ ...m, hullLow: true }, 31).id).toBe('circle');
+    // Still said when nothing is attacking.
+    expect(t.pick({ ...m, hullLow: true, threats: {} }, 34)).toMatchObject({ id: 'code', danger: false });
+  });
+  it('teach stealing the next titan on the first flight, whatever is attacking, and what is lost by landing', () => {
+    const t = walker(), m: Moment = { ...calm, place: 'air', chain: 2, titanAbout: true, threats: { rocket: '', aim: 'The Bulwark' } };
+    expect(t.pick(m, 0)).toMatchObject({ id: 'stayup', keys: ['alt'], rip: true, lead: '', text: 'Steal the next titan before you land, or lose your +20% damage' });
+    expect(t.pick({ ...m, titanAhead: true }, 0.1).lead).toBe('In reach!');
+    // Too late the moment you stand on the ground.
+    expect(t.pick({ ...m, place: 'foot', chain: 0, landed: true }, 0.2).id).toBe('rocket');
+    // Nothing to steal: nothing to say about it.
+    expect(t.pick({ ...m, titanAbout: false }, 2).id).toBe('rocket');
+    t.learned('stayup');
+    expect(t.pick(m, 4).id).toBe('rocket');
+    expect(t.pick({ ...m, threats: {} }, 8).id).toBe('stayup');
+  });
+  it('warn of climbers before they bite, instead of teaching how to walk', () => {
+    const t = new Teacher();
+    expect(t.pick({ ...calm, settled: 5 }, 0).id).toBe('move');
+    expect(t.pick({ ...calm, settled: 5, threats: { swarm: '' } }, 0.1)).toMatchObject({ id: 'swarm', keys: ['fire'], danger: true });
+  });
+  it('point at the crew only while there is a face to see', () => {
+    const t = walker(), m: Moment = { ...calm, place: 'titan', settled: 9 };
+    expect(t.pick({ ...m, crew: true }, 0).id).toBe('crew');
+    expect(t.pick(m, 0.2)).toBeNull();
+  });
   it('do not flicker when a moment comes and goes', () => {
     const t = walker(), m = { ...calm, titan: true };
     t.pick(m, 0);
@@ -58,7 +92,7 @@ describe('prompts', () => {
     const t = walker(), titan: Moment = { ...calm, place: 'titan', settled: 6 };
     expect(t.pick({ ...titan, crew: true }, 0).id).toBe('crew');
     expect(t.pick({ ...titan, settled: 12 }, 6)).toMatchObject({ id: 'code', hold: true, keys: ['code'] });
-    expect(t.pick({ ...calm, place: 'air', chain: 1 }, 12).id).toBe('stayup');
+    expect(t.pick({ ...calm, place: 'air', chain: 1, titanAbout: true }, 12).id).toBe('stayup');
     expect(t.pick({ ...calm, landed: true }, 18).id).toBe('landed');
   });
   it('drop the last room\'s prompt in the next one, whose clock starts at zero again', () => {

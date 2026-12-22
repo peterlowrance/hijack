@@ -295,7 +295,7 @@ void main() {
     float torn = step(0.965 - 0.55 * loss, inkHash(vec2(strip, tick)));
     p.x += torn * (inkHash(vec2(tick, strip)) - 0.5) * (0.12 + 0.5 * loss);
     float sweep = fract(p.y * 0.8 + uTime * 0.23);
-    p.x += 0.02 * smoothstep(0.93, 1.0, sweep);
+    p.x += 0.02 * smoothstep(0.93, 1.0, sweep) * step(uSignal, 1.0);
     float lum = dot(texture(uMap, clamp(p, 0.0, 1.0)).rgb, vec3(0.3, 0.59, 0.11));
     float snow = inkHash(floor(vMapUv * vec2(64.0, 56.0)) + tick * 7.13);
     lum = mix(lum, snow * snow * 0.85, clamp(loss * 1.15, 0.0, 1.0)) + 0.07 * smoothstep(0.9, 1.0, sweep);

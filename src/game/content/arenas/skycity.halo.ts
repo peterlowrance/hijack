@@ -40,7 +40,7 @@ export default arena({
     b.block(vec(0, 5, 0), vec(6, 3.2, 6), 'platform');
 
     containers(b, [[-46, 18, 1, true], [46, -20, 1, true], [20, 46, 1], [-20, -46, 1], [-33, 12, 1, true], [34, -12, 1, true]], 'cooler', vec(4, 2.4, 3), 60);
-    for (const [x, z, yaw] of [[-40, -8, 1.4], [40, 8, 1.4], [-14, 35, 0.2], [14, -35, 0.2], [34, 24, 0.8], [-34, -24, 0.8], [44, -4, 0.1], [-46, 2, 1.5]]) b.breakable(vec(x, 0, z), vec(3.4, 1.2, 0.8), 40, 'planter', yaw);
+    for (const [x, z, yaw] of [[-34, -8, 1.4], [40, 8, 1.4], [-14, 35, 0.2], [14, -35, 0.2], [34, 24, 0.8], [-34, -24, 0.8], [44, -4, 0.1], [-46, 2, 1.5]]) b.breakable(vec(x, 0, z), vec(3.4, 1.2, 0.8), 40, 'planter', yaw);
     b.breakable(vec(7, 5, -8), vec(3.4, 1.2, 0.8), 40, 'planter', 0.3);
     b.breakable(vec(-7, 5, 8), vec(3.4, 1.2, 0.8), 40, 'planter', 0.3);
 
@@ -50,7 +50,10 @@ export default arena({
     b.prop('flag', vec(-50, 0, 50), 0);
     b.prop('flag', vec(50, 0, -50), 0);
 
-    b.spawn('pilot', vec(-48, 0, -4));
+    // Up on a landing, because the ring only shows its hole from above.
+    b.floor(vec(-42, 4.6, 0), vec(8.6, 2, 8.6));
+    slope(b, vec(-42, 0, -17), vec(-42, 4.6, -4.3), 4);
+    b.spawn('pilot', vec(-40, 4.6, 0));
     spawns(b, 'titan', [[-6, 0, 5], [36, 0], [18, 40], [-20, 40], [20, -40], [-22, -36], [-36, 20], [46, 30], [42, -16], [-4, -48]]);
     spawns(b, 'infantry', [
       [48, -14], [48, 14], [10, -48], [-10, 48], [48, -48], [-48, 48], [48, 47], [-48, -48], [-10, -33], [12, 33], [33, -30], [-33, 31],

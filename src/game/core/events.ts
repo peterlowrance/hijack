@@ -34,7 +34,8 @@ export type SimEvent =
   // The steal loop.
   | { t: 'mode'; from: PlayerMode['k']; to: PlayerMode['k'] }
   | { t: 'grapple'; at: Vec; target: number | null }
-  | { t: 'hatch'; titan: number; stage: 'ripping' | 'open' | 'thrown' }
+  /** `ticks`, with 'ripping': how much pulling it takes. */
+  | { t: 'hatch'; titan: number; stage: 'ripping' | 'open' | 'thrown'; ticks?: number }
   | { t: 'stolen'; titan: number; def: string; chain: number }
   | { t: 'code'; result: 'key' | 'wrong' | 'done'; typed: number }
   | { t: 'ult'; titan: number; def: string; at: Vec; strike: number }

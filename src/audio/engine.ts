@@ -22,6 +22,9 @@ export interface PlayOptions {
   /** Playback rate: 1 is as recorded. */
   pitch?: number;
   delay?: number;
+  /** Seconds of the recording: where to come in, and where to stop short. */
+  from?: number;
+  until?: number;
 }
 
 export interface LoopOptions { at?: Point; gain?: number; pitch?: number }
@@ -253,7 +256,7 @@ export class AudioEngine {
     src.playbackRate.value = base * rate;
     const amp = this.ctx.createGain();
     const v: Live = {
-      id, def, priority: def.p, level, start: now, end: now + buffer.duration / (base * rate),
+      id, def, priority: def.p, level, start: now, end: now + ((o.until ?? buffer.duration) - (o.from ?? 0)) / (base * rate),
       src, amp, lowpass: null, panner: null, base, gain, at: null,
     };
     let out: AudioNode = def.ui ? this.uiBus : def.clear || !o.at ? this.self : this.world;
@@ -277,7 +280,7 @@ export class AudioEngine {
       v.lowpass?.disconnect();
       v.panner?.disconnect();
     };
-    src.start(now);
+    src.start(now, o.from ?? 0, (o.until ?? buffer.duration) - (o.from ?? 0));
     this.limiter.add(v);
     if (def.duck) this.duck('music', def.duck[0], def.duck[1]);
     return true;

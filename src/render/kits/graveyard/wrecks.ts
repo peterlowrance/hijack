@@ -127,17 +127,6 @@ const OVER: readonly V2[] = [...ARCH, ...[...ARCH].reverse().map(([x, y]): V2 =>
 /** The section at x, seen along the limb. `out` grows it on every side. */
 const hoop = (x: number, w: number, h: number, out = 0): V3[] => OVER.map(([k, y]) => [x, y * h + (y > 0.5 ? out : 0), -k * (w / 2 + out)]);
 
-/** A closed shape along x. Each station is [x, width, height]. */
-function bone(pen: Pen, stations: readonly V3[], value: number): void {
-  const rings = stations.map(([x, w, h]) => hoop(x, w, h));
-  pen.one(() => {
-    pen.ink('main', value);
-    for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i + 1 < OVER.length; i++) pen.quad(rings[k][i], rings[k][i + 1], rings[k + 1][i + 1], rings[k + 1][i]);
-    pen.fan([...rings[0]].reverse());
-    pen.fan(rings[rings.length - 1]);
-  });
-}
-
 /**
  * A plate bent over a limb along x, its lower edge hanging low at the joints and arching up between them.
  * Each station is [x, width, height, how high the lower edge is as a share of the height].
@@ -195,47 +184,24 @@ function hood(pen: Pen, x: number, back: number, on: number, w: number, h: numbe
   });
 }
 
-/** The last bone of a finger: it bends down into the sand and ends in a pale thimble with a nail. */
-function fingertip(pen: Pen, x0: number, x1: number, w: number, h: number, rnd: Rnd): void {
-  const cap = Math.min(3.8, (x1 - x0) * 0.7), c = x1 - cap;
-  gristle(pen, x0, c, w * 0.92, h);
-  shell(pen, [[x0 + 0.3, w * 0.96, h, 0.26], [c - 0.45, w * 0.9, h, 0.2]], rnd);
-  // Rounded off like the end of an egg, down to a blunt point
-  const round = (t: number, low: number) => low + (1 - low) * Math.pow(1 - t * t * t, 0.6);
-  const tip = [0, 0.3, 0.5, 0.66, 0.79, 0.89, 0.96, 1].map((t): V3 => [c + cap * t, w * 0.93 * round(t, 0.2), h * round(t, 0.2)]);
-  bone(pen, tip, 0.06);
-  // The nail follows the bend, so it shows from the front as well as from above
-  const nail = tip.slice(1, 6).map(([x, , y], i): V3 => [x + (i ? 0.05 : -0.2), y + 0.06, w * [0.19, 0.23, 0.23, 0.2, 0.13][i]]);
-  pen.one(() => {
-    for (let i = 0; i + 1 < nail.length; i++) {
-      const [xa, ya, a] = nail[i], [xb, yb, b] = nail[i + 1];
-      pen.ink('main', -0.34);
-      pen.quad([xa, ya, a], [xb, yb, b], [xb, yb, -b], [xa, ya, -a]);
-      for (const s of [1, -1]) { const e = [[xa, ya - 0.14, s * a], [xb, yb - 0.14, s * b], [xb, yb, s * b], [xa, ya, s * a]] as V3[]; pen.fan(s > 0 ? e : e.reverse()); }
-    }
-  });
-}
-
 /**
  * One piece of a giant's finger lying along x with its tip at +x: ribbed tendon under a waisted plate,
- * and at its end either half of the next knuckle or, on the last piece, a joint and the fingertip.
+ * and at its end half of the next knuckle. The tips stand upright: see fingertip.ts.
  */
-function finger(pen: Pen, l: number, w: number, h: number, last: boolean, rnd: Rnd): void {
-  const a = -l / 2, b = l / 2, root = a + 1.3, end = last ? a + l * 0.48 : b - 2.6, stop = last ? end + 2 : b, at = (t: number) => root + (end - root) * t;
-  gristle(pen, a, stop, w * 0.9, h * 0.95);
+function finger(pen: Pen, l: number, w: number, h: number, rnd: Rnd): void {
+  const a = -l / 2, b = l / 2, root = a + 1.3, end = b - 2.6, at = (t: number) => root + (end - root) * t;
+  gristle(pen, a, b, w * 0.9, h * 0.95);
   shell(pen, [[root, w * 0.99, h, 0.24], [at(0.14), w * 0.96, h * 0.99, 0.36], [at(0.32), w * 0.91, h * 0.965, 0.5], [at(0.55), w * 0.89, h * 0.95, 0.54], [at(0.78), w * 0.91, h * 0.965, 0.44], [end, w * 0.98, h * 0.99, 0.22]], rnd);
   hood(pen, a + 1.2, 1.15, 1.9, w * 0.99, h);
-  if (last) { fingertip(pen, stop, b, w * 0.98, h, rnd); hood(pen, end + 1, 2, 1.6, w * 0.97, h); }
-  else hood(pen, b - 1.6, 2.4, 1.55, w * 0.99, h);
+  hood(pen, b - 1.6, 2.4, 1.55, w * 0.99, h);
   // Torn joints at the ends you can walk up to
-  for (const turn of last ? [-1] : [1, -1]) pen.at(turn * (l / 2 - 0.02), 0, 0, () => stump(pen, h * 0.96, w * 0.96, rnd), turn * (Math.PI / 2));
+  for (const turn of [1, -1]) pen.at(turn * (l / 2 - 0.02), 0, 0, () => stump(pen, h * 0.96, w * 0.96, rnd), turn * (Math.PI / 2));
 }
 
-/** Which way a lying finger points: along local +z or -z, and whether another piece follows. The palm or the piece before lies at its root. */
-function pointing(l: number, occupied: LookContext['occupied']): { tip: 1 | -1; last: boolean } {
+/** Which way a lying finger points: along local +z or -z. The palm lies at its root. */
+function pointing(l: number, occupied: LookContext['occupied']): 1 | -1 {
   const near = (s: number) => [1, 2.5, 4, 6.9].some((gap) => occupied(0, 1, s * (l / 2 + gap)));
-  const [behind, ahead] = [near(1), near(-1)];
-  return { tip: ahead && !behind ? 1 : -1, last: !(ahead && behind) };
+  return near(-1) && !near(1) ? 1 : -1;
 }
 
 /** Where a limb was torn through, on a wall that faces +z: hollow armour, a splintered bone, wires. The shape is the limb's own, because anything round here reads as a wheel. */
@@ -258,7 +224,7 @@ function stump(pen: Pen, h: number, w: number, rnd: Rnd): void {
 
 /** An arm raised out of the sand, fist closed. The knuckles face -x. */
 function fist(pen: Pen, w: number, h: number, d: number, rnd: Rnd): void {
-  const top = Math.min(3.6, h * 0.38), wrist = 0.7, fore = h - top - wrist, a = w / 2;
+  const top = Math.min(w * 1.05, h * 0.38), wrist = 0.7, fore = h - top - wrist, a = w / 2;
   plated(pen, w, fore, d, 0, 0, 0, rnd, { bevel: 0.5, rooted: true });
   sides(pen, w, d, (l) => {
     // A long guard up each side of the forearm, held by two straps
@@ -302,8 +268,8 @@ function sleeve(pen: Pen, x0: number, x1: number, h: number, w: number, rnd: Rnd
 export const limb: Look = (pen, { w, h, d, rnd, occupied }) => {
   if (h > Math.max(w, d) * 1.5) return fist(pen, w, h, d, rnd);
   if (h > 4 && d > w && d > 12 && d < 22) {
-    const { tip, last } = pointing(d, occupied);
-    pen.at(0, 0, 0, () => finger(pen, d, w, h, last, rnd), (tip * -Math.PI) / 2);
+    const tip = pointing(d, occupied);
+    pen.at(0, 0, 0, () => finger(pen, d, w, h, rnd), (tip * -Math.PI) / 2);
     dusting(pen, w * 0.4, d - 5, h + 0.02, rnd, 0.6);
     return;
   }

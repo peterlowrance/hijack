@@ -1,18 +1,18 @@
 // Two roofs with a street's worth of nothing between them. Titans have to use
-// the bridges at the ends; you have a stepping stone, two signs and a tightrope.
+// the two bridges; you have a stepping stone, two signs and a tightrope.
 import { arena } from '../../core/define';
 import { vec } from '../../core/vec';
-import { containers, doors, EAST, mirror, rail, spawns, walkway } from '../../director/build';
+import { containers, doors, EAST, kerbs, mirror, rail, slope, spawns, walkway } from '../../director/build';
 
 export default arena({
-  biome: 'skycity', name: 'Twin Roofs', size: vec(136, 46, 96),
+  biome: 'skycity', name: 'Twin Roofs', size: vec(136, 46, 104),
   build(b) {
     b.floor(vec(-36, 0, 0), vec(50, 2, 76));
     b.floor(vec(36, 0, 0), vec(50, 2, 76));
     b.floor(vec(0, 0, 0), vec(9, 2, 9));
-    for (const z of [-25, 25]) {
+    for (const z of [-14, 14]) {
       b.floor(vec(0, 0, z), vec(22, 2, 9));
-      for (const s of [1, -1]) rail(b, vec(-11, 0, z + s * 4.2), vec(11, 0, z + s * 4.2));
+      for (const s of [1, -1]) rail(b, vec(-11, 0, z + s * 4.2), vec(11, 0, z + s * 4.2), z * s === 14 ? [[10.6, 15.4]] : []);
     }
 
     // Rails round both roofs. The narrow openings are for people.
@@ -20,7 +20,7 @@ export default arena({
       rail(b, vec(s * 60.7, 0, -37.7), vec(s * 60.7, 0, 37.7));
       rail(b, vec(s * 60.4, 0, -37.7), vec(s * 11.3, 0, -37.7), [[20, 22.6]]);
       rail(b, vec(s * 60.4, 0, 37.7), vec(s * 11.3, 0, 37.7), [[30, 32.6]]);
-      rail(b, vec(s * 11.3, 0, s * -37.7), vec(s * 11.3, 0, s * 37.7), [[8.2, 17.2], [29.5, 32.1], [36.4, 39], [58.2, 67.2]]);
+      rail(b, vec(s * 11.3, 0, s * -37.7), vec(s * 11.3, 0, s * 37.7), [[19.2, 28.2], [29.5, 32.1], [36.4, 39], [47.2, 56.2]]);
     }
 
     // Signs to run along over the drop.
@@ -55,8 +55,12 @@ export default arena({
     b.prop('flag', vec(-58, 0, 34), 0);
     b.prop('flag', vec(58, 0, -34), 0);
 
-    b.spawn('pilot', vec(-57, 0, -1));
-    spawns(b, 'titan', [[-20, 11], [-17, -31], [22, -8], [17, 32], [48, -18], [-45, 25], [0, 25], [36, -4], [-14, -16]]);
+    // You land at the open end of the street: a roof on either hand, and nothing in between.
+    b.floor(vec(3.5, 5, 45.5), vec(10, 2, 8.6));
+    slope(b, vec(2, 0, 18), vec(3.5, 5, 41.4), 4.6);
+    kerbs(b, vec(3.5, 5, 45.5), { x: 10, z: 8.6 }, 'north', 4.6);
+    b.spawn('pilot', vec(3.3, 5, 42.2));
+    spawns(b, 'titan', [[-20, 11], [-17, -31], [22, -8], [17, 32], [48, -18], [-45, 25], [0, 14], [36, -4], [-14, -16]]);
     spawns(b, 'infantry', [
       [-14, -34], [-52, -32], [-26, 34], [14, 34], [57, 4], [24, -34], [56, 32], [30, 5], [56, -34], [-57, -4], [16, 14], [44, 34],
       [36, 17, 10], [-36, -17, 10], [34, -20, 6.8], [-34, 20, 6.8], [0, 0, 10],

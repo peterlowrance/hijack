@@ -54,7 +54,11 @@ const KIND: Record<UpgradeKind | 'gun', { icon: IconName; colour: string; what: 
   gun: { icon: 'gun', colour: PAPER, what: 'Weapon for when you are on foot' },
 };
 
-/** A colour or two, a symbol or two, and one line about what kind of thing it is. */
+/** What the right mouse button does in each, short enough for the list in the cockpit. */
+export const POWER: Record<TitanId, string> = {
+  minigun: 'No overheating', railgun: 'Giant shot', furnace: 'Wall of fire', artillery: 'Rocket salvo',
+  duelist: 'Blade lunge', bulwark: 'Shield charge', tesla: 'Lightning trap', bomber: 'Bombing leap',
+};
 /** What a titan is, in a line, for the unlocks screen. */
 export const TITAN: Record<TitanId, string> = {
   minigun: 'A rotary cannon for an arm. Its ult fires every barrel until it melts.',
@@ -67,6 +71,7 @@ export const TITAN: Record<TitanId, string> = {
   bomber: 'Jumps on jets and drops bombs. Its ult comes down like a meteor.',
 };
 
+/** A colour or two, a symbol or two, and one line about what kind of thing it is. */
 export interface Face { colours: string[]; icons: IconName[]; badge: IconName | null; what: string }
 
 export function upgradeFace(u: { kind: UpgradeKind | 'gun'; elements: readonly Element[]; action: Action | null; slot?: PartSlot }): Face {

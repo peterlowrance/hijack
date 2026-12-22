@@ -29,8 +29,10 @@ export interface HandsInput {
   grapple: number | null;
   /** Where the hook is, in the world camera's view space in metres, or null for no cable. */
   hook: THREE.Vector3 | null;
-  /** 0..1 rips a hatch with both hands, else null. */
+  /** 0..1 tears off what `carry` put in both hands, else null. */
   rip: number | null;
+  /** What each hand has hold of in the world, in the world camera's view space in metres; null for a hand that is busy out of sight. `collar`: the right one has a person. */
+  grips: { R: THREE.Vector3 | null; L: THREE.Vector3 | null; collar: boolean } | null;
 }
 
 type Side = 'R' | 'L';
@@ -223,29 +225,10 @@ class Arm {
   }
 }
 
-/** The magenta hatch the player tears off. */
-function drawHatch(s: Sketch): void {
-  s.bone('hatch', null);
-  s.on('hatch', (p) => {
-    p.hullZ('signal', 0, [[-1.0, 3.9, 0.3], [-0.6, 4.5, 0.62], [1.5, 4.3, 0.56], [2.2, 3.2, 0.3]], 0.1);
-    p.at([0, 0.34, 0], [-Math.PI / 2, 0, 0], () => {
-      p.prism('signal', [[-1.7, -1.35], [-1.95, 0.4], [1.95, 0.4], [1.7, -1.35]], -0.1, 0.06, 0.05);
-      for (const y of [-0.95, -0.7]) p.seam([[-1.5, y], [1.0, y]], 0.06, 0.07);
-      p.seam([[-1.9, 0.62], [-0.5, 0.62], [-0.3, 0.78], [1.9, 0.78]], 0.06, 0.03);
-      p.ticks(1.15, -1.1, 4, 0.5, 0.13, 0.08, 0.045);
-      p.both(() => p.bolt(1.6, 0.15, 0.1));
-    });
-    p.hullZ('frame', -0.34, [[-0.9, 3.8, 0.2], [1.9, 3.6, 0.2]], 0.05);
-    p.both(() => p.box('armourDark', 0.3, 0.4, 1.6, [1.2, -0.52, 0.4], [0, 0, 0], 0.05));
-    p.box('armourDark', 2.6, 0.24, 0.3, [0, -0.5, -0.4], [0, 0, 0], 0.05);
-    p.both(() => p.hose('frame', [[1.2, -0.5, 1.2], [1.35, -1.0, 1.5], [1.1, -1.5, 1.3]], 0.08, 6, 6));
-  });
-}
-
 const ELBOW: Record<Side, V3> = { R: [4.4, -5.0, 0.2], L: [-3.6, -5.6, -1.4] };
 const FLOAT_ELBOW: Record<Side, V3> = { R: [8.6, -5.4, -2.6], L: [-8.6, -5.4, -2.6] };
 const DIVE_ELBOW: Record<Side, V3> = { R: [7.0, -5.6, -2.2], L: [-7.0, -5.6, -2.2] };
-const HATCH_ELBOW: Record<Side, V3> = { R: [4.6, -4.4, -1.4], L: [-4.6, -4.4, -1.4] };
+const LOAD_ELBOW: Record<Side, V3> = { R: [4.6, -4.4, -1.4], L: [-4.6, -4.4, -1.4] };
 
 /** Every gun is held this much further right, down and away than its own file says, so the lower middle of the screen stays free. */
 const CLEAR: V3 = [1.45, -0.95, -2.7];
@@ -274,7 +257,8 @@ export class Hands {
   /** Boots and the torn cockpit, for the way out of a titan. */
   readonly eject = new EjectView(GLOVE, COCKPITS.minigun.colors);
   private readonly arms: Rig;
-  private readonly hatch: Rig;
+  /** Where both hands hold what they are tearing off. */
+  private readonly held = new THREE.Object3D();
   private readonly guns = new Map<GunId, Rig>();
   private readonly right: Arm;
   private readonly left: Arm;
@@ -321,11 +305,7 @@ export class Hands {
       this.guns.set(id, rig);
       this.root.add(rig.root);
     }
-    const hatch = new Sketch();
-    drawHatch(hatch);
-    this.hatch = new Rig(hatch, { all: LOOK, signal: { core: 1 } });
-    this.hatch.root.visible = false;
-    this.root.add(this.hatch.root);
+    this.root.add(this.held);
     const wire = new THREE.CylinderGeometry(0.075, 0.075, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5);
     this.cable = new THREE.Mesh(wire, inkMaterial('armour', { ramp: 'hero' }));
     this.cable.frustumCulled = false;
@@ -336,7 +316,7 @@ export class Hands {
 
   /** Shows everything until the next update, for loading. */
   reveal(): void {
-    this.root.visible = this.hatch.root.visible = this.cable.visible = true;
+    this.root.visible = this.cable.visible = true;
     this.guns.forEach((g) => (g.root.visible = true));
     this.eject.reveal();
   }
@@ -372,14 +352,13 @@ export class Hands {
   }
 
   /**
-   * What both hands pull on while `rip` runs: something else in place of the hatch, or null for the hatch
-   * again. In decimetres, held at the origin. The caller disposes of it.
+   * What both hands pull on while `rip` runs, or null for nothing. In decimetres, held at the origin.
+   * The caller disposes of it.
    */
   carry(load: THREE.Object3D | null): void {
     this.load?.removeFromParent();
     this.load = load;
-    for (const o of this.hatch.root.children) if ((o as THREE.Mesh).isMesh) o.visible = load === null;
-    if (load) this.hatch.bone('hatch').add(load);
+    if (load) this.held.add(load);
   }
 
   /** Dip after a landing, 0..1. */
@@ -403,6 +382,7 @@ export class Hands {
       this.lastPitch = i.pitch;
     }
     this.time += dt;
+    const { grips } = i, busy = i.rip !== null || grips !== null;
     const beat = isEject(i.move);
     if (beat && !this.aloft) {
       this.aloft = this.stowed = true;
@@ -410,7 +390,7 @@ export class Hands {
         this.raised = 0;
         this.eject.start();
       }
-    } else if (!beat && i.grapple === null && (i.move !== 'air' || i.rip !== null)) this.aloft = this.stowed = false;
+    } else if (!beat && i.grapple === null && (i.move !== 'air' || busy)) this.aloft = this.stowed = false;
     if (i.reload !== null || i.charge > 0 || (i.gun !== this.lastGun && i.move === this.lastMove)) this.stowed = false;
     this.lastGun = i.gun;
     this.lastMove = i.move;
@@ -420,7 +400,7 @@ export class Hands {
     m.charge = i.charge;
 
     // The gun goes down for a swap or when both hands are needed, and comes up again after
-    const wantDown = this.stowed || i.rip !== null || i.gun !== this.gun;
+    const wantDown = this.stowed || busy || i.gun !== this.gun;
     this.raised = THREE.MathUtils.clamp(this.raised + (wantDown ? -dt / 0.13 : dt / 0.2), 0, 1);
     if (this.raised === 0 && i.gun !== this.gun) {
       this.gun = i.gun;
@@ -471,16 +451,19 @@ export class Hands {
     // Right hand
     const R = this.right, L = this.left;
     const ripping = i.rip !== null;
-    this.hatch.root.visible = ripping;
-    if (ripping) this.poseHatch(i.rip);
-    const free = this.stowed && !ripping;
+    if (ripping) this.poseLoad(i.rip);
+    const free = this.stowed && !busy;
     let flutter = 0;
     let curlR: Curl = CURLS.open, curlL: Curl = CURLS.open, elbowR = ELBOW.R, elbowL = ELBOW.L;
     if (ripping) {
       R.begin('rip', dt, 0.12);
-      this.hold(R, this.hatch.bone('hatch'), HATCH_GRASP.R);
+      this.hold(R, this.held, LOAD_GRASP.R);
       curlR = CURLS.grip;
-      elbowR = HATCH_ELBOW.R;
+      elbowR = LOAD_ELBOW.R;
+    } else if (grips) {
+      this.grab(R, 1, grips.R, grips.collar, dt);
+      curlR = grips.collar ? CURLS.fist : CURLS.grip;
+      elbowR = LOAD_ELBOW.R;
     } else if (free) {
       flutter = this.fly(R, 1, i, dt, sx, sy);
       curlR = i.move === 'dive' ? CURLS.reach : CURLS.float;
@@ -497,9 +480,13 @@ export class Hands {
     // Left hand: the busiest job wins
     if (ripping) {
       L.begin('rip', dt, 0.12);
-      this.hold(L, this.hatch.bone('hatch'), HATCH_GRASP.L);
+      this.hold(L, this.held, LOAD_GRASP.L);
       curlL = CURLS.grip;
-      elbowL = HATCH_ELBOW.L;
+      elbowL = LOAD_ELBOW.L;
+    } else if (grips) {
+      this.grab(L, -1, grips.L, false, dt);
+      curlL = CURLS.grip;
+      elbowL = LOAD_ELBOW.L;
     } else if (i.grapple !== null) {
       L.begin('grapple', dt, 0.07);
       const g = i.grapple;
@@ -548,6 +535,22 @@ export class Hands {
     wristRotation(arm.quat, g.fingers, g.palm, arm.side).premultiply(on.quaternion);
   }
 
+  /** One hand on something out in the world: the side of a hatch, or the front of somebody's jacket. */
+  private grab(arm: Arm, side: 1 | -1, at: THREE.Vector3 | null, collar: boolean, dt: number): void {
+    if (!at) {
+      arm.begin('away', dt, 0.1);
+      arm.pos.set(side * 5.6, -6.2, -4.2);
+      wristRotation(arm.quat, [side * -0.4, 0.4, -0.8], [side * -0.6, -0.8, 0], arm.side);
+      return;
+    }
+    arm.begin(collar ? 'collar' : 'rim', dt, collar ? 0.07 : 0.1);
+    arm.pos.copy(at).multiplyScalar(UNITS_PER_METRE);
+    arm.pos.x *= this.fovRatio; arm.pos.y *= this.fovRatio;
+    // The wrist stays a hand's length short of what the fingers close on.
+    if (collar) { arm.pos.y -= 0.35; arm.pos.z += 1.1; wristRotation(arm.quat, [side * -0.22, 0.25, -1], [side * -0.5, -0.9, 0], arm.side); }
+    else { arm.pos.x += side * 0.3; arm.pos.y -= 0.9; arm.pos.z += 0.5; wristRotation(arm.quat, [side * -0.2, 1, -0.35], [side * -1, 0, 0], arm.side); }
+  }
+
   private idle(arm: Arm, side: 1 | -1, bobX: number, bobY: number, run: number): void {
     const swing = Math.sin(this.step) * run * side;
     arm.pos.set(side * (2.5 - run * 0.4) + bobX, -2.3 + bobY + run * 0.7 + Math.max(0, swing) * 0.9, -4.0 - swing * 1.1);
@@ -577,8 +580,8 @@ export class Hands {
     return 0.018;
   }
 
-  private poseHatch(t: number): void {
-    const b = this.hatch.bone('hatch');
+  private poseLoad(t: number): void {
+    const b = this.held;
     const strain = track(t, [[0.12, 0], [0.7, 1], [0.78, 1], [0.84, 0]]);
     const shake = strain * strain * 0.09;
     const up = track(t, [[0.78, 0], [1, 1]]);
@@ -610,7 +613,6 @@ export class Hands {
   dispose(): void {
     this.root.removeFromParent();
     this.arms.dispose();
-    this.hatch.dispose();
     this.guns.forEach((g) => g.dispose());
     this.cable.geometry.dispose();
     (this.cable.material as THREE.Material).dispose();
@@ -619,8 +621,8 @@ export class Hands {
   }
 }
 
-// On the hatch: fingers hooked over its far edge from both sides
-const HATCH_GRASP: Record<Side, Grasp> = {
+// Fingers hooked over the far edge from both sides
+const LOAD_GRASP: Record<Side, Grasp> = {
   R: { at: [2.95, -0.75, 0.9], fingers: [-0.15, 1, -0.25], palm: [-1, 0, 0], curl: 'grip' },
   L: { at: [-2.95, -0.75, 0.9], fingers: [0.15, 1, -0.25], palm: [1, 0, 0], curl: 'grip' },
 };

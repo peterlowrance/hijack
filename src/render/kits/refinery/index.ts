@@ -3,8 +3,9 @@ import { createSeededRandom } from '../../../game/random';
 import type { Kit } from '../types';
 import { DOOR_TRAVEL, backdrop, doorFrame, doorLeaf, doorLight, doorSign } from './backdrop';
 import { paintGround, paintPlant } from './paint';
-import { JUNGLE, acid, block, brick, column, floor, pillar, pipe, platform, root, rooted, slope, terrace, vat, walkway, wallrun } from './plant';
+import { JUNGLE, acid, block, brick, column, floor, pillar, pipe, platform, root, rooted, slope, terrace, vat, walkway } from './plant';
 import { breakables, props } from './props';
+import { wallrun } from './run';
 
 /** Overgrown Refinery: round tanks and mains, eaten by roots, standing in acid that lights itself. */
 export const REFINERY: Kit = {

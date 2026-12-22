@@ -31,7 +31,7 @@ export type Barrel = (body: number, out: THREE.Vector3, source?: string | null) 
 export interface ViewPart {
   /** Something happened during the ticks since the last frame. Comes before `sync`. */
   event?(ev: SimEvent, w: WorldView): void;
-  /** Once per drawn frame. */
+  /** Once per drawn frame, after the camera. */
   sync(f: Frame): void;
   /** A new room: forget every body. */
   clear?(): void;
@@ -51,10 +51,10 @@ export const findBody = (w: WorldView, id: number | null): Body | undefined => (
 /** The body the player is moving right now: the pilot, or the titan around them. */
 export const playerBody = (w: WorldView): Body => (w.player.pilot.seat ?? w.player.pilot) as Body;
 
-/** The view is through the cockpit window: the climb in is as good as over. */
+/** The view is through the cockpit window. Until then a steal is watched from outside: see theft.ts. */
 export function inside(w: WorldView): boolean {
   const { pilot, mode } = w.player;
-  return pilot.seat !== null && (mode.k !== 'boarding' || w.tick - mode.since > PILOT.boardTicks * 0.6);
+  return pilot.seat !== null && (mode.k !== 'boarding' || w.tick - mode.since >= PILOT.seatAt);
 }
 
 const from = { x: 0, y: 0, z: 0 };

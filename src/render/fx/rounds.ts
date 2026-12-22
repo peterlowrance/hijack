@@ -2,17 +2,19 @@ import * as THREE from 'three';
 import { shared } from '../ink/material';
 import { SurfaceClass } from '../ink/shaders';
 
-export type RoundShape = 'bolt' | 'ball' | 'shell';
+export type RoundShape = 'bolt' | 'ball' | 'shell' | 'rocket';
 
 // A round in flight: a solid head in three flat tones, and a trail of speed lines behind it
 // that says where it is going. Everything is an opaque cut-out, like the other effects; the
 // ink pipeline draws the contour. Far off it is small and quiet. Close to the aim point it
-// is a ring, so whoever you are shooting at shows through it.
+// is a ring, so whoever you are shooting at shows through it. A rocket never does: its fins and
+// the fire between them are what tells you, sitting behind it, that you have just launched one.
 //   iRound = trail in lengths of the head, loudness of the contour 0..1, 1 = prints in the enemy's inks
 
 const vertex = /* glsl */ `
 attribute vec3 iRound;
 attribute float along; // 0 = head, else share of the trail
+attribute float tone; // of a rocket: 1 hull, 2 nose and fins, 3 nozzle, 4 fire. Everything else is 0
 uniform float uPixel;
 flat varying vec3 vColor;
 flat varying float vLoud, vPainted, vFar;
@@ -20,8 +22,12 @@ flat varying float vHollow; // radius of the hole in it, pixels
 flat varying vec2 vCentre;
 varying vec3 vView;
 varying vec2 vTrail; // along 0..1, across -1..1
+flat varying float vTone;
+varying float vOut; // how far off the axis
 
 void main() {
+  vTone = tone;
+  vOut = length(position.xy);
   mat4 toView = modelViewMatrix * instanceMatrix;
   vec4 mid = toView[3];
   float far = max(length(mid.xyz), 0.01);
@@ -40,7 +46,7 @@ void main() {
   // Seen from the front, near the aim point, it opens up into a ring.
   float headOn = abs(dot(normalize(toView[2].xyz), mid.xyz / far));
   vHollow = tall * size / upp * uPixel * 0.7 * smoothstep(0.8, 0.96, headOn) * smoothstep(3.5, 7.0, far)
-    * step(0.0, middle.w) * (1.0 - smoothstep(80.0, 170.0, length(screen * half_)));
+    * step(tone, 0.5) * step(0.0, middle.w) * (1.0 - smoothstep(80.0, 170.0, length(screen * half_)));
   vec4 v;
   vTrail = vec2(along, position.y);
   if (along > 0.0) {
@@ -67,6 +73,8 @@ flat varying float vHollow; // radius of the hole in it, pixels
 flat varying vec2 vCentre;
 varying vec3 vView;
 varying vec2 vTrail;
+flat varying float vTone;
+varying float vOut;
 
 bool dots(float coverage) {
   vec2 p = mat2(0.7071, -0.7071, 0.7071, 0.7071) * (gl_FragCoord.xy - vCentre) / (uDotSize * uPixel * 0.6);
@@ -92,6 +100,15 @@ void main() {
     return;
   }
   if (!gl_FrontFacing) discard; // nothing shows through the hole but the world
+  if (vTone > 3.5) {
+    // White hot in the middle, whichever side you see it from.
+    gColor = vec4(vOut < 0.34 ? vec3(1.0, 0.98, 0.86) : vOut < 0.62 ? vec3(1.0, 0.82, 0.3) : vec3(1.0, 0.45, 0.12), 0.0);
+    gInfo = vec4(0.5, 0.5, 0.5, 1.0);
+    return;
+  }
+  if (vTone > 2.5) { light = body = shade; shade *= 0.35; }
+  else if (vTone > 1.5) light = mix(body, light, 0.35);
+  else if (vTone > 0.5) { shade = mix(light, shade, 0.6); body = light; }
   vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
   float l = dot(n, vec3(-0.3, 0.86, 0.42));
   vec3 col = l > 0.8 ? light : l > 0.55 ? (dots((l - 0.55) / 0.25) ? light : body) : l > -0.05 ? body : l > -0.4 ? (dots((-0.05 - l) / 0.35) ? shade : body) : shade;
@@ -102,8 +119,30 @@ void main() {
 }`;
 
 const outline = (...points: [number, number][]): THREE.Vector2[] => points.map(([r, z]) => new THREE.Vector2(r, z));
+/** A cigar with a pointed nose, four fins as thick as planks so they show from dead astern, and its own fire. */
+function rocket(): { position: number[]; tone: number[] } {
+  const position: number[] = [], tone: number[] = [];
+  const add = (g: THREE.BufferGeometry, ink: number): void => {
+    const p = (g.index ? g.toNonIndexed() : g).getAttribute('position');
+    position.push(...p.array);
+    for (let i = 0; i < p.count; i++) tone.push(ink);
+    g.dispose();
+  };
+  const turned = (points: [number, number][], sides = 9): THREE.BufferGeometry => new THREE.LatheGeometry(outline(...points), sides).rotateX(Math.PI / 2);
+  add(turned([[0.62, -0.42], [1, -0.4], [1, 0.16]]), 1);
+  add(turned([[1.06, 0.16], [0.86, 0.32], [0.5, 0.44], [0, 0.5]]), 2);
+  add(turned([[0.55, -0.5], [0.86, -0.5], [0.7, -0.4]]), 3);
+  add(turned([[0, -1.35], [0.34, -0.98], [0.7, -0.66], [0.55, -0.48]], 7), 4);
+  for (let i = 0; i < 4; i++) {
+    const fin = new THREE.BoxGeometry(1.1, 0.3, 0.3), at = fin.getAttribute('position');
+    // Swept back: the outer end sits further aft.
+    for (let k = 0; k < at.count; k++) if (at.getX(k) > 0) at.setZ(k, at.getZ(k) * 0.7 - 0.12);
+    add(fin.translate(1.35, 0, -0.32).rotateZ(Math.PI / 4 + (i * Math.PI) / 2), 2);
+  }
+  return { position, tone };
+}
 /** One unit in radius and one long, nose at +z. */
-function head(shape: RoundShape): THREE.BufferGeometry {
+function head(shape: Exclude<RoundShape, 'rocket'>): THREE.BufferGeometry {
   if (shape === 'ball') return new THREE.IcosahedronGeometry(1, 1);
   const lathe = shape === 'bolt'
     ? new THREE.LatheGeometry(outline([0, -0.5], [0.5, -0.46], [1, 0.02], [0.72, 0.3], [0, 0.5]), 7)
@@ -112,7 +151,8 @@ function head(shape: RoundShape): THREE.BufferGeometry {
 }
 
 function shapeOf(shape: RoundShape): THREE.BufferGeometry {
-  const solid = head(shape).getAttribute('position'), position = [...solid.array], along = new Array<number>(solid.count).fill(0);
+  const { position, tone } = shape === 'rocket' ? rocket() : { position: [...head(shape).getAttribute('position').array], tone: [] };
+  const along = new Array<number>(position.length / 3).fill(0);
   const STEPS = 4;
   for (let i = 0; i < STEPS; i++) {
     const a = 0.02 + (0.98 * i) / STEPS, b = 0.02 + (0.98 * (i + 1)) / STEPS;
@@ -121,6 +161,8 @@ function shapeOf(shape: RoundShape): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('along', new THREE.Float32BufferAttribute(along, 1));
+  while (tone.length < along.length) tone.push(0);
+  g.setAttribute('tone', new THREE.Float32BufferAttribute(tone, 1));
   return g;
 }
 

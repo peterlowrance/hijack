@@ -56,6 +56,17 @@ export function rail(b: ArenaBuilder, from: Vec, to: Vec, gaps: readonly (readon
   }
 }
 
+/** Kerbs round a landing over a drop, too high to walk off and too low to hide the view. `open` is the side, seen from above, that the way down leaves by. */
+export function kerbs(b: ArenaBuilder, at: Vec, size: { x: number; z: number }, open: 'east' | 'north', way: number): void {
+  const x = size.x / 2 - 0.2, z = size.z / 2 - 0.2, kerb = (from: Vec, to: Vec): void => b.block(add(at, scale(add(from, to), 0.5)), vec(0.4, KERB, dist(from, to)), 'parapet', yawOf(sub(to, from)));
+  kerb(vec(-x, 0, -z), vec(-x, 0, z));
+  kerb(vec(-x, 0, z), vec(x, 0, z));
+  if (open === 'north') kerb(vec(x, 0, -z), vec(x, 0, z)); else kerb(vec(-x, 0, -z), vec(x, 0, -z));
+  const long = open === 'north' ? x : z;
+  for (const s of [1, -1]) if (long - way / 2 > 0.3) kerb(open === 'north' ? vec(s * long, 0, -z) : vec(x, 0, s * long), open === 'north' ? vec((s * way) / 2, 0, -z) : vec(x, 0, (s * way) / 2));
+}
+const KERB = 0.8;
+
 /** Shipping containers. Each is `[x, z, how many high, turned a quarter]`. */
 export function containers(b: ArenaBuilder, list: readonly (readonly [number, number, number, boolean?])[], look = 'container', size = vec(6, 2.7, 2.6), hp = 80): void {
   for (const [x, z, high, turned] of list) {

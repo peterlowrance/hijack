@@ -35,7 +35,10 @@ export const PILOT = {
 
   // Stealing
   latchAt: 1.6, reach: 3.2, gripOut: 0.9, gripDown: 1.3,
-  rip: 0.6, ripElite: 1.5, buckTicks: ticks(0.5), buckGrace: ticks(0.15), boardTicks: 24, throwAt: 8,
+  /** Seconds to tear a hatch loose: standing up, on its knees, and an elite's. */
+  rip: 0.6, ripKneeling: 0.3, ripElite: 1.5, buckTicks: ticks(0.5), buckGrace: ticks(0.15),
+  /** Climbing in, from the hatch coming off: the pilot is dragged out on tick `throwAt`, and you are behind the window from `seatAt`. */
+  boardTicks: 30, throwAt: 7, seatAt: 19,
   /** Kicking off or being thrown clear: how long before you can grab the same titan again. */
   regrip: ticks(0.5),
   /** A titan stolen on its last legs still lasts this long, so there is time to type the code. */

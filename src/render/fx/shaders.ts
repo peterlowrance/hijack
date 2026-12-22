@@ -121,7 +121,7 @@ void fxPrint(vec3 col, float cls) { fxPrint(col, cls, vec2(0.5)); }
 
 // ------------------------------------------------------------------ sprites
 // a2 = size, growth over life, rotation, seed     a4 = drag, gravity, pull to camera, extra
-// extra: spikes on a star, loop seconds on a lick, 1 on a fireball of your own weapon, spin elsewhere
+// extra: spikes on a star, loop seconds on a lick, 1 on fire and smoke of your own machine, spin elsewhere
 
 export const spriteVertex = /* glsl */ `
 ${defs('SPRITE', Sprite)}
@@ -206,8 +206,8 @@ void main() {
   vec2 p = vPW.xy / vPW.z;
   float r = length(p);
   vec2 px = gl_FragCoord.xy - vCentre;
-  // Motes drift past your nose, and the flames of your own weapon start there.
-  if (vKind != SPRITE_MOTE && !(vKind == SPRITE_FIREBALL && vExtra > 0.5)) fxRoom(vKind == SPRITE_SMOKE ? 1.5 : 1.0);
+  // Motes drift past your nose, and the flames and smoke of your own weapon start there.
+  if (vKind != SPRITE_MOTE && !((vKind == SPRITE_FIREBALL || vKind == SPRITE_SMOKE) && vExtra > 0.5)) fxRoom(vKind == SPRITE_SMOKE ? 1.5 : 1.0);
 
   if (vKind == SPRITE_STAR) {
     if (r > 1.0) discard;
@@ -500,7 +500,8 @@ void main() {
     else lit(vColor);
 
   } else if (vKind == DECAL_CRACK) {
-    float open = min(vAge * 9.0, 1.0) * (1.0 - smoothstep(0.85, 1.0, vT));
+    // It tears outwards from the middle, as fast as an eye can follow.
+    float open = clamp((vAge * 7.0 - r) * 8.0 + 0.4, 0.0, 1.0) * (1.0 - smoothstep(0.85, 1.0, vT));
     vec2 A = arms(a, r, vExtra, vSeed * 13.0, 0.0), B = arms(a, r, vExtra * 2.0 + 1.0, vSeed * 29.0 + 5.0, 0.3);
     float wa = max(A.y, 0.0) * 0.055 * open, wb = max(B.y, 0.0) * 0.022 * open;
     float pit = 0.13 * open * (0.7 + 0.6 * fxHash(floor(a / TAU * 13.0) + vSeed));
@@ -600,17 +601,19 @@ void main() {
 }`;
 
 // ------------------------------------------------------------------ solids
-// a2 = length, half width, spin, seed     a4 = drag, gravity, floor height, unused
+// a2 = length, half width, spin, seed     a4 = drag, gravity, floor height, 1 = your own doing: whole however near
 
 export const solidVertex = /* glsl */ `
 ${defs('SOLID', Solid)}
 ${vertexCommon}
+flat varying float vOwn;
 vec3 rotate(vec3 v, vec3 k, float a) {
   float c = cos(a);
   return v * c + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - c);
 }
 void main() {
   if (!fxBegin(a2.w)) return;
+  vOwn = a4.w;
   vec3 v = a1.xyz, q = position, c;
   float speed = length(v);
   vec3 dir = speed > 1e-4 ? v / speed : vec3(0.0, 1.0, 0.0);
@@ -647,7 +650,9 @@ void main() {
     } else if (vKind == SOLID_CRYSTAL) {
       float x = min(vAge * 8.0, 1.0);
       grow = x * (1.0 + 0.5 * sin(x * 3.14159)) * leave;
-      q.y = (q.y < 0.0 ? -0.1 : q.y > 0.5 ? 1.0 : 0.62) * grow;
+      // A slab of floor is widest where it breaks out of the ground.
+      if (vColor.r < 0.0) q.y = (q.y < 0.0 ? -0.4 : q.y > 0.5 ? 0.9 : 0.18) * grow;
+      else q.y = (q.y < 0.0 ? -0.1 : q.y > 0.5 ? 1.0 : 0.62) * grow;
       thin = min(grow, 1.0) * mix(0.8, 1.0, step(0.0, position.y));
     } else {
       c = fxMove(a0.xyz, v, a4.x, a4.y, vAge);
@@ -669,14 +674,18 @@ void main() {
 export const solidFragment = /* glsl */ `
 ${defs('SOLID', Solid)}
 ${fragmentCommon}
+flat varying float vOwn;
 void main() {
   vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
-  fxRoom(1.0);
+  if (vOwn < 0.5) fxRoom(1.0);
   vec3 o = n / (abs(n.x) + abs(n.y) + abs(n.z));
   vec2 e = o.xy * 0.5 + 0.5;
   float l = dot(n, normalize((viewMatrix * vec4(0.35, 0.85, 0.4, 0.0)).xyz));
   if (vKind == SOLID_SPIKE) {
     fxPrint(l > 0.15 ? mix(vColor, CREAM, 0.55) : vColor, GLOW, e);
+  } else if (vKind == SOLID_CRYSTAL && vColor.r < 0.0) {
+    // Slabs of the floor, standing on end.
+    fxPrint(l > 0.5 ? fxTone(3) : l > 0.1 ? fxTone(2) : l > -0.35 ? fxTone(1) : uInk, OUTLINED, e);
   } else if (vKind == SOLID_CHUNK) {
     fxPrint(l > 0.55 ? fxTone(2) : l > -0.05 ? fxTone(1) : uInk, OUTLINED, e);
   } else {

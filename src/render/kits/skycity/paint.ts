@@ -1,8 +1,11 @@
 import { grey, type Atlas } from '../atlas';
-import { strokes } from '../shapes';
+import { stencil, strokes } from '../shapes';
 import type { ArenaPlan, PlanSolid } from '../types';
 
 type Rnd = () => number;
+
+/** What the billboards sell. Spelt with the letters `stencil` has. */
+export const WORDS = ['CAFE', 'FUEL', 'PLU5'] as const;
 
 /** Cells only Sky City prints. The industrial ones come on top of these. */
 export function paintCity(atlas: Atlas, rnd: Rnd): void {
@@ -94,6 +97,8 @@ export function paintCity(atlas: Atlas, rnd: Rnd): void {
     g.fillStyle = grey(0.12);
     for (const x of [0.12, 0.26, 0.7]) { g.beginPath(); g.moveTo(w * x, h); g.lineTo(w * x + (x < 0.2 ? 18 : 8), h); g.lineTo(w * x + (x < 0.2 ? 66 : 56), 0); g.lineTo(w * x + 48, 0); g.fill(); }
   });
+  // Words for the billboards, white on black
+  for (const word of WORDS) atlas.paint(word, 172, 58, -0.44, (g, _w, h) => { g.fillStyle = grey(0.4); stencil(g, word, 6, 7, h - 14); });
 }
 
 /** Where a deck's plates meet along one side, ends included: about every 6 m. */

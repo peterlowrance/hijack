@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { inkMaterial, type SurfaceRole } from '../ink';
 import { blueprintFor, titanMaterials, TITAN_RECIPES, type TitanBlueprint } from '../titan';
-import type { ArmPlacement, CockpitId } from './cockpit-styles';
+import { COCKPITS, type ArmPlacement, type CockpitId } from './cockpit-styles';
 import { Rig, Sketch, Spring, UNITS_PER_METRE } from './rig';
 
 /** Copies `top` and everything below it out of a titan's shared geometry, in `top`'s own space. */
@@ -55,7 +55,15 @@ function drawProng(s: Sketch): void {
   });
 }
 
-const _p = new THREE.Vector3();
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion();
+
+/**
+ * Missile racks hang over the corners of the window with their mouths out of sight, so what leaves them is
+ * shown at the edge of the glass instead: this share of the way from the middle to the frame, and this far out.
+ */
+const RACK_MOUTH = { across: 0.68, up: 0.5, out: 50 };
+/** Where the elbow goes to hold a shield up in front, and how much of a second it takes to get there. */
+const GUARD = { x: 1, y: -31, z: -27, seconds: 0.07 };
 
 /** Seconds, then the elbow and the blade's pitch, yaw and roll. A cut lands at once, so it starts at once. */
 type Key = readonly [number, number, number, number, number, number, number];
@@ -88,6 +96,8 @@ export class TitanArm {
   private rate = 0;
   /** Only a blade has one: the trail it leaves in the air. */
   private readonly trail: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
+  private guard = 0;
+  private guardFor = 0;
   private cut = 1;
   private sinceCut = 99;
   private readonly at = new THREE.Vector3();
@@ -124,8 +134,7 @@ export class TitanArm {
       inner.rotation.set(rack ? 0 : -Math.PI / 2, Math.PI, 0, 'YXZ');
       inner.scale.setScalar(UNITS_PER_METRE * scale);
       const socket = bp.sockets.find((s) => s.name === `muzzle${side}`);
-      if (rack) this.muzzle.set(0, 0, -9);
-      else if (socket) this.muzzle.set(...socket.pos).applyEuler(inner.rotation).multiplyScalar(UNITS_PER_METRE * scale);
+      if (socket && !rack) this.muzzle.set(...socket.pos).applyEuler(inner.rotation).multiplyScalar(UNITS_PER_METRE * scale);
     } else {
       const sketch = new Sketch();
       drawProng(sketch);
@@ -155,6 +164,11 @@ export class TitanArm {
     this.tilt.set(at.up ?? 0, k * at.inward, 0);
     this.root.position.copy(this.home);
     this.root.rotation.copy(this.tilt);
+    if (rack) {
+      const { window: w } = COCKPITS[id], z = RACK_MOUTH.out, y = w.y1 * RACK_MOUTH.up;
+      const half = w.bottom + ((w.top - w.bottom) * (y - w.y0)) / (w.y1 - w.y0);
+      this.muzzle.set((k * half * RACK_MOUTH.across * z) / 9, (y * z) / 9, -z).sub(this.home).applyQuaternion(_q.copy(this.root.quaternion).invert());
+    }
   }
 
   /** True for a weapon that cuts instead of shooting: no muzzle flash. */
@@ -172,6 +186,16 @@ export class TitanArm {
     this.rate = 1;
   }
 
+  /** The barrels turn at full speed without a shot. Call it every frame for as long as they should. */
+  whirl(): void {
+    this.rate = 1;
+  }
+
+  /** Brings a shield up in front of the window for this many seconds. */
+  raise(seconds: number): void {
+    this.guardFor = seconds;
+  }
+
   /** `lagX` and `lagY` drag the arm behind the view, more than the frame does. */
   update(dt: number, lagX: number, lagY: number): void {
     if (this.trail) return this.swing(dt, lagX, lagY);
@@ -179,6 +203,15 @@ export class TitanArm {
     this.root.rotation.set(this.tilt.x + lagY + back * 0.006, this.tilt.y + lagX, 0);
     this.root.position.copy(this.home);
     this.root.position.z += back;
+    if (this.guardFor > 0 || this.guard > 0.01) {
+      this.guardFor -= dt;
+      const { root } = this, up = this.guardFor > 0;
+      this.guard += ((up ? 1 : 0) - this.guard) * (1 - Math.exp(-dt / (up ? GUARD.seconds : GUARD.seconds * 2.5)));
+      const g = this.guard, side = Math.sign(this.home.x);
+      root.position.lerp(_p.set(GUARD.x * side, GUARD.y, GUARD.z), g);
+      root.rotation.x += (Math.PI / 2 - root.rotation.x) * g;
+      root.rotation.y += ((side * Math.PI) / 2 - root.rotation.y) * g;
+    }
     this.rate *= Math.exp(-dt * 1.6);
     if (this.spin) this.spin.rotation.y += this.rate * dt * 22;
   }

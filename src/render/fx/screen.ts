@@ -9,7 +9,7 @@ import { SIGNAL_COLOR } from '../ink/palettes';
  * and are antialiased with everything else.
  */
 export const fxScreenUniforms = {
-  /** Speed lines 0..1, hurt 0..1, impact progress 0..1 (0 = off). */
+  /** Speed lines 0..1, hurt 0..1, impact progress 0..1 (0 = off), 1 = there is a cockpit in the way: no lines. */
   uFxAmount: { value: new THREE.Vector4() },
   /** Vanishing point of the lines in screen units 0..1, then the direction damage came from. */
   uFxCentre: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
@@ -57,7 +57,7 @@ vec3 fxScreen(vec3 col, vec2 uv, vec2 texel, bool glow) {
     if (glow && !rip && t < 0.7) col = lum > 0.62 ? paper : lum > 0.2 ? uFxImpactColor : uFxInk;
     else if (t < 0.36) col = rip ? col : dark ? uFxImpactColor : uFxInk;
     else if (t < 0.7) col = rip ? col : dark ? uFxInk : lum > 0.7 ? paper : uFxImpactColor;
-    if (w.x > 0.0) col = t < 0.36 ? paper : uFxInk;
+    if (w.x > 0.0 && uFxAmount.w < 0.5) col = t < 0.36 ? paper : uFxInk;
   }
 
   if (uFxAmount.x > 0.0) {
@@ -96,6 +96,8 @@ export class ScreenFx {
   reduced = false;
   /** Continuous speed lines 0..1, for falling, sliding and dashing. Set it every frame or leave it. */
   speed = 0;
+  /** Behind glass. The lines would be printed over the dash and its screens, so there are none: speed shows outside, see `Fx.rush`. */
+  seated = false;
   /** Continuous hurt frame 0..1, for low health. */
   danger = 0;
 
@@ -152,12 +154,14 @@ export class ScreenFx {
     this.kick = Math.max(0, this.kick - realDt * 2.6);
     this.hurtLeft = Math.max(0, this.hurtLeft - realDt * 1.7);
     const want = Math.min(1, Math.max(this.speed, this.kick));
-    this.shown += (want - this.shown) * (1 - Math.exp(-realDt * (want > this.shown ? 30 : 9)));
+    if (this.seated) this.kick = this.shown = 0;
+    else this.shown += (want - this.shown) * (1 - Math.exp(-realDt * (want > this.shown ? 30 : 9)));
     if (this.shown < 0.01) this.shown = 0;
     const u = fxScreenUniforms.uFxAmount.value;
     u.x = this.shown;
     u.y = Math.max(this.hurtLeft, this.danger * (0.8 + 0.2 * Math.sin(this.clock * 6)));
     u.z = 0;
+    u.w = this.seated ? 1 : 0;
     if (this.impactAge >= 0) {
       u.z = Math.max(this.impactAge / this.impactLength, 0.001);
       if (u.z >= 1) {

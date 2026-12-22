@@ -47,7 +47,10 @@ export default arena({
     b.prop('ferns', vec(29, 0, -31), 2);
     b.prop('valve', vec(0, 1.1, 0), 0.4);
 
-    b.spawn('pilot', vec(-52, 0, 0));
+    // You come in over the pools, on a ledge high enough to see all four.
+    b.block(vec(-50, 0, 0), vec(9, 4, 11), 'terrace');
+    slope(b, vec(-35.5, 0, 0), vec(-45.5, 4, 0), 7, 1);
+    b.spawn('pilot', vec(-48.5, 4, 0));
     spawns(b, 'titan', [[0, 0, 1.1], [0, -37], [0, 40], [34, 0], [36, -22], [-34, 24], [51, 30], [-18, -28], [44, -10], [-6, 53], [-14, -42]]);
     spawns(b, 'infantry', [
       [50, -16], [50, 16], [22, -50], [-22, 50], [-50, -48], [50, -50], [-50, 50], [24, 46], [-24, -46], [30, 28], [-30, -28],

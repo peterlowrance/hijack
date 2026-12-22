@@ -30,6 +30,7 @@ export interface FxOptions {
   lights?: number;
 }
 
+const MAST = 0xc9ccff;
 /** Print in the biome's own inks instead of a fixed colour. */
 const SCENERY = -1, GROUND = -2, SOOT = -3;
 const UP: Vec = { x: 0, y: 1, z: 0 };
@@ -133,13 +134,14 @@ export class Fx {
 
   // ---------------------------------------------------------------- places
 
-  /** Acid on the boil: a bubble that rises and bursts, and a thin fume over it. Call a few times a second. */
+  /** Acid on the boil: a bubble bursts and spits drops that fall straight back in. Nothing floats off, or it would look like something to pick up. Call a few times a second. */
   fume(at: Vec, color: number): void {
     this.set(this.s, 0, 0.5, 0);
     this.sprite(BRIEF, Sprite.ring, at, this.s, 0.5, 0.35 + this.random() * 0.3, 1, color);
-    this.set(this.q, at.x, at.y + 0.4, at.z);
-    this.set(this.s, (this.random() - 0.5) * 0.6, 1.1 + this.random() * 0.8, (this.random() - 0.5) * 0.6);
-    this.sprite(BRIEF, Sprite.smoke, this.q, this.s, 2.2 + this.random() * 1.2, 0.35 + this.random() * 0.4, 2.2, color, 0, 0.3);
+    for (let i = 0; i < 4; i++) {
+      this.set(this.s, (this.random() - 0.5) * 1.8, 2.4 + this.random() * 2, (this.random() - 0.5) * 1.8);
+      this.sprite(BRIEF, Sprite.smoke, at, this.s, 0.6 + this.random() * 0.15, 0.07 + this.random() * 0.08, 0.9, color, 0, 0, 11);
+    }
   }
 
   // ---------------------------------------------------------------- gunfire
@@ -205,6 +207,30 @@ export class Fx {
   }
 
   /**
+   * Smoke or steam blown out of your own machine, right outside the glass. Everybody else's keeps its
+   * distance from the eye; this is meant to cross the view, so it is thin and gone in half a second.
+   */
+  vent(at: Vec, dir: Vec, size = 0.5, count = 3, speed = 5, color: number = SCENERY): void {
+    for (let i = 0; i < count; i++) {
+      this.cone(dir, 0.22);
+      const v = speed * (0.5 + this.random() * 0.8);
+      this.scatter(at, size * 0.3);
+      this.set(this.s, this.d.x * v, this.d.y * v + 0.4, this.d.z * v);
+      this.sprite(BRIEF, Sprite.smoke, this.q, this.s, 0.32 + this.random() * 0.24, size * (0.5 + this.random() * 0.4), 2, color, 1, 3.5);
+    }
+  }
+
+  /** Streaks of air past a machine moving along `dir`, around a point in front of it. */
+  rush(at: Vec, dir: Vec, count = 4, wide = 7, long = 9): void {
+    for (let i = 0; i < count; i++) {
+      this.scatter(at, wide);
+      this.set(this.s, this.q.x + dir.x * long, this.q.y + dir.y * long, this.q.z + dir.z * long);
+      this.set(this.p, this.q.x - dir.x * long, this.q.y - dir.y * long, this.q.z - dir.z * long);
+      this.ribbon(BRIEF, Ribbon.streak, this.s, this.p, 0.16 + this.random() * 0.1, 0.045 + this.random() * 0.045, long * 0.9, 0xffffff, 2);
+    }
+  }
+
+  /**
    * A wall of dust that rolls outwards over the ground, from `radius` metres to about `reach`.
    * `towards` is a heading and `arc` how far to each side of it, in radians; half a turn is the whole ring.
    */
@@ -218,14 +244,36 @@ export class Fx {
     }
   }
 
-  /** Rubble that flies, bounces once and lies still. `floor` is the ground height under it. */
-  debris(at: Vec, dir: Vec, count = 8, size = 0.2, speed = 7, floor = 0, color: number = SCENERY): void {
+  /** Rubble that flies, bounces once and lies still. `floor` is the ground height under it. `own`: the player threw it up, so it stays whole near the eye. */
+  debris(at: Vec, dir: Vec, count = 8, size = 0.2, speed = 7, floor = 0, color: number = SCENERY, own = false): void {
     for (let i = 0; i < count; i++) {
       this.cone(dir, 0.8);
       const v = speed * (0.45 + this.random() * 0.8), k = size * (0.5 + this.random());
       this.set(this.q, this.d.x * v, this.d.y * v, this.d.z * v);
-      this.solid(BRIEF, Solid.chunk, at, this.q, 1.6 + this.random() * 1.6, k, k * 0.8, color, (this.random() - 0.5) * 18, 0, 16, Math.min(floor + k * 0.3, at.y));
+      this.solid(BRIEF, Solid.chunk, at, this.q, 1.6 + this.random() * 1.6, k, k * 0.8, color, (this.random() - 0.5) * 18, 0, 16, Math.min(floor + k * 0.3, at.y), own ? 1 : 0);
     }
+  }
+
+  /**
+   * The ground breaks up: slabs jump out of it in rows, one after the other, away from `at`.
+   * `towards` is a heading, `near` and `far` the first and last row in metres.
+   */
+  heave(at: Vec, towards: number, near: number, far: number, size = 1): void {
+    const rows = Math.max(1, Math.min(4, Math.round((far - near) / 3.5) + 1));
+    for (let row = 0; row < rows; row++) {
+      const away = near + (rows > 1 ? (row / (rows - 1)) * (far - near) : 0), count = 6 + row;
+      // Behind the ring that runs ahead of them.
+      this.later(0.05 + row * 0.055);
+      for (let i = 0; i < count; i++) {
+        const a = towards + ((i + 0.2 + this.random() * 0.6) / count - 0.5) * 1.9, r = away + (this.random() - 0.5) * 1.6, x = -Math.sin(a), z = -Math.cos(a);
+        const tall = size * (1 - row * 0.13) * (0.7 + this.random() * 0.8);
+        this.set(this.q, at.x + x * r, at.y, at.z + z * r);
+        // Tipped over, away from the blow.
+        this.set(this.s, x * 0.75 + (this.random() - 0.5) * 0.7, 1, z * 0.75 + (this.random() - 0.5) * 0.7);
+        this.solid(LASTING, Solid.crystal, this.q, this.s, 0.9 + this.random() * 0.5, tall, tall * 0.55, GROUND, 0, 0, 0, 0, 1);
+      }
+    }
+    this.later(0);
   }
 
   /** Slabs hanging in the air and slowly turning, as around an ejecting pilot. */
@@ -256,23 +304,23 @@ export class Fx {
     this.decal(BRIEF, Decal.shockwave, at, normal, radius, seconds, color);
   }
 
-  groundCrack(at: Vec, radius = 4, seconds = 9, normal: Vec = UP): void {
-    this.decal(LASTING, Decal.crack, at, normal, radius, seconds, 0, 7 + Math.floor(this.random() * 4));
+  groundCrack(at: Vec, radius = 4, seconds = 9, arms = 7): void {
+    this.decal(LASTING, Decal.crack, at, UP, radius, seconds, 0, arms + Math.floor(this.random() * 4));
   }
 
   scorch(at: Vec, radius = 3, seconds = 14, normal: Vec = UP): void {
     this.decal(LASTING, Decal.scorch, at, normal, radius, seconds, 0);
   }
 
-  /** Burning floor with standing flames. Pass how long the zone really lasts. */
-  burningGround(at: Vec, radius = 3, seconds = 4): void {
+  /** Burning floor with standing flames. Pass how long the zone really lasts. `tall` 1 is a puddle on fire, 3 a wall of it. */
+  burningGround(at: Vec, radius = 3, seconds = 4, tall = 1): void {
     this.decal(LASTING, Decal.burn, at, UP, radius, seconds, ELEMENT_COLORS.fire);
     const count = Math.min(22, Math.round(5 + radius * 3.2));
     for (let i = 0; i < count; i++) {
       // Even spread over the disc, tallest in the middle.
       const k = Math.sqrt((i + 0.5) / count), a = i * 2.39996 + this.random() * 0.5;
       this.set(this.q, at.x + Math.cos(a) * k * radius * 0.82, at.y, at.z + Math.sin(a) * k * radius * 0.82);
-      this.sprite(LASTING, Sprite.lick, this.q, STILL, seconds * (0.9 + this.random() * 0.1), (1.05 - 0.45 * k) * (0.5 + 0.13 * radius) * (0.7 + this.random() * 0.5), 1, ELEMENT_COLORS.fire, 0.55 + this.random() * 0.4);
+      this.sprite(LASTING, Sprite.lick, this.q, STILL, seconds * (0.9 + this.random() * 0.1), (1.05 - 0.45 * k) * (0.5 + 0.13 * radius) * (0.7 + this.random() * 0.5) * tall, 1, ELEMENT_COLORS.fire, 0.55 + this.random() * 0.4);
     }
   }
 
@@ -316,15 +364,15 @@ export class Fx {
     this.hold(Ribbon.trail, nozzle, tip, width, 0, color, 2, 0);
   }
 
-  /** Call as a rocket moves, with its last and current position. Leaves puffs that hang in the air. */
-  rocketTrail(from: Vec, to: Vec, size = 0.3): void {
+  /** Call as a rocket moves, with its last and current position. Leaves puffs that hang in the air. `own`: they start right outside the glass and show there. */
+  rocketTrail(from: Vec, to: Vec, size = 0.3, own = false): void {
     const far = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
     const want = far / (size * 1.6), count = Math.floor(want) + (this.random() < want % 1 ? 1 : 0);
     for (let i = 0; i < count; i++) {
       const u = (i + this.random()) / count;
       this.set(this.q, from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u, from.z + (to.z - from.z) * u);
       this.set(this.s, (this.random() - 0.5) * size, size * 0.8, (this.random() - 0.5) * size);
-      this.sprite(BRIEF, Sprite.smoke, this.q, this.s, 0.6 + this.random() * 0.35, size * (0.6 + this.random() * 0.4), 1.9, SCENERY, 0, 1.5);
+      this.sprite(BRIEF, Sprite.smoke, this.q, this.s, 0.6 + this.random() * 0.35, size * (0.6 + this.random() * 0.4), 1.9, SCENERY, own ? 1 : 0, 1.5);
     }
   }
 
@@ -494,6 +542,16 @@ export class Fx {
     }
   }
 
+  /** A pointed mast in the ground. */
+  mast(at: Vec, height: number, seconds: number): void {
+    this.solid(LASTING, Solid.crystal, at, UP, seconds, height, 0.42, MAST, 0, 0, 0, 0, 1);
+    // Three stubby legs.
+    for (let i = 0; i < 3; i++) {
+      this.set(this.s, Math.cos(i * 2.1), 0.7, Math.sin(i * 2.1));
+      this.solid(LASTING, Solid.crystal, at, this.s, seconds, height * 0.42, 0.26, MAST, 0, 0, 0, 0, 1);
+    }
+  }
+
   /** Ice crystals standing out of the ground, for frozen enemies and frost floors. */
   crystals(at: Vec, radius = 1, count = 7, seconds = 2, height = 1): void {
     for (let i = 0; i < count; i++) {
@@ -554,7 +612,7 @@ export class Fx {
 
   private sprite(
     region: number, kind: number, at: Vec, v: Vec, life: number, size: number, grow: number, color: number,
-    /** Star: number of spikes. Fireball: 1 is your own. Lick: loop seconds, 0 = burns once. Crystal: spin. */
+    /** Star: number of spikes. Fireball and smoke: 1 is your own. Lick: loop seconds, 0 = burns once. Crystal: spin. */
     extra = 0, drag = 0, gravity = 0, pull = 0,
   ): void {
     const i = this.sprites.claim(region, this.time.value + this.delay, life);
@@ -579,11 +637,11 @@ export class Fx {
 
   private solid(
     region: number, kind: number, at: Vec, v: Vec, life: number, length: number, width: number, color: number,
-    spin: number, drag: number, gravity: number, floor: number,
+    spin: number, drag: number, gravity: number, floor: number, own = 0,
   ): void {
     const i = this.solids.claim(region, this.time.value + this.delay, life);
     this.fill(this.solids, i, at, v, color, kind);
-    this.rest(this.solids, i, length, width, spin, drag, gravity, floor, 0);
+    this.rest(this.solids, i, length, width, spin, drag, gravity, floor, own);
   }
 
   private fill(pool: Pool, i: number, at: Vec, v: Vec, color: number, kind: number): void {

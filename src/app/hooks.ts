@@ -53,6 +53,8 @@ export function installHooks(app: App): void {
     return {
       coords: 'x:right y:up z:towards the camera at yaw 0, metres; angles in radians, yaw 0 looks along -z',
       mode: app.paused ? 'paused' : game.phase,
+      // The rest describes `game.world`. While this is true the picture does not show it yet.
+      loading: app.loading,
       scenario: app.ask.scenario, seed: game.run?.seed ?? null, room: game.run?.room ?? null, arena: game.run?.arena ?? null,
       tick: w?.tick ?? 0, timeScale: w?.timeScale ?? 1,
       player: w && {

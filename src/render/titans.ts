@@ -4,6 +4,7 @@ import { BOSSES, type BossId } from '../game/core/vocab';
 import type { WorldView } from '../game/core/world';
 import { LooseParts } from './loose';
 import { bolt, Looks, prepareModels, type PartModel } from './models';
+import { Theft } from './theft';
 import { between, clamp01, ease, findBody, floorUnder, inside, LedgeEase, shotReach, wrap, type Body, type Frame, type ViewPart } from './part';
 import { blueprintFor, sculpt, Titan, TITAN_RECIPES, titanMaterials, type MaterialFactory, type SurfaceRole, type TitanAction, type TitanRecipe } from './titan';
 
@@ -69,6 +70,8 @@ function dropCrest(g: THREE.Group): void {
 export class TitansView implements ViewPart {
   readonly group = new THREE.Group();
   readonly loose = new LooseParts();
+  /** The steal going on, for the hands and the camera to follow. */
+  readonly theft = new Theft(this.loose);
   steps: TitanSteps = { footfall: () => {} };
   private readonly entries = new Map<number, Entry>();
   /** Same shaders as the real thing, but they leave no ink: only a shadow. */
@@ -144,11 +147,7 @@ export class TitansView implements ViewPart {
       case 'stomp': this.entries.get(ev.who)?.model.anim.stomp(); break;
       case 'hatch': {
         const e = this.entries.get(ev.titan);
-        if (!e) break;
-        const yaw = e.model.root.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
-        if (ev.stage === 'open') { this.hatch(e, true); this.loose.fling(e.model.detach('hatch'), { x: fx * 7 + fz * 3, y: 11, z: fz * 7 - fx * 3 }, 9); }
-        // Flung whole, not with the 'throwPilot' animation: by now the player is inside and the titan leaves no ink.
-        if (ev.stage === 'thrown') this.loose.fling(e.model.detach('pilot'), { x: fx * 9 - fz * 6, y: 8, z: fz * 9 + fx * 6 }, 8);
+        if (e && ev.stage === 'open') this.theft.tear(e.model);
         break;
       }
       case 'died': {
@@ -216,26 +215,34 @@ export class TitansView implements ViewPart {
     this.skin(e, ghost);
   }
 
-  /** While the player's hands hold the hatch, the one on the titan is gone. */
-  private hatch(e: Entry, on: boolean): void {
-    if (e.model.isAttached('hatch')) e.model.node('hatch').scale.setScalar(on ? 1 : 0);
+  /** Where to stand to rob a titan, and what to look at, from its feet. See `Theft.stand`. False if it is not drawn. */
+  stand(id: number, deep: number, from: THREE.Vector3, to: THREE.Vector3): boolean {
+    const e = this.entries.get(id);
+    if (e) Theft.stand(e.model, this.w, deep, from, to);
+    return !!e;
   }
 
+  /** Everybody's pose. Comes before the camera, which may be hanging on to one of them; `rob` comes after it. */
   sync(f: Frame): void {
-    const { w } = f, { mode } = w.player;
+    const { w } = f, seat = inside(w) ? w.player.pilot.seat : null;
     this.w = w;
-    const seat = inside(w) ? w.player.pilot.seat : null, ripped = mode.k === 'latched' && mode.rip > 0 ? mode.titan : null;
     for (const a of w.actors as readonly Body[]) {
       if (!a.titan || a.def === 'colossus') continue;
       const e = this.entries.get(a.id) ?? this.make(a);
       e.body = a;
-      const mine = seat === a;
-      if (mine && !e.mine) this.hide(e, w);
-      else if (!mine && e.mine) this.reveal(e);
-      if (!a.boss) this.hatch(e, a !== ripped);
+      if (seat !== a && e.mine) this.reveal(e);
       this.pose(e, a, f);
     }
     for (const e of this.entries.values()) if (!findBody(w, e.id)) this.remove(e);
+  }
+
+  /** The steal going on, and every loose piece. */
+  rob(f: Frame): void {
+    const { w } = f, { mode, pilot } = w.player, robbed = mode.k === 'latched' || mode.k === 'boarding' ? (mode.titan as Body) : null;
+    const seat = inside(w) ? this.entries.get(pilot.seat.id) : null;
+    this.theft.sync(f, robbed && (this.entries.get(robbed.id)?.model ?? null), robbed, !!seat);
+    // Only now: what was taken off the titan had to be in the picture still.
+    if (seat && !seat.mine) this.hide(seat, w);
     this.loose.sync(f);
   }
 
@@ -260,7 +267,7 @@ export class TitansView implements ViewPart {
   }
 
   private pose(e: Entry, a: Body, f: Frame): void {
-    const { w, gameDt } = f, { root, anim } = e.model;
+    const { w, gameDt } = f, { root, anim } = e.model, { mode } = w.player;
     between(a, f.alpha, root.position);
     root.position.y = e.ledge.at(root.position.y, a, gameDt);
     if (a.boss && !a.alive) { this.topple(e, a, gameDt); return; }
@@ -271,10 +278,10 @@ export class TitansView implements ViewPart {
     );
     const frozen = a.status.has('frozen');
     anim.firing = SUSTAINED.has(a.def) && w.tick - e.firedAt < 14;
-    anim.kneeling = a.alive && w.tick < a.kneelUntil;
+    // It stays down until whoever stole it is in the seat.
+    anim.kneeling = a.alive && (w.tick < a.kneelUntil || (mode.k === 'boarding' && mode.titan === a && !e.mine && anim.kneeling));
     anim.brace = a.titan.braced || a.ultAt !== null;
     anim.block = a.def === 'bulwark' && a.volumes.some((v) => v.part === 'shield');
-    anim.hatch = a.titan.hatch === 'ripping' ? 0.25 : 0;
     if (a.act.at !== e.actAt) {
       e.actAt = a.act.at;
       if (a.act.id === 'stomp') anim.stomp();
@@ -331,6 +338,7 @@ export class TitansView implements ViewPart {
   }
 
   clear(): void {
+    this.theft.clear();
     for (const e of [...this.entries.values()]) this.remove(e);
     this.loose.clear();
   }

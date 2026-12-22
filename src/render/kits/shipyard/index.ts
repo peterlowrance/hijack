@@ -1,11 +1,12 @@
 import { grey } from '../atlas';
 import {
-  WINTER, barrier, bulkhead, deck, industrialBreakables, masonry, paintIndustrial, pillar, ramp, wallrun,
+  WINTER, barrier, bulkhead, deck, industrialBreakables, masonry, paintIndustrial, pillar, ramp,
 } from '../industrial';
 import { drift, strokes } from '../shapes';
 import { createSeededRandom } from '../../../game/random';
 import type { ArenaPlan, Kit, Look } from '../types';
 import { DOOR_TRAVEL, backdrop, doorFrame, doorLeaf, doorLight, doorSign } from './backdrop';
+import { wallrun } from './run';
 import { deckhouse, hull } from './ships';
 import { anchor, bollard, cableReel, cables, chains, crane, floodlight, gantry, ice, icicleRow, keelblock, paintIce, propeller, snowdrift } from './yard';
 
@@ -105,8 +106,8 @@ function paintGround(g: CanvasRenderingContext2D, plan: ArenaPlan, rnd: () => nu
 
 export const SHIPYARD: Kit = {
   biome: 'shipyard',
-  // High enough for clear shadows, and off both axes so no two walls print alike.
-  sun: [0.52, 0.72, 0.4],
+  // Runs start in the west: this lights the sides of the ships you meet first. Off both axes, so no two walls print alike.
+  sun: [-0.5, 0.72, 0.42],
   lamp: 0xf4fbe6,
   paintAtlas: (atlas) => { paintIndustrial(atlas, createSeededRandom(31)); paintIce(atlas, createSeededRandom(32)); },
   paintGround,

@@ -6,11 +6,16 @@ import { tell } from '../../src/game/core/triggers';
 import { TUNING } from '../../src/game/core/tuning';
 import type { Actor } from '../../src/game/core/types';
 import { vec } from '../../src/game/core/vec';
+import { Bot, Keyboard } from '../../src/game/bot';
+import type { SimEvent } from '../../src/game/core/events';
+import { newSave } from '../../src/game/run/save';
+import { Session } from '../../src/game/run/session';
+import { goalWords } from '../../src/ui/hud/goal';
 import { drain, out, spawn, type World } from '../../src/game/core/world';
 import { spawnTitan } from '../../src/game/titan/spawn';
 import { Live, type Target } from '../../src/ui/dom';
 import { HudReader, type Look } from '../../src/ui/hud/data';
-import { sideOf, toScreen, type Spot } from '../../src/ui/hud/marks';
+import { GLASS, sideOf, toScreen, type Spot } from '../../src/ui/hud/marks';
 import { add, scene, settle } from '../game/scene';
 
 /** A camera at the origin looking along -z, 90 degrees wide and high. */
@@ -157,6 +162,39 @@ describe('what the HUD says', () => {
     w.tick += 6;
     expect(see().lesson.id).toBe('guns');
   });
+  it('warns of climbers close by before they bite, and only then', () => {
+    const { w } = scene(), { see } = watch(w), one = spawn(w, { kind: 'swarm', def: 'climber', team: 'enemy', at: vec(0, 0, -30), hp: 12 });
+    expect(see().lesson?.id).not.toBe('swarm');
+    one.pos = one.prev = vec(0, 0, -9);
+    w.tick += 6;
+    expect(see().lesson.id).toBe('swarm');
+  });
+  it('moves the plate of the titan you face to the roof once you sit in one, and frees that place for a countdown or a boss', () => {
+    const { w } = scene(), { see } = watch(w), mine = enter(w);
+    const other = spawnTitan(w, 'bulwark', vec(0, 0, -40));
+    expect(see().titans).toMatchObject([{ id: other.id, faced: true, roof: true }]);
+    expect(see().titan.does).toBe('No overheating');
+    mine.hp = 0; mine.doomAt = w.tick + 300;
+    expect(see().titans).toMatchObject([{ id: other.id, faced: false, roof: false }]);
+  });
+  it('keeps names and markers on the glass, clear of the columns on both sides, and never prints two names over each other', () => {
+    const { w } = scene(), { see } = watch(w);
+    enter(w);
+    for (const at of [vec(-24, 0, -34), vec(-23, 0, -35), vec(31, 0, -38), vec(20, 0, 30)]) out(w, { t: 'warn', who: spawnTitan(w, 'bulwark', at).id, seconds: 1, at: vec(), aim: vec(0, 0, 1), radius: 0 });
+    const d = see();
+    expect(d.markers.length).toBeGreaterThan(3);
+    const words = [...d.markers.filter((m) => m.name), ...d.titans.filter((t) => !t.roof)];
+    for (const m of [...d.markers, ...words]) { expect(m.x).toBeGreaterThanOrEqual(GLASS.left - 1e-9); expect(m.x).toBeLessThanOrEqual(GLASS.right + 1e-9); }
+    for (const [i, a] of words.entries()) for (const b of words.slice(i + 1)) expect(Math.abs(a.x - b.x) > 0.05 || Math.abs(a.y - b.y) > 0.02).toBe(true);
+  });
+  it('points from the sky to the next titan, for as long as there is a chain to keep', () => {
+    const { w, pilot } = scene(), { see } = watch(w), t = enter(w), next = spawnTitan(w, 'bulwark', vec(0, 0, 40));
+    leaveTitan(w, t);
+    t.alive = false;
+    w.player.mode = { k: 'foot' };
+    Object.assign(pilot, { pos: vec(0, 20, 0), prev: vec(0, 20, 0), grounded: false });
+    expect(see()).toMatchObject({ lesson: { id: 'stayup' }, markers: [{ id: next.id, kind: 'find' }] });
+  });
   it('shows a bar for each upgrade that fills up, and none for the rest', () => {
     const { w, me } = scene('overdrive.shock', 'gun.fire'), { see } = watch(w);
     expect(see().meters).toEqual([{ name: 'Static Cling', level: 0 }]);
@@ -171,6 +209,41 @@ describe('what the HUD says', () => {
     reader.hear(a.w, drain(a.w));
     expect(reader.read(a.w, look()).hurts).toHaveLength(1);
     expect(reader.read(b.w, look()).hurts).toHaveLength(0);
+  });
+});
+
+describe('what ends the room', () => {
+  it('is measured by a bar that never goes back, and counted only once nobody else is coming', () => {
+    const g = new Session(newSave());
+    g.begin({ seed: 5, opening: false });
+    const { world: w } = g, bot = new Bot('expert', 5), keys = new Keyboard(), reader = new HudReader(), waves = new Set<number>();
+    let events: readonly SimEvent[] = [], done = 0, counted = Infinity;
+    keys.yaw = w.player.pilot.yaw;
+    while (g.phase === 'fight' && w.tick < 60 * 200) {
+      for (const e of bot.play(g, events, keys.yaw, keys.pitch)) keys.push(e);
+      events = g.step(keys.frame());
+      w.player.pilot.safeUntil = Infinity;
+      const { room } = reader.read(w, look());
+      if (!room) continue;
+      waves.add(room.wave);
+      expect(room.done).toBeGreaterThanOrEqual(done);
+      done = room.done;
+      const left = room.left ? room.left.soldiers + room.left.titans : null;
+      if (left === null) expect(counted).toBe(Infinity);
+      else { expect(left).toBeLessThanOrEqual(counted); counted = left; }
+    }
+    expect(w.fight.stage).toBe('clear');
+    expect(waves.size).toBe(w.fight.waves.length);
+    expect(counted).toBeLessThan(4);
+    expect(done).toBeGreaterThan(0.9);
+    expect(reader.read(w, look()).room).toBeNull();
+  });
+  it('is said in a few words', () => {
+    const room = { wave: 2, waves: 3, done: 0.4, left: null };
+    expect(goalWords(room)).toBe('Wave 2 of 3');
+    expect(goalWords({ ...room, wave: 3 })).toBe('Last wave');
+    expect(goalWords({ ...room, wave: 3, left: { soldiers: 2, titans: 1 } })).toBe('3 enemies left');
+    expect(goalWords({ ...room, wave: 3, left: { soldiers: 0, titans: 1 } })).toBe('1 titan left');
   });
 });
 

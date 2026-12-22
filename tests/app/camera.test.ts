@@ -29,7 +29,7 @@ describe('camera', () => {
 
   it('stays glued to a walking titan while hanging on to it', () => {
     const { w, rig, frame, pilot } = setup(), t = titan(w);
-    setMode(w, { k: 'latched', titan: t, rip: 0, need: 36 });
+    setMode(w, { k: 'latched', titan: t, rip: 0, need: 36, sure: false });
     // The pilot only has a current position; blending it separately would jitter by half a step.
     Object.assign(t.prev, vec(0, 0, -5)); Object.assign(t.pos, vec(2, 0, -5));
     Object.assign(pilot.pos, vec(2, 3, -4)); Object.assign(pilot.prev, vec(-9, 3, -4));
@@ -44,7 +44,7 @@ describe('camera', () => {
     frame(1);
     const from = rig.camera.position.clone();
     Object.assign(pilot.pos, vec(0, 3, -3.4)); Object.assign(pilot.prev, pilot.pos);
-    setMode(w, { k: 'latched', titan: t, rip: 0, need: 36 });
+    setMode(w, { k: 'latched', titan: t, rip: 0, need: 36, sure: false });
     frame(1);
     expect(rig.camera.position.distanceTo(from)).toBeLessThan(0.8);
     for (let i = 0; i < 30; i++) frame(1);

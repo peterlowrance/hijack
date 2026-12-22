@@ -126,7 +126,9 @@ export class Shell {
 
   // ---------- during play ----------
 
-  say(line: CrewLine): void { this.hud.say(line); this.reader.crew(line.seconds); }
+  say(line: CrewLine): void { this.hud.say(line); }
+  /** A face comes on the cockpit's screen for this many seconds, or goes with 0. */
+  face(seconds: number): void { this.reader.crew(seconds); }
   hush(): void { this.hud.hush(); }
 
   hear(news: readonly News[]): void {

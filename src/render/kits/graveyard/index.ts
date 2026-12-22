@@ -1,10 +1,12 @@
 import { createSeededRandom } from '../../../game/random';
-import { deck, paintIndustrial, wallrun, type Weather } from '../industrial';
+import { deck, paintIndustrial, type Weather } from '../industrial';
 import { DOOR_TRAVEL, doorLeaf, doorLight, doorSign } from '../shipyard/backdrop';
 import { cable } from '../shapes';
 import type { Kit } from '../types';
 import { backdrop, doorFrame } from './backdrop';
+import { fingertip } from './fingertip';
 import { banner, bones, cables, sword } from './props';
+import { wallrun } from './run';
 import { SUN, dune, floor, mesa, paintGround, slope } from './sand';
 import { dusting, paintWrecks, sunk } from './steel';
 import { blade, block, grip, hand, limb, palm, plate, plating, rib, scrap, skull, spine, torso, wreck } from './wrecks';
@@ -29,7 +31,7 @@ export const GRAVEYARD: Kit = {
   paintGround,
   solids: {
     floor, mesa, dune, ramp: slope, wallrun: sunk(wallrun, 0.5), walkway: deck(DESERT, true),
-    block: sunk(block), palm: sunk(palm, 1.2), hand: sunk(hand), limb: sunk(limb), torso: sunk(torso, 1.1), skull: sunk(skull, 1), spine: sunk(spine, 0.6),
+    block: sunk(block), palm: sunk(palm, 1.2), hand: sunk(hand), limb: sunk(limb), fingertip: sunk(fingertip, 1), torso: sunk(torso, 1.1), skull: sunk(skull, 1), spine: sunk(spine, 0.6),
     // Fills the foot of a dune. The sand over it is all there is to see.
     footing: () => {},
     plate: sunk(plate, 0.5), rib: sunk(rib, 0.8), blade: sunk(blade, 0.8), grip,

@@ -1,4 +1,4 @@
-// In a titan: what the cockpit itself cannot say. Hull, heat, dash and the ult code are on its dials and its pad.
+// In a titan: what the cockpit itself cannot say. Hull, heat, dash and the arrows of the eject code are on its dials and its pad.
 import { h, live, play } from '../dom';
 import { icon, type IconName } from '../icons';
 import { keyCap } from '../keycap';
@@ -17,7 +17,7 @@ export function readyWidget(): Widget {
       if (shown !== keys[action]) { shown = keys[action]; key.replaceChildren(keyCap(shown)); }
     } };
   };
-  const power = make('alt', 'blast', 'Power'), stomp = make('jump', 'stomp', 'Stomp'), code = make('code', 'eject', 'Hold: ult code');
+  const power = make('alt', 'blast'), stomp = make('jump', 'stomp', 'Stomp'), code = make('code', 'eject', 'Hold: eject code');
   const arm = [0, 1, 2].map(() => make('arms', 'arm')), hot = live(h('div.too-hot', icon('warn'), 'Gun too hot'));
   const el = h('div.readies', hot.el, ...arm.map((a) => a.chip.el), power.chip.el, stomp.chip.el, code.chip.el), root = live(el);
   return {
@@ -28,6 +28,7 @@ export function readyWidget(): Widget {
       if (!t) return;
       hot.show(t.jammed);
       power.show(true, t.power, keys);
+      power.word.text(t.does);
       stomp.show(true, t.stomp, keys);
       code.show(true, t.locked ? 0 : 1, keys);
       arm.forEach((a, i) => {
@@ -53,7 +54,7 @@ export function doomWidget(): Widget {
       const whole = Math.ceil(t.doom);
       seconds.text(whole);
       root.amount('--v', t.doomLeft);
-      say.text(t.pad ? 'Finish the code to blast clear!' : 'Enter the code to blast clear');
+      say.text(t.pad ? 'Finish the eject code to get out!' : 'Enter the eject code to get out');
       if (whole !== last) { last = whole; play(seconds.el, [{ transform: 'scale(1.5)' }, { transform: 'none' }], 300); }
     },
   };

@@ -83,28 +83,29 @@
 
 /* Upgrades that fill up, above the dashes. */
 .meters { left: 1.7rem; bottom: 12.6rem; display: grid; gap: 0.3rem; }
+.in-titan .meters { left: 1.2rem; bottom: auto; top: 8.5rem; }
 .meter { position: relative; min-width: 9.5rem; padding: 0.35rem 0.8rem 0.5rem; background: var(--ink); color: #9d92c8; clip-path: polygon(0.3rem 0, 100% 0.1rem, calc(100% - 0.3rem) 100%, 0 calc(100% - 0.1rem)); font: 400 1rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
 .meter > i { position: absolute; inset: auto 0 0; height: 0.26rem; background: var(--dusk); transform-origin: 0 50%; transform: scaleX(var(--v)); }
 .meter.full { color: var(--paper); } .meter.full > i { background: var(--mint); }
 
 /* Titan: what is ready, on the right pillar. The cockpit shows the rest, and nothing may cover its glass or its dash. */
-.readies { right: 1.2rem; bottom: 21rem; display: grid; gap: 0.35rem; justify-items: end; }
-.ready { position: relative; display: grid; grid-template-columns: 3.1rem 1.4rem 1fr; align-items: center; gap: 0.5rem; min-width: 12.5rem; padding: 0.35rem 0.8rem 0.35rem 0.4rem; background: var(--ink); clip-path: polygon(0.4rem 0, 100% 0.1rem, calc(100% - 0.3rem) 100%, 0 calc(100% - 0.1rem)); color: #9d92c8; font: 400 1.05rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
+.readies { right: 1.2rem; bottom: 19rem; display: grid; gap: 0.3rem; justify-items: end; }
+.ready { position: relative; display: grid; grid-template-columns: 3.1rem 1.4rem 1fr; align-items: center; gap: 0.4rem; min-width: 12.5rem; padding: 0.3rem 0.7rem 0.35rem 0.3rem; background: var(--ink); clip-path: polygon(0.4rem 0, 100% 0.1rem, calc(100% - 0.3rem) 100%, 0 calc(100% - 0.1rem)); color: #9d92c8; font: 400 1.05rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
 .ready .key-slot { font-size: 0.78rem; justify-items: center; }
 .ready > .icon { font-size: 1.25rem; }
 .ready > i { position: absolute; inset: auto 0 0; height: 0.26rem; background: var(--dusk); transform-origin: 0 50%; transform: scaleX(var(--v)); }
 .ready.full { color: var(--paper); } .ready.full > i { background: var(--mint); }
-.too-hot { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.9rem; background: var(--fire); color: var(--ink); font: 400 1.05rem/1 'HIJACK Cut'; letter-spacing: 0.03em; clip-path: polygon(0.4rem 0, 100% 0.1rem, calc(100% - 0.3rem) 100%, 0 calc(100% - 0.1rem)); }
+.too-hot { position: absolute; right: 0; top: calc(100% + 0.3rem); white-space: nowrap; display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.9rem; background: var(--fire); color: var(--ink); font: 400 1.05rem/1 'HIJACK Cut'; letter-spacing: 0.03em; clip-path: polygon(0.4rem 0, 100% 0.1rem, calc(100% - 0.3rem) 100%, 0 calc(100% - 0.1rem)); }
 
-.doom { top: 0.7rem; left: 50%; translate: -50% 0; width: 33rem; }
-.has-boss .doom { top: 11.8rem; }
-.busy .shout { display: none; }
-.doom-plate { --fill: var(--coral); --plate: var(--ink); color: var(--ink); display: flex; align-items: center; gap: 1rem; padding: 0.75rem 1.4rem 0.8rem 1.3rem; }
-.doom-icon { font-size: 3.1rem; }
-.doom-words { flex: 1; display: grid; gap: 0.25rem; font-weight: 700; font-size: 1.15rem; }
-.doom-words strong { font-size: 2rem; }
-.doom-count { font-size: 4rem; min-width: 2.8rem; text-align: center; }
-.doom-bar { margin: 0.5rem 0.8rem 0 0.4rem; height: 0.7rem; background: var(--ink); --bar: var(--coral); }
+.doom { top: 0.5rem; left: 50%; translate: -50% 0; width: 30rem; }
+/* Five seconds in which nothing else up there matters. */
+.doomed .boss, .busy .shout { display: none; }
+.doom-plate { --fill: var(--coral); --plate: var(--ink); color: var(--ink); display: flex; align-items: center; gap: 1rem; padding: 0.45rem 1.4rem 0.5rem 1.3rem; }
+.doom-icon { font-size: 2.6rem; }
+.doom-words { flex: 1; display: grid; gap: 0.1rem; font-weight: 700; font-size: 1.1rem; line-height: 1.2; }
+.doom-words strong { font-size: 1.75rem; }
+.doom-count { font-size: 3.1rem; min-width: 2.4rem; text-align: center; }
+.doom-bar { margin: 0.35rem 0.8rem 0 0.4rem; height: 0.5rem; background: var(--ink); --bar: var(--coral); }
 
 /* Crosshair: paper on ink, so it reads on snow and on tar. */
 .cross { left: 50%; top: 50%; width: 0; height: 0; }
@@ -133,6 +134,9 @@
 .chain-count { font-size: 9rem; color: var(--paper); text-shadow: 0.04em 0.035em 0 var(--coral), 0.075em 0.07em 0 var(--ink), -0.02em 0.02em 0 var(--ink), 0.02em -0.02em 0 var(--ink); transform-origin: 70% 50%; }
 .chain-words { display: grid; justify-items: end; margin-top: -0.5rem; background: var(--ink); padding: 0.55rem 1rem 0.55rem 1.3rem; gap: 0.25rem; clip-path: var(--cut-c); font: 400 1.35rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
 .chain-bonus { color: var(--coral); font-size: 1.6rem; }
+.chain-until { font: 700 1.3rem/1 'HIJACK Body'; letter-spacing: 0; }
+/* The right pillar is shared with what is ready. */
+.in-titan .chain { right: 1.4rem; top: 0.8rem; } .in-titan .chain-main { transform: scale(min(0.66, var(--size, 1))); }
 .chain-lost { position: absolute; right: 0; top: 1rem; white-space: nowrap; }
 .chain-main.hot .chain-count { color: var(--coral); text-shadow: 0.04em 0.035em 0 var(--paper), 0.075em 0.07em 0 var(--ink), -0.02em 0.02em 0 var(--ink), 0.02em -0.02em 0 var(--ink); }
 .chain-lost { opacity: 0; padding: 0.6rem 1.2rem; background: var(--ink); color: #cfc4e8; font: 400 1.4rem/1 'HIJACK Cut'; clip-path: var(--cut-a); }
@@ -143,11 +147,23 @@
 .boss-bar > u { position: absolute; inset: 0; background: var(--paper); transform-origin: 0 50%; transform: scaleX(var(--slow, 1)); }
 .boss-bar > i { z-index: 1; } .boss-bar > em { position: absolute; z-index: 2; top: 0; bottom: 0; width: 0.28rem; background: var(--ink); }
 .boss-parts { display: flex; gap: 0.5rem; margin-top: 0.45rem; }
+.boss-part, .boss-hint { white-space: nowrap; }
 .boss-part { position: relative; display: flex; align-items: center; gap: 0.45rem; padding: 0.4rem 0.9rem 0.5rem 0.6rem; background: var(--ink); color: var(--rip); clip-path: polygon(0.3rem 0, 100% 0.1rem, calc(100% - 0.35rem) 100%, 0 calc(100% - 0.1rem)); font: 400 1.05rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
 .boss-part .icon { font-size: 1.25rem; } .boss-part span { color: var(--paper); }
 .boss-part > i { position: absolute; inset: auto 0 0; height: 0.24rem; background: var(--rip); transform-origin: 0 50%; transform: scaleX(var(--v)); }
 .boss-part.broken { color: #6f6599; } .boss-part.broken span { color: #9d92c8; }
+.boss-hint { align-self: center; padding: 0.4rem 0.7rem 0.45rem; background: var(--rip); color: var(--ink); font: 400 1.05rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
 .boss-goal { margin-top: 0.5rem; padding: 0.45rem 1.2rem; background: var(--rip); color: var(--ink); font-weight: 800; font-size: 1.2rem; clip-path: var(--cut-a); }
+
+/* From the seat all of it fits over the windscreen, and what to do next goes where a room's goal would be. */
+.in-titan .boss { top: 0.5rem; width: 40rem; } .in-titan .boss-name { font-size: 1.6rem; margin-bottom: 0.2rem; } .in-titan .boss-bar { height: 0.8rem; }
+.in-titan .boss-parts { margin-top: 0.4rem; } .in-titan .boss-part, .in-titan .boss-hint { font-size: 0.95rem; padding-top: 0.25rem; padding-bottom: 0.35rem; }
+.in-titan .boss-goal { position: absolute; left: -19rem; top: 0.3rem; width: 17rem; margin: 0; font-size: 1.1rem; line-height: 1.2; }
+
+/* What ends the room. Always in the same corner, on foot and in a titan. */
+.room { left: 1.2rem; top: 0.9rem; min-width: 15rem; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0.35rem 0.6rem; padding: 0.55rem 1rem 0.65rem 0.9rem; background: var(--ink); clip-path: polygon(0.4rem 0, 100% 0.15rem, calc(100% - 0.4rem) 100%, 0 calc(100% - 0.15rem)); }
+.room b, .room-far { white-space: nowrap; word-spacing: 0.12em; } .room b { font-size: 1.1rem; } .room-far { font: 400 0.95rem/1 'HIJACK Cut'; letter-spacing: 0.03em; color: #cfc4e8; transform-origin: 100% 50%; }
+.room-bar { grid-column: 1 / -1; height: 0.5rem; background: var(--night); --bar: var(--mint); } .room.ending .room-far { color: var(--mint); }
 
 .markers { inset: 0; }
 .marker { position: absolute; left: 0; top: 0; width: 0; height: 0; color: var(--ink); --tone: var(--coral); will-change: translate; }
@@ -155,7 +171,7 @@
 .marker-arrow { position: absolute; display: none; left: -2.6rem; top: -2.6rem; width: 5.2rem; height: 5.2rem; }
 .marker-arrow .icon { position: absolute; left: 50%; top: 0; translate: -50% 0; font-size: 1.3rem; color: var(--tone); stroke: var(--ink); stroke-width: 6; paint-order: stroke; }
 .marker.edge .marker-arrow { display: block; }
-.marker-word { position: absolute; top: 1.3rem; translate: -50% 0; font: 400 1.1rem/1 'HIJACK Cut'; letter-spacing: 0.03em; color: var(--paper); text-shadow: 0.09em 0.09em 0 var(--ink), 0 0 0.3em var(--ink), 0 0 0.3em var(--ink); }
+.marker-word { position: absolute; top: 1.3rem; translate: -50% 0; font: 400 1.1rem/1 'HIJACK Cut'; letter-spacing: 0.03em; white-space: nowrap; color: var(--paper); text-shadow: 0.09em 0.09em 0 var(--ink), 0 0 0.3em var(--ink), 0 0 0.3em var(--ink); }
 .marker.edge .marker-word { top: 2.5rem; }
 .marker.steal { --tone: var(--rip); } .marker.blast { --tone: var(--fire); }
 
@@ -171,6 +187,9 @@
 .tag-hull { color: #cfc4e8; font-size: 0.9rem; } .tag-hull .bar { height: 0.45rem; --bar: var(--paper); }
 .tag-doom { padding: 0.25rem 0.7rem; background: var(--fire); color: var(--ink); font: 400 1.15rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
 .tag.down .tag-stun { font-size: 1.2rem; }
+/* From the seat its plate is one flat line on the roof, over the windscreen. */
+.tag.roof .tag-in { bottom: auto; top: 0.6rem; display: flex; align-items: center; gap: 0.9rem; padding: 0.4rem 1.1rem 0.45rem; }
+.tag.roof .tag-name { font-size: 1.3rem; } .tag.roof .tag-hull { grid-template-columns: auto 11rem; gap: 0.5rem; } .tag.roof .tag-hull .bar { height: 0.6rem; }
 
 /* What the game is about, until it has been done once. */
 .goal { top: 1rem; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 0.9rem; padding: 0.6rem 1.6rem 0.7rem 1.2rem; --plate: var(--rip); white-space: nowrap; }
@@ -178,13 +197,16 @@
 .goal-icon { font-size: 2.3rem; color: var(--rip); }
 
 .hurts { inset: 0; }
-.hurt { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.hurt { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .hurt i { position: absolute; left: -6rem; top: -13.5rem; width: 12rem; height: 3.4rem; background: var(--coral); clip-path: polygon(0 88%, 10% 40%, 30% 10%, 50% 0, 70% 10%, 90% 40%, 100% 88%, 88% 78%, 84% 100%, 72% 60%, 62% 82%, 50% 52%, 38% 82%, 28% 60%, 16% 100%, 12% 78%); }
+/* On the frame round the glass, and smaller: see onFrame. */
+.in-titan .hurt i { left: -4.5rem; top: -1.1rem; width: 9rem; height: 2.2rem; }
 .hurt-edge { position: absolute; inset: 0; }
 .hurt-edge::before, .hurt-edge::after { content: ''; position: absolute; left: 0; right: 0; height: 4.8rem; background: var(--coral); -webkit-mask: var(--ramp) 0 0 / 0.5rem 5rem repeat-x; mask: var(--ramp) 0 0 / 0.5rem 5rem repeat-x; }
 .hurt-edge::before { top: 0; } .hurt-edge::after { bottom: 0; transform: scaleY(-1); }
 
 .prompt { left: 50%; top: 61%; translate: -50% 0; display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 1.5rem 0.7rem 1.1rem; font-size: 1.3rem; font-weight: 700; white-space: nowrap; --plate: var(--paper); }
+.prompt-lead { font-size: 1.3rem; color: var(--coral); } .prompt.rip .prompt-lead { color: var(--rip); }
 .prompt-hold { font: 400 1.2rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
 .prompt-keys { display: flex; gap: 0.35rem; font-size: 1.15rem; }
 .prompt-keys.four { display: grid; grid-template: auto auto / repeat(3, auto); gap: 0.45rem 0.35rem; font-size: 0.85rem; }
@@ -193,8 +215,8 @@
 .prompt > i { display: none; position: absolute; left: 0.6rem; right: 0.8rem; bottom: 0; height: 0.45rem; background: var(--rip); transform-origin: 0 50%; transform: scaleX(var(--v)); }
 .prompt.holding > i { display: block; } .prompt.holding { padding-bottom: 1.1rem; }
 .in-titan .prompt { top: auto; bottom: 0.2rem; padding: 0.35rem 1.2rem 0.45rem 0.9rem; font-size: 1.15rem; }
-/* A warning cannot wait until you look down at the dash. */
-.in-titan .prompt.danger { bottom: auto; top: 62%; }
+/* A warning cannot wait until you look down at the dash: it goes on the sill, between the glass and the pad. */
+.in-titan .prompt.danger { bottom: auto; top: 71%; }
 .in-titan .prompt-keys.four { display: flex; } .in-titan .prompt.holding { padding-bottom: 0.9rem; }
 .reading .prompt { top: 54%; }
 
@@ -203,7 +225,7 @@
 .sub-face { display: block; width: 100%; height: 100%; object-fit: cover; clip-path: polygon(6% 0, 100% 4%, 96% 100%, 0 95%); }
 .sub-words { display: grid; gap: 0.2rem; padding: 0.6rem 1.6rem 0.7rem 1.2rem; --plate: var(--tint); font-size: 1.25rem; line-height: 1.25; }
 /* The face is on the dash: the words come out of it like a speech bubble, on the left pillar. */
-.in-titan .sub { left: 1.2rem; bottom: 21rem; translate: none; width: 16rem; } .in-titan .sub-frame { display: none; }
+.in-titan .sub { left: 1.2rem; bottom: 17.5rem; translate: none; width: 14.5rem; } .in-titan .sub-words { width: 100%; padding: 0.55rem 1.1rem 0.6rem 0.9rem; font-size: 1.15rem; } .in-titan .sub-frame { display: none; }
 .sub-name { color: var(--tint); font-size: 1.1rem; }
 
 .shout { top: 27%; left: 0; right: 0; display: grid; place-items: center; }
@@ -211,16 +233,18 @@
 .shout-big { font-size: 5.2rem; rotate: -2deg; color: var(--paper); text-shadow: 0.05em 0.045em 0 var(--coral), 0.085em 0.08em 0 var(--ink), -0.025em 0.025em 0 var(--ink), 0.025em -0.025em 0 var(--ink); }
 .shout-small { padding: 0.45rem 1.3rem; background: var(--ink); font-size: 1.3rem; font-weight: 700; clip-path: var(--cut-a); }
 .has-boss .shout { top: 34%; }
-.shout.corner { top: 1.6rem; left: 1.8rem; right: auto; } .shout.corner .shout-in { justify-items: start; gap: 0.4rem; } .shout.corner .shout-big { font-size: 2.5rem; } .shout.corner .shout-small { font-size: 1.15rem; }
+.in-titan .shout { top: 15%; } .in-titan .shout-big { font-size: 4rem; }
+.shout.corner { top: 5.4rem; left: 1.8rem; right: auto; } .shout.corner .shout-in { justify-items: start; gap: 0.4rem; } .shout.corner .shout-big { font-size: 2.5rem; } .shout.corner .shout-small { font-size: 1.15rem; }
 
 /* What you just did. On foot beside the fight, from the seat over the window: never on the aim point. */
 .callouts { inset: 0; }
 .callout { position: absolute; top: 34%; left: 2.6rem; height: 0; display: grid; place-items: center start; }
-.in-titan .callout { top: 13%; left: 0; right: 0; place-items: center; }
+.in-titan .callout { top: 4.7rem; left: 0; right: 0; place-items: center; } .in-titan .callout-in { font-size: calc(3.5rem * var(--size, 1)); }
 .callout-in { display: flex; align-items: baseline; gap: 0.25em; font-size: calc(4.9rem * var(--size, 1)); white-space: nowrap; opacity: 0; will-change: transform; transform-origin: 20% 50%; color: var(--paper); --shade: var(--coral); -webkit-text-stroke: 0.13em var(--ink); paint-order: stroke fill; text-shadow: 0.06em 0.06em 0 var(--shade), 0.11em 0.11em 0 var(--ink), 0.14em 0.08em 0 var(--ink); }
 .callout-count { font-style: normal; font-size: 1.45em; color: var(--coral); --shade: var(--paper); text-shadow: 0.05em 0.05em 0 var(--shade), 0.09em 0.09em 0 var(--ink); }
 .callout.rip .callout-in { --shade: var(--rip); }
-.has-boss.in-titan .callout, .busy .callout { top: 30%; }
+/* The boss or the countdown has that place: small, under the goal. */
+.has-boss.in-titan .callout, .doomed .callout { top: 6rem; left: 1.4rem; right: auto; place-items: center start; } .has-boss.in-titan .callout-in, .doomed .callout-in { font-size: calc(1.4rem + 1rem * var(--size, 1)); }
 .gift { position: absolute; left: -1rem; top: -1rem; font-size: 2rem; color: var(--mint); opacity: 0; will-change: transform; filter: drop-shadow(0 0 0.1rem var(--ink)) drop-shadow(0.1rem 0.1rem 0 var(--ink)); }
 .gift-sum { position: absolute; left: 13.5rem; bottom: 6.3rem; font-size: 2.6rem; color: var(--mint); opacity: 0; text-shadow: 0.06em 0.06em 0 var(--ink), -0.04em 0.04em 0 var(--ink), 0.04em -0.04em 0 var(--ink), -0.04em -0.04em 0 var(--ink); }
 

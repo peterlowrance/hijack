@@ -2,6 +2,7 @@
 // hurt them, then the key that is useful this moment, then something new about
 // what they are looking at. No DOM: the HUD draws whatever `pick` returns.
 // Things you have done, or been told often enough, stop being shown.
+import { TUNING } from '../../game/core/tuning';
 import type { OpeningStep } from '../../game/director/opening';
 import type { KeyAction } from '../settings';
 
@@ -19,6 +20,7 @@ const THREATS = {
   heavy: { keys: [], text: (who) => `${who} is hitting you. Take cover` },
   shield: { keys: [], text: () => 'Shield trooper! Run round it and shoot its back' },
   bite: { keys: ['fire'], text: () => 'Climbers are biting you. Back away and shoot them' },
+  swarm: { keys: ['fire'], text: () => 'Climbers! Back away and shoot them before they bite' },
   guns: { keys: ['dash'], text: () => 'Soldiers are hitting you. Dash, and keep moving' },
 } satisfies Record<string, { keys: KeyAction[]; text(who: string): string }>;
 export type ThreatId = keyof typeof THREATS;
@@ -48,8 +50,8 @@ export interface Moment {
   healthLow: boolean; ammoLow: boolean; twoGuns: boolean;
   /** Titans stolen without landing. `landed`: that just ended. */
   chain: number; landed: boolean;
-  /** In a titan. `crew`: somebody is talking on its screen. */
-  hullLow: boolean; doomed: boolean; typing: boolean; powerReady: boolean; arms: string | null; crew: boolean;
+  /** In a titan. `crew`: a face is on its screen, and stays long enough to be looked at. */
+  hullLow: boolean; doomed: boolean; typing: boolean; powerReady: boolean; /** What its power does, in two or three words. */ power: string; arms: string | null; crew: boolean;
   /** A boss is alive, with parts to shoot at. */
   boss: boolean;
   /** The boss is dead and its parts are waiting. */
@@ -72,6 +74,8 @@ export interface Lesson {
   /** Keys to draw. Empty for plain advice. */
   keys: KeyAction[];
   hold: boolean;
+  /** Said before the keys, when they need a reason first. */
+  lead: string;
   text: string;
   /** Printed in magenta, because it is about ripping something off. */
   rip: boolean;
@@ -86,10 +90,13 @@ type Done = Partial<Record<LessonId | `told.${LessonId}`, number>>;
 interface Rule {
   id: LessonId; keys: KeyAction[]; hold?: boolean; rip?: boolean; danger?: boolean;
   text: string | ((m: Moment) => string);
+  lead?: string | ((m: Moment) => string);
   /** Stops after the player has done it this many times. */
   until?: number;
   /** Stops after it has been on screen this many times: for what cannot be practised. Without either it shows whenever it applies. */
   shows?: number;
+  /** Wrong the moment it no longer applies, so it does not get its time to be read. */
+  strict?: boolean;
   /** Only makes sense there, and goes the moment you are somewhere else. */
   where?: 'foot' | 'titan' | 'latched';
   when(m: Moment, done: Done): boolean;
@@ -100,8 +107,17 @@ const always = (): boolean => true;
 const threat = (id: ThreatId): Rule => ({
   id, keys: THREATS[id].keys, danger: true, shows: 4, text: (m) => THREATS[id].text(m.threats[id] ?? ''), when: (m) => m.threats[id] !== undefined,
 });
-const LESSER: readonly ThreatId[] = ['shield', 'bite', 'guns'];
+const LESSER: readonly ThreatId[] = ['shield', 'bite', 'swarm', 'guns'];
 const GRAVE = (Object.keys(THREATS) as ThreatId[]).filter((id) => !LESSER.includes(id));
+
+/** The two halves of the signature move. Each comes round only a few times in a fight and is over in seconds, so
+ *  until it has been done once it goes before any danger. After that a danger is worth more than a reminder. */
+const EJECT = { id: 'code', keys: ['code'], hold: true, where: 'titan', lead: 'Titan nearly dead!', text: 'and type the arrows to eject', when: (m) => m.hullLow && m.fighting && !m.typing } satisfies Rule;
+const STEAL_NEXT = {
+  id: 'stayup', keys: ['alt'], rip: true, strict: true, where: 'foot', lead: (m) => (m.titanAhead ? 'In reach!' : ''),
+  text: (m) => `Steal the next titan before you land, or lose your +${Math.round(m.chain * TUNING.chainBonus * 100)}% damage`,
+  when: (m) => m.place === 'air' && m.chain > 0 && m.titanAbout,
+} satisfies Rule;
 
 /** Most urgent first. */
 const RULES: readonly Rule[] = [
@@ -111,7 +127,9 @@ const RULES: readonly Rule[] = [
   { id: 'part', keys: ['use'], hold: true, rip: true, text: (m) => `Tear off ${m.partInReach}`, when: (m) => !!m.partInReach },
   { id: 'door', keys: ['use'], text: (m) => `Go through: ${m.doorInReach}`, when: (m) => !!m.doorInReach && m.place !== 'titan' },
   { id: 'type', keys: WASD, where: 'titan', text: 'Type the arrows above, from left to right', until: 3, when: (m) => m.typing },
-  { id: 'code', keys: ['code'], hold: true, where: 'titan', text: 'and type the arrows: your titan blows up and launches you clear', until: 6, when: (m) => m.doomed && !m.typing },
+  { id: 'code', keys: ['code'], hold: true, where: 'titan', danger: true, text: 'and type the arrows to eject before it blows up', until: 6, when: (m) => m.doomed && !m.typing },
+  { ...EJECT, danger: true, until: 1 },
+  { ...STEAL_NEXT, until: 1 },
   ...GRAVE.map(threat),
   // Before anything about health: nobody shoots at you on a hatch, and inside you are safer still.
   { id: 'stunned', keys: ['alt'], rip: true, where: 'foot', text: (m) => (m.titanAhead ? 'It is stunned! Grapple to it now' : 'It is stunned! Get closer and grapple to it'), until: 4, when: (m) => m.stunned },
@@ -125,9 +143,8 @@ const RULES: readonly Rule[] = [
   { id: 'doors', keys: [], text: 'Pick a door. Its sign shows what you win in the next fight', shows: 3, when: (m) => m.doorsOpen && !m.gate },
 
   // Titans, from outside.
-  // Only while the face is there to be seen.
-  { id: 'crew', keys: [], where: 'titan', text: 'The face on the screen to your left is your crew, on the radio', shows: 1, when: (m) => m.crew },
-  { id: 'stayup', keys: ['alt'], rip: true, where: 'foot', text: 'Steal another titan before you land, and your bonus damage grows', shows: 3, when: (m) => m.place === 'air' && m.chain > 0 },
+  { id: 'crew', keys: [], strict: true, where: 'titan', text: 'The face on the screen to your left is your crew, on the radio', shows: 1, when: (m) => m.crew },
+  { ...STEAL_NEXT, until: 4 },
   { id: 'landed', keys: [], where: 'foot', text: 'You landed, so your bonus damage from stealing is gone', shows: 2, when: (m) => m.landed },
   { id: 'hook', keys: ['alt'], where: 'foot', text: 'Aim at a wall, a ledge or a soldier: the grapple pulls you there', until: 1, when: (m) => m.opening === 'grapple' },
   { id: 'find', keys: [], rip: true, where: 'foot', text: 'There is a titan to steal. Follow the pink arrow', shows: 4, when: (m, done) => !done.rip && m.titanAbout && !m.titan && !m.stunned },
@@ -139,11 +156,11 @@ const RULES: readonly Rule[] = [
 
   // Titans, from inside.
   { id: 'drive', keys: ['fire'], where: 'titan', text: 'This titan is yours now. Shoot everything', shows: 2, when: (m) => m.settled < 9 },
-  { id: 'code', keys: ['code'], hold: true, where: 'titan', text: 'for one last huge attack. Your titan is nearly wrecked', until: 4, when: (m) => m.hullLow && !m.typing },
+  { ...EJECT, until: 4 },
   { id: 'stomp', keys: ['jump'], where: 'titan', text: 'Stomp the soldiers around your feet', until: 3, shows: 4, when: (m) => m.soldiersUnderfoot },
   { id: 'arms', keys: ['arms'], where: 'titan', text: (m) => `Fire your boss arm: ${m.arms}`, until: 4, when: (m) => !!m.arms && m.fighting },
-  { id: 'power', keys: ['alt'], where: 'titan', text: "Use this titan's special power", until: 3, shows: 4, when: (m) => m.powerReady && m.fighting && m.settled > 5 },
-  { id: 'code', keys: ['code'], hold: true, where: 'titan', text: 'for the ult: a huge attack that destroys this titan and launches you out', until: 1, shows: 4, when: (m) => m.settled > 9 && m.fighting && !m.typing },
+  { id: 'power', keys: ['alt'], where: 'titan', text: (m) => `This titan's power: ${m.power.toLowerCase()}`, until: 3, shows: 4, when: (m) => m.powerReady && m.fighting && m.settled > 5 },
+  { id: 'code', keys: ['code'], hold: true, where: 'titan', text: 'and type the eject code. It fires the ult, wrecks this titan and throws you out', until: 1, shows: 4, when: (m) => m.settled > 9 && m.fighting && !m.typing },
 
   // Your own two feet.
   { id: 'move', keys: WASD, where: 'foot', text: 'Run around', until: 1, when: (m) => m.settled < 30 },
@@ -158,11 +175,12 @@ const RULES: readonly Rule[] = [
 /** Seconds a prompt stays at least, so it can be read; and advice at most, before it makes room and rests. */
 const LEAST = 1.2, LEAST_ADVICE = 2.2, MOST_ADVICE = 5, REST = 6;
 
+const say = (text: Rule['text'], m: Moment): string => (typeof text === 'string' ? text : text(m));
 const fits = (r: Rule, m: Moment): boolean =>
   !r.where || (r.where === 'foot' ? m.place === 'foot' || m.place === 'air' : r.where === m.place);
 
 export class Teacher {
-  private readonly shown: Lesson = { id: 'move', keys: [], hold: false, text: '', rip: false, danger: false, progress: null };
+  private readonly shown: Lesson = { id: 'move', keys: [], hold: false, lead: '', text: '', rip: false, danger: false, progress: null };
   private current: Rule | null = null;
   private since = 0;
   private readonly rested = new Map<Rule, number>();
@@ -194,7 +212,7 @@ export class Teacher {
     if (best !== current) {
       const urgent = best && current && RULES.indexOf(best) < RULES.indexOf(current);
       // Finishing the thing being taught clears it at once; otherwise it gets its moment.
-      const finished = current && (this.over(current) || !fits(current, m));
+      const finished = current && (this.over(current) || !fits(current, m) || (current.strict && !current.when(m, this.done)));
       if (!current || urgent || finished || age >= (current.shows && !current.danger ? LEAST_ADVICE : LEAST)) {
         this.drop(age, now);
         this.current = best;
@@ -206,7 +224,7 @@ export class Teacher {
     const out = this.shown;
     out.id = r.id; out.keys = r.keys; out.hold = !!r.hold; out.rip = !!r.rip; out.danger = !!r.danger;
     // Advice that names something keeps its last wording once that thing is gone.
-    if (r === best || out.text === '') out.text = typeof r.text === 'string' ? r.text : r.text(m);
+    if (r === best || out.text === '') { out.text = say(r.text, m); out.lead = say(r.lead ?? '', m); }
     out.progress = r.hold ? m.holding : null;
     return out;
   }

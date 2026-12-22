@@ -75,7 +75,11 @@ export class FirstPerson {
     if (flash.heat > 0) {
       this.flare.color.copy(flash.color);
       this.flare.position.copy(flash.root.position);
-      this.flare.intensity = (seated ? 260 : 26) * flash.heat;
+      this.flare.intensity = (seated ? 260 : 26) * flash.heat * (flash.calm ? 0.25 : 1);
+    } else if (flash.charge > 0) {
+      this.flare.color.copy(flash.color);
+      this.flare.position.copy(flash.root.position);
+      this.flare.intensity = 90 * flash.charge * flash.charge;
     } else if (!seated && this.hands.eject.blast > 0) {
       const { blast } = this.hands.eject;
       this.flare.color.setHex(0xff5a2a);

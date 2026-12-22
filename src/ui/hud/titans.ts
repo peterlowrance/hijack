@@ -2,6 +2,7 @@
 // to kneeling and to blowing up. And, until the first steal, what to do about it.
 import { h, live, play, type Live } from '../dom';
 import { icon } from '../icons';
+import { goalWords } from './goal';
 import type { Widget } from './pilot';
 
 interface Tag { root: Live; name: Live; stun: Live; stunWord: Live; hull: Live; doom: Live; was: string }
@@ -24,7 +25,8 @@ export function titanWidget(): Widget {
         p.root.show(!!t);
         if (!t) return;
         const down = t.kneel !== null, going = t.doom !== null, state = `${t.id}${down}`;
-        p.root.at(t.x, t.y).flag('faced', t.faced).flag('down', down);
+        // On the roof the style sheet has its place.
+        p.root.at(t.roof ? 0.5 : t.x, t.roof ? 0 : t.y).flag('faced', t.faced).flag('roof', t.roof).flag('down', down);
         p.name.text(t.name);
         p.doom.show(going);
         if (going) p.doom.text(`Explodes in ${Math.ceil(t.doom)}`);
@@ -40,4 +42,22 @@ export function titanWidget(): Widget {
 export function goalWidget(): Widget {
   const el = h('div.goal.slab.cut-d', icon('steal', 'goal-icon'), h('div', h('strong', 'Goal: steal a titan'), h('span', 'Shoot it until it kneels, grapple on, rip the hatch off'))), root = live(el);
   return { el, update(d) { root.show(d.goal); } };
+}
+
+/** One small line that never leaves during a fight: what ends the room, and how far along that is. */
+export function roomWidget(): Widget {
+  const far = live(h('span.room-far')), el = h('div.room', h('b', 'Clear the area'), far.el, h('div.bar.room-bar', h('i'))), root = live(el);
+  let said = '';
+  return {
+    el,
+    update(d) {
+      root.show(!!d.room && d.place !== 'dead');
+      if (!d.room) { said = ''; return; }
+      const words = goalWords(d.room);
+      far.text(words);
+      root.amount('--v', d.room.done).flag('ending', d.room.left !== null);
+      if (words !== said && said) play(far.el, [{ transform: 'scale(1.5)' }, { transform: 'none' }], 320);
+      said = words;
+    },
+  };
 }
