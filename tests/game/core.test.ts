@@ -10,7 +10,7 @@ import { applyStatus } from '../../src/game/core/status';
 import { stepWorld } from '../../src/game/core/step';
 import { causedBy, give, own, tell } from '../../src/game/core/triggers';
 import { TUNING } from '../../src/game/core/tuning';
-import type { Holder, PartDef, UpgradeDef, WeaponDef } from '../../src/game/core/types';
+import type { Actor, Holder, PartDef, UpgradeDef, WeaponDef } from '../../src/game/core/types';
 import { dist, vec } from '../../src/game/core/vec';
 import { arms, castUlt, fireWeapon } from '../../src/game/core/use';
 import { STATS, type StatId } from '../../src/game/core/vocab';
@@ -278,12 +278,18 @@ describe('damage and statuses', () => {
     expect(frozen / 600).toBeLessThan(0.2);
   });
 
-  it('close kills heal the pilot, even one sitting in a titan is healed instead of the titan', () => {
-    const { w, me, pilot } = scene();
-    const [near] = row(w, 1, 10);
-    pilot.hp = 50;
-    shootAt(w, me, near);
-    expect(pilot.hp).toBe(50 + TUNING.closeKillHeal);
+  it('wearing a soldier down makes it stagger: the rest of the burst spares it, a heavy blow or a titan does not', () => {
+    const { w, me } = scene(), [burst, heavy, late] = row(w, 3, 30), at = (t: Actor, n: number) => { strike(w, me, t, n, { action: 'gun' }); settle(w); };
+    at(heavy, 60);
+    expect(heavy.alive).toBe(false);
+    for (const t of [burst, late]) { at(t, 22); expect(t.dazedUntil).toBeGreaterThan(w.tick); }
+    w.tick += 6;
+    at(burst, 22);
+    expect([burst.alive, burst.hp]).toEqual([true, 1]);
+    w.tick += 60;
+    at(late, 22);
+    expect(late.alive).toBe(false);
+    expect(drain(w).filter((e) => e.t === 'dazed')).toHaveLength(2);
   });
 
   it('stealing raises the chain and thaws the titan; landing ends it unless Cold Feet applies', () => {

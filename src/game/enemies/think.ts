@@ -39,6 +39,13 @@ const SHARED: Record<string, State> = {
     b.show('hit', 0.5);
     if (b.time > 0.5) return b.def.start;
   },
+  /** Worn down: it sways where it is, and does nothing until it gets its wits back or you get to it. */
+  dazed(b) {
+    // Reeling, over and over.
+    show(b.w, b.body, 'hit', 0.55, b.w.tick - b.body.act.at >= 33);
+    b.shown = true;
+    if (b.w.tick >= b.body.dazedUntil) return b.def.start;
+  },
   panic(b) {
     b.flee(b.target.pos, 1.3);
     b.show('run');
@@ -126,7 +133,8 @@ function decide(w: World, horde: Horde, mind: Mind, a: Actor): void {
   }
   if (rig.token && w.tick >= rig.tokenUntil) rig.token = null;
 
-  const off = rig.state === 'thrown' || rig.state === 'getup';
+  if (w.tick < a.dazedUntil && rig.state !== 'dazed') { interrupt(w, a, 'dazed'); rig.clingTo = null; }
+  const off = rig.state === 'dazed' || rig.state === 'thrown' || rig.state === 'getup';
   const knocked = !off && !LUNGES.has(rig.state) && rig.clingTo === null && Math.hypot(a.vel.x, a.vel.z) > THROWN + def.speed * 0.5;
   if (knocked && def.kind !== 'drone') interrupt(w, a, 'thrown');
   else if (def.kind === 'trooper' && !off) {

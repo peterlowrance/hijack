@@ -13,7 +13,7 @@ export interface CodeEntry { typed: number; lockedUntil: number; open: boolean; 
 export type PlayerMode =
   | { k: 'foot' }
   | { k: 'hooked'; to: Vec | Actor; since: number; blocked: number }
-  /** `sure`: it was on its knees when you pulled, so the hatch comes off whatever happens next. */
+  /** `sure`: you have pulled, so the hatch comes off whatever happens next. */
   | { k: 'latched'; titan: Actor; rip: number; need: number; sure: boolean }
   | { k: 'boarding'; titan: Actor; since: number }
   | { k: 'titan'; titan: Actor; code: CodeEntry | null }
@@ -49,8 +49,12 @@ export interface PlayerState {
   mantle: { top: number; x: number; z: number; speed: number; until: number } | null;
   /** The grapple is back in hand on this tick. */
   hookReadyAt: number;
-  /** An elite titan is trying to throw you off until this tick. */
+  /** A titan that is still up throws you off on this tick, or 0. */
   buckUntil: number;
+  /** A glory kill going on: nothing else moves the pilot. */
+  glory: { target: Actor; since: number } | null;
+  /** The next punch is ready on this tick. */
+  meleeAt: number;
   own: Own;
 }
 
@@ -73,7 +77,7 @@ export interface Own {
   /** Just let go of this titan. */
   avoid: Actor | null; avoidUntil: number;
   /** Where the pilot still hangs away from the hatch, shrinking to nothing. */
-  slack: Vec; bucked: boolean;
+  slack: Vec;
   /** Titan buttons being asked for: what the cooldown read when asked, so we know when it was granted. */
   asked: Record<number, number>;
   /** Letters typed with Q down while still climbing in. */
@@ -92,11 +96,11 @@ const zero = (): Vec => ({ x: 0, y: 0, z: 0 });
 export const newPlayer = (pilot: Actor): PlayerState => ({
   holder: pilot.holder, pilot, mode: { k: 'foot' }, pressedAt: {}, guns: [], hand: 0, swapUntil: 0,
   jumps: 0, dashes: 0, dashUntil: 0, gravity: PILOT.gravity, bestChain: 0, revives: 0,
-  sliding: 0, wall: null, mantle: null, hookReadyAt: 0, buckUntil: 0,
+  sliding: 0, wall: null, mantle: null, hookReadyAt: 0, buckUntil: 0, glory: null, meleeAt: 0,
   own: {
     dashFrom: zero(), dashDir: zero(), dashSpeed: 0, dashAfter: 0, dashedAt: -999, slideBoostAt: -999,
     lastWall: -1, wallLeftAt: -999, wallNormal: zero(), wading: false, rising: false, jumpedAt: -999, carry: 0, stride: 0, left: false,
-    avoid: null, avoidUntil: 0, slack: zero(), bucked: false, asked: {}, early: [], spaceDown: false, slowUntil: 0, safeNext: 0,
+    avoid: null, avoidUntil: 0, slack: zero(), asked: {}, early: [], spaceDown: false, slowUntil: 0, safeNext: 0,
     firm: { x: pilot.pos.x, y: pilot.pos.y, z: pilot.pos.z },
   },
 });

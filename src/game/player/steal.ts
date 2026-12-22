@@ -11,7 +11,6 @@ import { add, copy, dist, lerp, scale, set, sub, turn, vec, type Vec } from '../
 import { out, type World } from '../core/world';
 import { Btn, type InputFrame } from '../input';
 import { callOff } from '../titan/body';
-import { isElite } from '../titan/spawn';
 import { jumped, refill, setMode, show, toFoot } from './mode';
 import { forget, pressed, take } from './press';
 import type { PlayerMode } from './state';
@@ -29,9 +28,8 @@ function outward(t: Actor): Vec {
 /** Where the pilot's feet are while hanging on the hatch. */
 export const grip = (t: Actor): Vec => add(add(hatchOf(t), outward(t), P.gripOut), vec(0, -P.gripDown));
 
-/** Ticks it takes to tear this hatch off. A kneeling titan cannot fight back, so it goes quickly. */
-export const ripNeed = (w: World, t: Actor): number =>
-  ticks((w.tick < t.kneelUntil ? P.ripKneeling : isElite(t) ? P.ripElite : P.rip) * stat(w.player.holder, 'rip.time'));
+/** Only a stunned one, see core/stun.ts. Any other throws you off. Landing on one knee is not being stunned. */
+export const canSteal = (w: World, t: Actor): boolean => w.tick < t.kneelUntil && t.act.id !== 'drop';
 
 const canGrab = (w: World, t: Actor): boolean => {
   const { pilot, own } = w.player;
@@ -49,11 +47,10 @@ export function bumpTitan(w: World, t: Actor): boolean {
 export function latch(w: World, titan: Actor): void {
   const { player: p } = w;
   p.own.slack = sub(p.pilot.pos, grip(titan));
-  p.own.bucked = false;
   p.buckUntil = 0;
   p.jumps = 0; p.dashes = 0;
   forget(w, Btn.jump);                                 // jumping off takes a new press
-  setMode(w, { k: 'latched', titan, rip: 0, need: ripNeed(w, titan), sure: false });
+  setMode(w, { k: 'latched', titan, rip: 0, need: ticks(P.rip * stat(p.holder, 'rip.time')), sure: false });
 }
 
 /** What E would do on foot: climb on, or start on a boss part. */
@@ -103,32 +100,25 @@ export function stepLatched(w: World, f: InputFrame): void {
   set(b.vel, t.vel);
   if (take(w, Btn.jump, P.buffer)) return kickClear(w, t);
 
-  if (!m.sure) m.need = ripNeed(w, t);
-  if (w.tick < p.buckUntil) {
-    // An elite's one real go at throwing you off: keep holding E and you stay on.
-    if (!(f.held & Btn.use) && w.tick > p.buckUntil - P.buckTicks + P.buckGrace) kickClear(w, t);
+  if (!m.sure && !canSteal(w, t)) {
+    if (!p.buckUntil) { p.buckUntil = w.tick + P.buckTicks; show(w, 'buck', P.buckTicks); }
+    if (w.tick >= p.buckUntil) throwOff(w, t);
     return;
   }
+  p.buckUntil = 0;
   const tapped = take(w, Btn.use, P.jumpBuffer);
   if (!m.sure && !tapped && !(f.held & Btn.use)) return;   // letting go only pauses it
-  if (!m.sure && w.tick < t.kneelUntil) seize(w, t, m);
+  if (!m.sure) seize(w, t, m);
   if (m.rip === 0) {
     t.titan.hatch = 'ripping';
     out(w, { t: 'hatch', titan: t.id, stage: 'ripping', ticks: m.need });
     show(w, 'rip', m.need);
   }
-  if (++m.rip < m.need) {
-    if (isElite(t) && !m.sure && !own.bucked && m.rip >= m.need / 2) {
-      own.bucked = true;
-      p.buckUntil = w.tick + P.buckTicks;
-      show(w, 'buck', P.buckTicks);
-    }
-    return;
-  }
+  if (++m.rip < m.need) return;
   board(w, t);
 }
 
-/** From the first pull on a kneeling titan it is yours: it cannot get up, blow up or be shot from under you, and nobody can hurt you. */
+/** From the first pull it is yours: it cannot get up, blow up or be shot from under you, and nobody can hurt you. */
 function seize(w: World, t: Actor, m: Extract<PlayerMode, { k: 'latched' }>): void {
   const { pilot } = w.player, end = w.tick + Math.max(0, m.need - m.rip) + 1;
   m.sure = true;
@@ -157,6 +147,17 @@ function kickClear(w: World, t: Actor): void {
   t.titan.hatch = 'closed';
   own.avoid = t; own.avoidUntil = w.tick + P.regrip;
   jumped(w, 'jump');
+  toFoot(w);
+}
+
+/** It is still up, and it shakes you off its back. */
+function throwOff(w: World, t: Actor): void {
+  const { player: p } = w, { pilot: b, own } = p, away = offTheWall(w, t) ? -1 : 1;
+  b.vel = add(add(t.vel, outward(t), P.buckOut * away), vec(0, P.buckUp));
+  p.buckUntil = 0;
+  own.avoid = t; own.avoidUntil = w.tick + P.buckRest;
+  show(w, 'tossed', P.tossTicks);
+  out(w, { t: 'shrugged', titan: t.id });
   toFoot(w);
 }
 

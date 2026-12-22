@@ -1,8 +1,8 @@
 // Blows are queued during the tick and settled together at the end of it, so
 // results never depend on who was updated first. Nothing else may lower hp.
-import { gapTo } from '../collision/capsule';
 import { endWork } from './effects';
 import { stat } from './stats';
+import { stun } from './stun';
 import { ctx, extend, plan, tell } from './triggers';
 import { LIMITS, ticks, TUNING } from './tuning';
 import type { Actor, BlowOptions, Facts, Holder, Settled } from './types';
@@ -47,6 +47,9 @@ function land(w: World, { from, target: t, amount, o }: Extract<Queued, { k: 'bl
   let dealt = (p.base + p.add) * p.mul * (1 + TUNING.chainBonus * from.chain) * (weak ? TUNING.weakPoint : 1) * stat(t.holder, 'taken');
   if (t.size === 'titan') dealt /= stat(t.holder, 'titan.armour');
   if (t.titan?.braced) dealt *= TUNING.braced;
+  if (t.kind === 'pilot') dealt *= stat(t.holder, 'pilot.taken');
+  const softened = t.size === 'infantry' && t.kind !== 'swarm' && from.isPlayer && from.body.kind === 'pilot' && (action === 'gun' || action === 'move');
+  if (softened && spared(w, t, o)) dealt = Math.min(dealt, Math.max(0, t.hp - 1));
 
   const blow: Settled = {
     target: t, base: amount, dealt, at, action, element, weak, proc: o.proc ?? 1, spread: o.spread ?? 1, lastInMag: o.lastInMag ?? false,
@@ -60,33 +63,43 @@ function land(w: World, { from, target: t, amount, o }: Extract<Queued, { k: 'bl
   tell(w, from, 'damaged', blow, cause);
   tell(w, t.holder, 'hurt', blow);
 
-  if (t.hp > 0) return;
+  if (t.hp > 0) {
+    if ((softened || blow.source === 'punch') && t.kind !== 'swarm' && w.tick >= t.dazedUntil && t.hp <= t.maxHp * TUNING.dazedShare) {
+      t.dazedUntil = w.tick + ticks(TUNING.dazedSeconds);
+      out(w, { t: 'dazed', who: t.id, seconds: TUNING.dazedSeconds });
+    }
+    return;
+  }
   t.hp = 0;
   if (t.size !== 'titan') kill(w, blow);
   else if (t.doomAt === null) {
     const seconds = TUNING.doomSeconds * stat(t.holder, 'titan.doomTime');
     t.doomAt = w.tick + ticks(seconds);
     out(w, { t: 'doomed', titan: t.id, seconds });
+    stun(w, t, t.doomAt);
   }
+}
+
+/** The rest of a burst, or a fire, must not take a glory kill away the moment it is offered. A big enough single blow still kills outright. */
+function spared(w: World, t: Actor, o: BlowOptions): boolean {
+  const since = w.tick - (t.dazedUntil - ticks(TUNING.dazedSeconds));
+  return w.tick < t.dazedUntil && o.how !== 'fall' && since > 0 && since <= ticks(o.proc === 0 ? TUNING.dazedBurn : TUNING.dazedGrace);
 }
 
 /**
  * What a pilot does on foot mostly pushes an enemy titan towards kneeling, so it
- * does not wreck the prize. In a titan, the same moves hit the hull in full.
+ * does not wreck the prize. In a titan, the same moves hit the hull in full and
+ * push it just as far, so the next one can be made ready from this one's seat.
  * Returns what is left for the hull.
  */
 function soften(w: World, b: Settled): number {
   const t = b.target, onFoot = b.action === 'gun' || (b.action === 'move' && b.from.body.kind === 'pilot');
-  if (t.size !== 'titan' || !b.from.isPlayer || !onFoot) return b.dealt;
+  if (t.size !== 'titan' || !b.from.isPlayer) return b.dealt;
   if (w.tick >= t.kneelUntil) {
-    t.stagger += b.dealt;
-    if (t.stagger >= t.maxHp * TUNING.staggerShare) {
-      t.stagger = 0;
-      t.kneelUntil = w.tick + ticks(TUNING.kneelSeconds);
-      out(w, { t: 'kneel', titan: t.id, seconds: TUNING.kneelSeconds });
-    }
+    t.stagger += b.action === 'ult' ? t.maxHp : b.dealt * stat(b.from, 'stun.power');
+    if (t.stagger >= t.maxHp * TUNING.staggerShare) stun(w, t, w.tick + ticks(stat(b.from, 'stun.seconds', TUNING.kneelSeconds)));
   }
-  return b.dealt * TUNING.pilotVsHull;
+  return onFoot ? b.dealt * TUNING.pilotVsHull : b.dealt;
 }
 
 function kill(w: World, blow: Settled): void {
@@ -99,7 +112,6 @@ function kill(w: World, blow: Settled): void {
   if (t.team === from.team) return;                  // blowing up your own titan is not a kill
   tell(w, from, 'kill', { ...blow, had }, cause);
   if (frozen) tell(w, from, 'shatter', { target: t, at: copy(t.pos) }, cause);
-  if (from.isPlayer && from.body.kind === 'pilot' && gapTo(from.body, t.pos) <= TUNING.closeKillRange) heal(w, from, TUNING.closeKillHeal);
 }
 
 /** Heals a person. Titans are never repaired; inside one, this heals the pilot. */

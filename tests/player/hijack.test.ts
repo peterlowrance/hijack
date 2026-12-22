@@ -5,10 +5,11 @@ import type { Actor } from '../../src/game/core/types';
 import { vec } from '../../src/game/core/vec';
 import { hatchOf } from '../../src/game/player';
 import type { CodeKey } from '../../src/game/input';
-import { crewed, play, type Pad } from './pad';
+import { crewed, play, stunned, type Pad } from './pad';
 
 function hookAndRip(p: Pad, t: Actor, seconds: number): void {
   const aim = () => { p.look(hatchOf(t)); };
+  stunned(p, t);
   p.down('alt', 'use');
   p.until(() => p.p.mode.k === 'boarding', seconds, aim);
   p.up('alt', 'use');
@@ -38,7 +39,7 @@ function hijack() {
 }
 
 describe('hijacking', () => {
-  it('hook a walking titan, rip, board, fire, type the code, ult, eject, hook the next one, all without landing', () => {
+  it('hook a stunned titan, rip, board, fire, type the code, ult, eject, hook the next one, all without landing', () => {
     const { p, first, second, firstModes, shots, chainInFirst, stolenAt, ejectedFrom } = hijack();
     expect(firstModes).toEqual(['hooked', 'latched', 'boarding']);
     expect(p.modes).toEqual(['hooked', 'latched', 'boarding', 'titan', 'ult', 'foot', 'hooked', 'latched', 'boarding', 'titan']);

@@ -45,6 +45,9 @@ export class CameraRig {
   private readonly target = new THREE.Vector3();
   private readonly sight = new THREE.Vector3();
   /** 1 while the hands are at work on a hatch: the eye stays on it, whatever the mouse does. */
+  /** 0..1 turned towards the victim of a glory kill, and where they are. */
+  private finishing = 0;
+  private readonly prey = new THREE.Vector3();
   private fixed = 0;
   /** Where the mouse pointed before the climb in: by then it points out of the window already. */
   private readonly before = { yaw: 0, pitch: 0 };
@@ -146,6 +149,11 @@ export class CameraRig {
         if (ev.stage === 'open') { this.pitchKick.v += 2.4; this.addTrauma(0.6); }
         if (ev.stage === 'thrown') { this.pitchKick.v -= 1.6; this.yawKick.v += 1.6; }
         break;
+      case 'melee':
+        this.wide.v += ev.glory ? 120 : 30; this.yawKick.v -= ev.glory ? 0.9 : 0.5;
+        break;
+      // Off its back and head over heels: a jolt, a long roll and the ground coming up.
+      case 'shrugged': this.roll.v += 6.5; this.pitchKick.v += 4.5; this.yawKick.v -= 2.5; this.wide.v += 160; this.dip.v += 4; this.addTrauma(0.9); break;
       case 'partRipped': this.pitchKick.v += 2.8; this.addTrauma(0.7); break;
       case 'eject':
         this.pitchKick.v -= 3.4;
@@ -209,13 +217,22 @@ export class CameraRig {
       pos.addScaledVector(this.glide, left);
     }
     this.last.copy(pos);
-    this.fixed = within ? 0 : ease(this.fixed, watching && (mode.k !== 'latched' || mode.rip > 0) ? 1 : 0, 18, dt);
+    this.fixed = within ? 0 : ease(this.fixed, watching && (mode.k !== 'latched' || mode.rip > 0 || player.buckUntil > 0) ? 1 : 0, 18, dt);
     if (mode.k !== 'boarding' || within) { this.before.yaw = look.yaw; this.before.pitch = look.pitch; }
     let { yaw, pitch } = this.before;
     if (this.fixed > 0.001 && watching) {
       const { x, y, z } = this.sight.sub(pos);
       yaw += wrap(Math.atan2(-x, -z) - yaw) * this.fixed;
       pitch += (Math.atan2(y, Math.hypot(x, z)) - pitch) * this.fixed;
+    }
+    // A glory kill turns you to face whoever it is, and gives your aim back afterwards.
+    const { glory } = player;
+    if (glory) between(glory.target as Body, alpha, this.prey);
+    this.finishing = ease(this.finishing, glory && w.tick - glory.since < PILOT.gloryHit + 6 ? 1 : 0, 20, dt);
+    if (this.finishing > 0.01) {
+      const x = this.prey.x - pos.x, y = this.prey.y + 1.25 - pos.y, z = this.prey.z - pos.z;
+      yaw += wrap(Math.atan2(-x, -z) - yaw) * this.finishing;
+      pitch += (Math.max(-0.6, Math.atan2(y, Math.hypot(x, z))) - pitch) * this.finishing;
     }
     // Landing in the seat: the last of the turn, and up from the floor to the window.
     const round = mode.k === 'boarding' && within ? 1 - smooth(clamp01((age - PILOT.seatAt) / (PILOT.boardTicks - PILOT.seatAt))) : 0;
@@ -224,7 +241,7 @@ export class CameraRig {
 
     // Hands straining at a hatch, or an ult building up, shake for as long as they last.
     const pull = mode.k === 'latched' || mode.k === 'ripPart' ? clamp01(mode.rip / Math.max(1, mode.need)) : 0;
-    const strain = Math.max(pull * 0.45, mode.k === 'ult' ? clamp01((w.tick - mode.since) / 40) * 0.7 : 0, w.tick < player.buckUntil ? 0.75 : 0);
+    const strain = Math.max(pull * 0.45, mode.k === 'ult' ? clamp01((w.tick - mode.since) / 40) * 0.7 : 0, w.tick < player.buckUntil ? 0.35 + 0.6 * clamp01(1 - (player.buckUntil - w.tick) / PILOT.buckTicks) : 0);
     const shaking = Math.max(this.trauma, strain) ** 2 * this.shake;
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
     const t = this.clock, wave = (a: number, b: number) => Math.sin(t * a) * 0.6 + Math.sin(t * b + 1.7) * 0.4;

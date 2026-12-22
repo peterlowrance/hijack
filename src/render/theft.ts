@@ -109,8 +109,22 @@ export class Theft {
     if (this.victim && this.victim !== model) flail(this.victim, 0, 0);
     this.victim = model;
     if (!model || (mode.k !== 'latched' && mode.k !== 'boarding')) { this.drop(f.camera); return; }
-    if (mode.k === 'latched') this.pull(model, titan, mode.rip > 0 ? clamp01((mode.rip + f.alpha) / Math.max(1, mode.need)) : 0, f.time);
+    const { buckUntil } = f.w.player;
+    if (mode.k === 'latched' && buckUntil) this.denied(model, clamp01(1 - (buckUntil - f.w.tick - f.alpha) / PILOT.buckTicks), f.time);
+    else if (mode.k === 'latched') this.pull(model, titan, mode.rip > 0 ? clamp01((mode.rip + f.alpha) / Math.max(1, mode.need)) : 0, f.time);
     else this.haul(f, model, titan, f.w.tick + f.alpha - mode.since, mine);
+  }
+
+  /** You pull, it gives a little, and it slams shut under your hands as the titan heaves. `t` 0..1. Its pilot never even flinches. */
+  private denied(model: Titan, t: number, time: number): void {
+    if (!model.isAttached('hatch')) return;
+    const hatch = model.node('hatch'), open = t < 0.42 ? smooth(t / 0.42) : Math.max(0, 1 - (t - 0.42) / 0.06), after = t > 0.48 ? Math.exp(-(t - 0.48) * 16) : 0;
+    hatch.rotation.x = model.restRotationX('hatch') - 0.2 * open - Math.sin(time * 71) * 0.012 * open + Math.sin(t * 90) * 0.05 * after;
+    hatch.rotation.z = Math.sin(time * 53) * 0.012 * open;
+    hatch.updateMatrixWorld(true);
+    this.rim(hatch, 'R');
+    // One hand is shaken loose first.
+    if (t < 0.62) this.rim(hatch, 'L');
   }
 
   /** Still on its hinge: bent open a hand's width, shaking, with the pilot behind it. */

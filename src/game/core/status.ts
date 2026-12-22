@@ -2,6 +2,7 @@ import { strike } from './damage';
 import { plan, tell } from './triggers';
 import { DT, ticks } from './tuning';
 import type { Actor, Cause, Holder, Mods, Size } from './types';
+import { stun } from './stun';
 import type { BlowAction, Element, StatusId } from './vocab';
 import { out, type World } from './world';
 
@@ -66,6 +67,7 @@ export function applyStatus(
     until: Math.max(until, had?.until ?? 0), stacks: Math.min(def.maxStacks, (had?.stacks ?? 0) + 1),
     by: from, cause, action, source, nextAt: had?.nextAt ?? w.tick + DOT_EVERY,
   });
+  if (id === 'frozen') stun(w, target, target.status.get(id).until);
   if (had) return;
   out(w, { t: 'status', target: target.id, status: id, on: true });
   tell(w, from, 'status', { target, status: id }, cause);

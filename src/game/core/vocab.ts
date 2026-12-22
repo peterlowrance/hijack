@@ -9,8 +9,8 @@ export const GUNS = ['shotgun', 'burst', 'handcannon', 'nailgun', 'grenade', 'bo
 export const ENEMIES = ['grunt', 'shield', 'climber', 'rocket', 'drone', 'sniper'] as const;
 
 export type Action = (typeof ACTIONS)[number];
-/** What dealt a blow. Ults have no boons of their own, but cores need to know them. */
-export type BlowAction = Action | 'ult';
+/** What dealt a blow. Ults and fists have no boons of their own. */
+export type BlowAction = Action | 'ult' | 'melee';
 export type Element = (typeof ELEMENTS)[number];
 export type BiomeId = (typeof BIOMES)[number];
 export type BossId = (typeof BOSSES)[number];
@@ -36,9 +36,13 @@ export const STATS = {
   'slide.friction': { min: 0, max: 2 },
   'grapple.range': { min: 0.5, max: 3 },
   'rip.time': { min: 0, max: 3 },
+  'stun.power': { min: 0.5, max: 4 },
   'launch.height': { min: 0.5, max: 2 },
   taken: { min: 0.2, max: 3 },
+  /** On top of that, for the person and not for a titan. */
+  'pilot.taken': { min: 0.1, max: 3 },
   // Absolute counts: pass the base yourself.
   'dash.charges': { min: 1, max: 5 },
+  'stun.seconds': { min: 1, max: 12 },
 } as const;
 export type StatId = keyof typeof STATS;

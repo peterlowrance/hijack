@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Teacher, type Moment } from '../../src/ui/hud/teach';
 
 const calm: Moment = {
-  place: 'foot', settled: 100, fighting: true, opening: null, holding: null, bucked: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
+  place: 'foot', settled: 100, fighting: true, opening: null, holding: null, shrugged: false, stunnedAbout: false, rival: false, dazed: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
   soldiers: false, soldiersAhead: false, soldiersUnderfoot: false, wall: false, healthLow: false, ammoLow: false, twoGuns: false, chain: 0, landed: false,
   hullLow: false, doomed: false, typing: false, powerReady: false, power: '', arms: null, crew: false, boss: false,
   parts: false, partInReach: null, doorInReach: null, doorsOpen: false, gate: false,
@@ -24,7 +24,7 @@ describe('prompts', () => {
     expect(t.pick({ ...m, threats: { aim: 'The Minigun Brute', guns: '' } }, 0)).toMatchObject({ id: 'aim', keys: ['dash'], danger: true, text: 'The Minigun Brute is about to attack. Dash sideways' });
     expect(t.pick({ ...m, threats: { circle: '', aim: 'The Minigun Brute' } }, 0.1).id).toBe('circle');
     // Rifles are a reason to heal, not to look at the rifles.
-    expect(t.pick({ ...m, threats: { guns: '' } }, 5).id).toBe('closekill');
+    expect(t.pick({ ...m, threats: { guns: '' } }, 5).id).toBe('glory');
   });
   it('give advice a few times, not for ever, and remember that', () => {
     const t = walker(), m: Moment = { ...calm, threats: { sniper: '' } };
@@ -57,8 +57,8 @@ describe('prompts', () => {
   });
   it('teach stealing the next titan on the first flight, whatever is attacking, and what is lost by landing', () => {
     const t = walker(), m: Moment = { ...calm, place: 'air', chain: 2, titanAbout: true, threats: { rocket: '', aim: 'The Bulwark' } };
-    expect(t.pick(m, 0)).toMatchObject({ id: 'stayup', keys: ['alt'], rip: true, lead: '', text: 'Steal the next titan before you land, or lose your +20% damage' });
-    expect(t.pick({ ...m, titanAhead: true }, 0.1).lead).toBe('In reach!');
+    expect(t.pick(m, 0)).toMatchObject({ id: 'stayup', keys: ['alt'], rip: true, lead: '', text: 'Stun the next titan and steal it before you land, or lose your +20% damage' });
+    expect(t.pick({ ...m, titanAhead: true, stunnedAbout: true }, 0.1).lead).toBe('In reach!');
     // Too late the moment you stand on the ground.
     expect(t.pick({ ...m, place: 'foot', chain: 0, landed: true }, 0.2).id).toBe('rocket');
     // Nothing to steal: nothing to say about it.

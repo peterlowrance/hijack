@@ -7,7 +7,7 @@ import { Btn, type CodeKey, type InputFrame } from '../input';
 export type RawInput = { k: 'down' | 'up'; code: string } | { k: 'look'; dx: number; dy: number };
 
 export const BINDINGS: Record<string, number> = {
-  Mouse0: Btn.fire, Mouse2: Btn.alt, Space: Btn.jump, ShiftLeft: Btn.dash, KeyC: Btn.slide, KeyE: Btn.use, KeyF: Btn.arms, KeyQ: Btn.code, KeyR: Btn.reload, Wheel: Btn.swap,
+  Mouse0: Btn.fire, Mouse2: Btn.alt, Space: Btn.jump, ShiftLeft: Btn.dash, KeyC: Btn.slide, KeyE: Btn.use, KeyF: Btn.melee, KeyQ: Btn.code, KeyR: Btn.reload, Wheel: Btn.swap,
 };
 /** Radians for one count of the mouse. */
 export const COUNT = 0.0022;

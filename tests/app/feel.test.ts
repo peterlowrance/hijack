@@ -8,7 +8,7 @@ import { vec } from '../../src/game/core/vec';
 import { drain, type World } from '../../src/game/core/world';
 import { stomp } from '../../src/game/titan/feet';
 import { spawnTitan } from '../../src/game/titan/spawn';
-import { strike } from '../../src/game/core/damage';
+import { heal, strike } from '../../src/game/core/damage';
 import { launch } from '../../src/render/throws';
 import { AudioCues, type AudioEngine, type PlayOptions } from '../../src/audio';
 import { add, scene, settle } from '../game/scene';
@@ -50,13 +50,14 @@ describe('call-outs', () => {
     expect(words).toEqual(['', 'Double kill', 'Triple kill', 'Multi kill 4']);
   });
 
-  it('sends health from a kill close by, and only when some was won', () => {
+  it('sends health from a glory kill, and only when some was won', () => {
     const { w, me, pilot } = scene(), reader = new FeatReader();
     pilot.hp = 50;
-    strike(w, me, add(w, 'trooper', vec(0, 0, -4), 5), 50, { action: 'gun' }); settle(w);
-    expect(reader.read(drain(w), w).gifts).toEqual([{ at: vec(0, 0, -4), amount: 12 }]);
+    const finish = () => { w.player.glory = { target: add(w, 'trooper', vec(0, 0, -4), 5), since: 0 }; heal(w, me, 20, 'glory'); };
+    finish();
+    expect(reader.read(drain(w), w).gifts).toEqual([{ at: vec(0, 0, -4), amount: 20 }]);
     pilot.hp = pilot.maxHp;
-    strike(w, me, add(w, 'trooper', vec(0, 0, -4), 5), 50, { action: 'gun' }); settle(w);
+    finish();
     expect(reader.read(drain(w), w).gifts).toEqual([]);
   });
 

@@ -28,7 +28,7 @@ export function drive(w: World, f: InputFrame): void {
   rig.braced = typing;
   aimMove(w, f, t);
   i.fire = ((f.held | f.pressed) & Btn.fire) !== 0;
-  i.arms = (f.held | f.pressed) & Btn.arms ? (1 << arms(t).length) - 1 : 0;
+  i.arms = (f.held | f.pressed) & Btn.melee ? (1 << arms(t).length) - 1 : 0;
   if (typing) {                                        // braced: aim and fire, nothing else
     i.moveX = 0; i.moveZ = 0;
     i.dash = i.stomp = i.jump = i.power = false;

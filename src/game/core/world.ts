@@ -115,7 +115,7 @@ export function spawn(w: World, o: SpawnOptions): Actor {
     ...s, id: w.nextId++, kind: o.kind, size: SIZE[o.kind], def: o.def, team: o.team,
     pos: copy(o.at), prev: copy(o.at), vel: vec(), grounded: false, groundTicks: 0, airTicks: 0, groundNormal: vec(0, 1, 0), wall: null, lip: null,
     yaw: o.yaw ?? 0, pitch: 0, volumes: o.volumes ?? [body],
-    hp: o.hp, maxHp: o.hp, alive: true, safeUntil: 0, stagger: 0, kneelUntil: 0, doomAt: null, ultAt: null, deflect: null, lastBlow: null,
+    hp: o.hp, maxHp: o.hp, alive: true, safeUntil: 0, stagger: 0, kneelUntil: 0, dazedUntil: 0, doomAt: null, ultAt: null, deflect: null, lastBlow: null,
     status: new Map(), buildup: {}, resist: {}, holder: null, fitted: o.fitted ?? [], intent: newIntent(), seat: null, tow: null,
     act: { id: 'idle', at: w.tick, ticks: 0 },
     titan: o.kind === 'titan' || o.kind === 'boss' ? newTitanRig(o.def) : null,

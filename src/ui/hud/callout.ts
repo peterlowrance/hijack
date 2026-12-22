@@ -1,5 +1,5 @@
 // What you just did, in one word slapped across the top of the picture, and the
-// health that flies to you from a kill close by.
+// health that flies to you from a glory kill.
 import type { Vec } from '../../game/core/vec';
 import { h, live, play } from '../dom';
 import { icon } from '../icons';

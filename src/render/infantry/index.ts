@@ -15,7 +15,7 @@ export { loadPoses, type PoseLibrary } from './poses';
 
 export type InfantryKind = 'grunt' | 'shield' | 'rocket' | 'sniper' | 'climber' | 'drone';
 export type InfantryAction = 'idle' | 'run' | 'aim' | 'fire' | 'reload' | 'hit' | 'frozen' | 'thrown' | 'dead';
-export type InfantryStatus = 'shocked' | 'burning' | 'chilled' | 'pulled';
+export type InfantryStatus = 'shocked' | 'burning' | 'chilled' | 'pulled' | 'dazed';
 
 /** What one enemy is doing right now. Read at once and never kept, so callers may reuse one object. */
 export interface InfantryInput {
@@ -87,6 +87,8 @@ const GAIT_HOLD = 1.07;
 const BODY_SECONDS = 9, SINK_SECONDS = 1.2;
 const UP = new THREE.Vector3(0, 1, 0);
 const ICE = new THREE.Color();
+/** The green of health: kill these up close and it is yours. */
+const GLORY = 0x1fff7a;
 const STATUS = {} as Record<InfantryStatus, THREE.Color>;
 /** Ink shaders work in display colours. */
 const display = (c: THREE.ColorRepresentation, into = new THREE.Color()) => into.set(c).convertLinearToSRGB();
@@ -160,6 +162,7 @@ export class InfantryView {
     STATUS.burning = display(ELEMENT_COLORS.fire);
     STATUS.chilled = display(ELEMENT_COLORS.frost);
     STATUS.pulled = display(ELEMENT_COLORS.magnet);
+    STATUS.dazed = display(GLORY);
     for (const kind of INFANTRY_KINDS) {
       const def = KINDS[kind], set = poses.sets[def.set];
       this.gaits[def.set] = gaitsOf(set);

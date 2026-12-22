@@ -67,6 +67,8 @@ export interface Actor extends Capsule {
   safeUntil: number;
   /** Titans: damage towards kneeling, and the tick it gets up again. */
   stagger: number; kneelUntil: number;
+  /** Soldiers and drones: reeling and flashing until this tick, open to a glory kill. */
+  dazedUntil: number;
   /** Titans: hull is gone and it blows up on this tick. It can still fire its ult. */
   doomAt: number | null;
   /** Winding up an ult whose first strike is on this tick. A doomed titan holds together until then. */

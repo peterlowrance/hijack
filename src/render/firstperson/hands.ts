@@ -29,6 +29,10 @@ export interface HandsInput {
   grapple: number | null;
   /** Where the hook is, in the world camera's view space in metres, or null for no cable. */
   hook: THREE.Vector3 | null;
+  /** 0..1 through a punch with the left hand, or a glory kill: grab, then the punch. */
+  punch: { at: number; glory: boolean } | null;
+  /** 0..1 thrown off a titan: both arms windmill. */
+  toss: number | null;
   /** 0..1 tears off what `carry` put in both hands, else null. */
   rip: number | null;
   /** What each hand has hold of in the world, in the world camera's view space in metres; null for a hand that is busy out of sight. `collar`: the right one has a person. */
@@ -382,7 +386,7 @@ export class Hands {
       this.lastPitch = i.pitch;
     }
     this.time += dt;
-    const { grips } = i, busy = i.rip !== null || grips !== null;
+    const { grips } = i, busy = i.rip !== null || grips !== null || i.toss !== null;
     const beat = isEject(i.move);
     if (beat && !this.aloft) {
       this.aloft = this.stowed = true;
@@ -391,7 +395,7 @@ export class Hands {
         this.eject.start();
       }
     } else if (!beat && i.grapple === null && (i.move !== 'air' || busy)) this.aloft = this.stowed = false;
-    if (i.reload !== null || i.charge > 0 || (i.gun !== this.lastGun && i.move === this.lastMove)) this.stowed = false;
+    if (i.reload !== null || i.charge > 0 || i.punch || i.toss !== null || (i.gun !== this.lastGun && i.move === this.lastMove)) this.stowed = false;
     this.lastGun = i.gun;
     this.lastMove = i.move;
     const m = this.motion;
@@ -460,6 +464,10 @@ export class Hands {
       this.hold(R, this.held, LOAD_GRASP.R);
       curlR = CURLS.grip;
       elbowR = LOAD_ELBOW.R;
+    } else if (i.toss !== null) {
+      this.windmill(R, 1, i.toss, dt);
+      curlR = CURLS.reach;
+      elbowR = FLOAT_ELBOW.R;
     } else if (grips) {
       this.grab(R, 1, grips.R, grips.collar, dt);
       curlR = grips.collar ? CURLS.fist : CURLS.grip;
@@ -483,10 +491,26 @@ export class Hands {
       this.hold(L, this.held, LOAD_GRASP.L);
       curlL = CURLS.grip;
       elbowL = LOAD_ELBOW.L;
+    } else if (i.toss !== null) {
+      this.windmill(L, -1, i.toss, dt);
+      curlL = CURLS.reach;
+      elbowL = FLOAT_ELBOW.L;
     } else if (grips) {
       this.grab(L, -1, grips.L, false, dt);
       curlL = CURLS.grip;
       elbowL = LOAD_ELBOW.L;
+    } else if (i.punch) {
+      const { at: t, glory } = i.punch, hit = glory ? 0.5 : 0.28;
+      L.begin('punch', dt, 0.05);
+      // Drawn back beside the face, straight through the middle of the picture, and home again.
+      L.pos.set(
+        track(t, [[0, -3.2], [hit * 0.55, -4.0], [hit, -0.5], [hit + 0.14, -0.2], [1, -3.4]]),
+        track(t, [[0, -2.6], [hit * 0.55, -1.2], [hit, -0.55], [hit + 0.14, -0.7], [1, -4.2]]),
+        track(t, [[0, -3.4], [hit * 0.55, -2.6], [hit, -8.2], [hit + 0.14, -8.0], [1, -3.6]]),
+      );
+      wristRotation(L.quat, [0.12, 0.1, -1], [0.55, -0.85, 0], 'L');
+      curlL = CURLS.fist;
+      elbowL = [-3.6, -4.2, 0.6];
     } else if (i.grapple !== null) {
       L.begin('grapple', dt, 0.07);
       const g = i.grapple;
@@ -549,6 +573,14 @@ export class Hands {
     // The wrist stays a hand's length short of what the fingers close on.
     if (collar) { arm.pos.y -= 0.35; arm.pos.z += 1.1; wristRotation(arm.quat, [side * -0.22, 0.25, -1], [side * -0.5, -0.9, 0], arm.side); }
     else { arm.pos.x += side * 0.3; arm.pos.y -= 0.9; arm.pos.z += 0.5; wristRotation(arm.quat, [side * -0.2, 1, -0.35], [side * -1, 0, 0], arm.side); }
+  }
+
+  /** Torn off what they were holding: flung up and out, then clawing at the air for something to hold. */
+  private windmill(arm: Arm, side: 1 | -1, t: number, dt: number): void {
+    arm.begin('toss', dt, 0.06);
+    const turn = t * 13 + (side > 0 ? 0 : 2.1), much = 1 - t * 0.55;
+    arm.pos.set(side * (3.0 + Math.cos(turn) * 0.7 * much), -0.7 + Math.sin(turn) * 1.7 * much - t * 1.6, -5.8 + Math.cos(turn) * 0.9 * much);
+    wristRotation(arm.quat, [side * -0.25, 0.75 + Math.sin(turn) * 0.3, -0.6], [side * -0.2, -0.35, -1], arm.side);
   }
 
   private idle(arm: Arm, side: 1 | -1, bobX: number, bobY: number, run: number): void {

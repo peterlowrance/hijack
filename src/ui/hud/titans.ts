@@ -30,7 +30,7 @@ export function titanWidget(): Widget {
         p.name.text(t.name);
         p.doom.show(going);
         if (going) p.doom.text(`Explodes in ${Math.ceil(t.doom)}`);
-        p.stun.show(t.faced && !going && (t.stun !== null || down)).amount('--v', down ? t.kneel : t.stun ?? 0);
+        p.stun.show(t.faced && (down || !going)).amount('--v', down ? t.kneel : t.stun);
         p.stunWord.text(down ? 'Stunned' : 'Stun');
         p.hull.show(t.faced && !going).amount('--v', t.hull);
         if (p.was !== state) { if (down && p.was === `${t.id}false`) play(p.stun.el, [{ transform: 'scale(1.25)' }, { transform: 'none' }], 320); p.was = state; }
@@ -40,7 +40,7 @@ export function titanWidget(): Widget {
 }
 
 export function goalWidget(): Widget {
-  const el = h('div.goal.slab.cut-d', icon('steal', 'goal-icon'), h('div', h('strong', 'Goal: steal a titan'), h('span', 'Shoot it until it kneels, grapple on, rip the hatch off'))), root = live(el);
+  const el = h('div.goal.slab.cut-d', icon('steal', 'goal-icon'), h('div', h('strong', 'Goal: steal a titan'), h('span', 'Shoot it until it is stunned, grapple on, rip the hatch off'))), root = live(el);
   return { el, update(d) { root.show(d.goal); } };
 }
 

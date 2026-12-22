@@ -13,7 +13,7 @@ export function hashWorld(w: World): number {
   n(w.tick); n(w.nextId); n(w.rng.combat.state); n(w.rng.ai.state); n(w.rng.spawn.state); n(w.solids.version);
   for (const a of w.actors) {
     n(a.id); n(a.pos.x); n(a.pos.y); n(a.pos.z); n(a.vel.x); n(a.vel.y); n(a.vel.z);
-    n(a.yaw); n(a.hp); n(a.stagger); n(a.doomAt ?? -1); n(a.ultAt ?? -1); n(a.alive ? 1 : 0);
+    n(a.yaw); n(a.hp); n(a.stagger); n(a.dazedUntil); n(a.doomAt ?? -1); n(a.ultAt ?? -1); n(a.alive ? 1 : 0);
     for (const s of a.status.values()) { n(s.until); n(s.stacks); }
   }
   for (const s of w.shots) { n(s.id); n(s.pos.x); n(s.pos.y); n(s.pos.z); }

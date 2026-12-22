@@ -110,6 +110,7 @@ export class EffectsView implements ViewPart {
         break;
       case 'died': this.died(ev, w); break;
       case 'kneel': if (this.chest(ev.titan, p)) { fx.sparks(p, UP, 18, FX_COLORS.gun, 12); fx.smoke(p, 1.6, 4); } break;
+      case 'shrugged': if (this.chest(ev.titan, p)) { fx.sparks(p, UP, 26, FX_COLORS.gun, 14); fx.smoke(p, 1.8, 5); } break;
       case 'doomed': if (this.chest(ev.titan, p)) fx.explosion(p, 1.6, FX_COLORS.explosion, floorUnder(w, p.x, p.y, p.z)); break;
       case 'propBroken': fx.dust(this.ground(ev.at, w), 1.3, 8); break;
       case 'hatch':

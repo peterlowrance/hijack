@@ -6,6 +6,7 @@ import { stepFoot } from './foot';
 import { startHook, stepHook } from './hook';
 import { stepGuns } from './guns';
 import { die, stepDead, stepPit } from './life';
+import { startMelee, stepGlory } from './melee';
 import { endSlow } from './mode';
 import { remember } from './press';
 import { sit, startRip, stepBoarding, stepLatched, stepRipPart } from './steal';
@@ -14,7 +15,8 @@ export { codeOf } from '../titan/spawn';
 export { giveGun } from './guns';
 export { findHook, isBody } from './hook';
 export { pressed, take } from './press';
-export { hatchOf, inReach } from './steal';
+export { dazed, findMelee } from './melee';
+export { canSteal, hatchOf, inReach } from './steal';
 
 /** Turns this tick's input into `intent` for the body the player drives. Runs before titans move. */
 export function drivePlayer(w: World, f: InputFrame): void {
@@ -24,6 +26,7 @@ export function drivePlayer(w: World, f: InputFrame): void {
   if (own.safeNext) { pilot.safeUntil = Math.max(pilot.safeUntil, w.tick + own.safeNext); own.safeNext = 0; }
   if (own.slowUntil && w.tick >= own.slowUntil) endSlow(w);
   if (!pilot.alive) {
+    p.glory = null;
     if (p.mode.k !== 'dead') die(w);
   } else if (pilot.seat && !pilot.seat.alive) thrownOut(w, pilot.seat);
   resync(w);
@@ -47,8 +50,22 @@ export function drivePlayer(w: World, f: InputFrame): void {
 /** Runs the current mode. Runs after titans move, so hanging on to one is never a tick late. */
 export function stepPlayer(w: World, f: InputFrame): void {
   const { player: p } = w;
-  if (p.mode.k === 'foot' && !startRip(w)) startHook(w, f);
-  switch (p.mode.k) {
+  if (p.glory) stepGlory(w);
+  else {
+    if (p.mode.k === 'foot' || p.mode.k === 'hooked') startMelee(w);
+    if (!p.glory && p.mode.k === 'foot' && !startRip(w)) startHook(w, f);
+    if (!p.glory) stepMode(w, f);
+  }
+  const k = p.mode.k;
+  if (k === 'titan' || k === 'climbout' || k === 'ult') sit(w, p.pilot.seat);
+  if (k !== 'dead') {
+    stepPit(w);
+    stepGuns(w, f, !p.glory && (k === 'foot' || k === 'hooked'));
+  }
+}
+
+function stepMode(w: World, f: InputFrame): void {
+  switch (w.player.mode.k) {
     case 'foot': stepFoot(w); break;
     case 'hooked': stepHook(w); break;
     case 'latched': stepLatched(w, f); break;
@@ -56,11 +73,5 @@ export function stepPlayer(w: World, f: InputFrame): void {
     case 'ripPart': stepRipPart(w, f); break;
     case 'dead': stepDead(w); break;
     default: stepClimbOut(w);
-  }
-  const k = p.mode.k;
-  if (k === 'titan' || k === 'climbout' || k === 'ult') sit(w, p.pilot.seat);
-  if (k !== 'dead') {
-    stepPit(w);
-    stepGuns(w, f, k === 'foot' || k === 'hooked');
   }
 }

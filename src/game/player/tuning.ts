@@ -35,8 +35,10 @@ export const PILOT = {
 
   // Stealing
   latchAt: 1.6, reach: 3.2, gripOut: 0.9, gripDown: 1.3,
-  /** Seconds to tear a hatch loose: standing up, on its knees, and an elite's. */
-  rip: 0.6, ripKneeling: 0.3, ripElite: 1.5, buckTicks: ticks(0.5), buckGrace: ticks(0.15),
+  /** Seconds to tear a hatch loose. */
+  rip: 0.3,
+  /** Grabbing a titan that is still up: how long until it throws you, how hard, and how long before you can grab it again. */
+  buckTicks: ticks(0.6), buckOut: 13, buckUp: 8, tossTicks: ticks(0.7), buckRest: ticks(1),
   /** Climbing in, from the hatch coming off: the pilot is dragged out on tick `throwAt`, and you are behind the window from `seatAt`. */
   boardTicks: 30, throwAt: 7, seatAt: 19,
   /** Kicking off or being thrown clear: how long before you can grab the same titan again. */
@@ -45,11 +47,21 @@ export const PILOT = {
   lastLegs: 3,
   partReach: 3, ripPart: 0.8,
 
+  // Melee
+  /** From skin to skin, in metres; and how far off the crosshair, in radians. */
+  punchReach: 2.2, gloryReach: 4.5, meleeCone: 0.75,
+  punch: 20, punchPush: 5, punchTicks: 15, punchRest: ticks(0.55),
+  /** Tick the leap ends, the blow lands and you are free again. */
+  gloryLunge: 7, gloryHit: 13, gloryTicks: 26, gloryGap: 0.75, glorySafe: ticks(0.4), gloryHop: 5,
+  meleeKeep: ticks(1),
+
   // Codes
   codeLock: ticks(0.2), codeKeep: ticks(1),
 
   // Leaving
   launchHeight: 16, launchForward: 10, launchGravity: 18, launchSafe: ticks(0.8), fuse: 0.6,
+  /** An eject stuns enemy titans this near, in metres. */
+  ejectStun: 32,
   crashRadius: 8, crashDamage: 140,
   /** Thrown from a dying titan: a weaker launch, and it hurts. */
   thrownLaunch: 0.6, thrownHurt: 20,

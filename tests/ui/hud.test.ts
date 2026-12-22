@@ -136,12 +136,12 @@ describe('what the HUD says', () => {
     b.alive = false;
     expect(see().titans).toHaveLength(1);
   });
-  it('shows only the hull once you fight in a titan, and drops the goal for good after a steal', () => {
+  it('shows the stun bar from inside a titan too, and drops the goal for good after a steal', () => {
     const { w } = scene(), { see } = watch(w), mine = spawnTitan(w, 'railgun', vec(0, 0, -4));
     spawnTitan(w, 'minigun', vec(0, 0, -30));
     takeTitan(w, mine);
     w.player.mode = { k: 'titan', titan: mine, code: null };
-    expect(see()).toMatchObject({ goal: false, titans: [{ name: 'Minigun Brute', stun: null }] });
+    expect(see()).toMatchObject({ goal: false, titans: [{ name: 'Minigun Brute', stun: 0 }] });
     leaveTitan(w, mine);
     w.player.mode = { k: 'foot' };
     w.tick += 10;

@@ -12,17 +12,17 @@ export interface Want {
   /** Keys held down for as long as they are wanted. */
   fire: boolean; jump: boolean; slide: boolean; use: boolean; arms: boolean;
   /** Keys tapped once each time they are asked for. */
-  grapple: boolean; dash: boolean; hop: boolean; reload: boolean; swap: boolean;
+  grapple: boolean; dash: boolean; hop: boolean; reload: boolean; swap: boolean; melee: boolean;
   /** The next letter of the code, while typing one. */
   letter: string | null;
 }
 export const newWant = (): Want => ({
   yaw: 0, pitch: 0, x: 0, z: 0, fire: false, jump: false, slide: false, use: false, arms: false,
-  grapple: false, dash: false, hop: false, reload: false, swap: false, letter: null,
+  grapple: false, dash: false, hop: false, reload: false, swap: false, melee: false, letter: null,
 });
 
 const HOLDS = [['fire', 'Mouse0'], ['jump', 'Space'], ['slide', 'KeyC'], ['use', 'KeyE'], ['arms', 'KeyF']] as const;
-const TAPS = [['grapple', 'Mouse2'], ['dash', 'ShiftLeft'], ['hop', 'Space'], ['reload', 'KeyR'], ['swap', 'Wheel']] as const;
+const TAPS = [['grapple', 'Mouse2'], ['dash', 'ShiftLeft'], ['hop', 'Space'], ['reload', 'KeyR'], ['swap', 'Wheel'], ['melee', 'KeyF']] as const;
 const WALK = ['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const;
 const TAP_TICKS = 4;
 

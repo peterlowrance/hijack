@@ -20,7 +20,7 @@ export interface Hud {
   say(line: CrewLine): void;
   hush(): void;
   shout(title: string, line?: string, seconds?: number, corner?: boolean): void;
-  /** What the player just pulled off, smallest first, and health won from kills close by. */
+  /** What the player just pulled off, smallest first, and health won from glory kills. */
   cheer(calls: readonly Call[], gifts: readonly { at: Vec; amount: number }[], look: Pick<Look, 'view' | 'aspect'>): void;
   /** Signs over doors or boss parts. Pass the full set, or an empty list. */
   signs(list: readonly Sign[]): void;

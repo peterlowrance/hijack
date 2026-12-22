@@ -116,7 +116,7 @@ describe('Boiler Launcher', () => {
 describe('Pressure Valve', () => {
   it('throws soldiers away from you and hurts titans more', () => {
     const { w, titan } = driving('pressure-valve'), mob = add(w, 'trooper', vec(0, 0, -9), 1000), prey = add(w, 'titan', vec(5, 0, -13), 2000), behind = add(w, 'trooper', vec(0, 0, 9), 1000);
-    play(w, 0.05, { press: Btn.arms });
+    play(w, 0.05, { press: Btn.melee });
     play(w, 1);
     expect(mob.pos.z).toBeLessThan(-12);
     expect(lost(prey)).toBeGreaterThan(lost(mob));

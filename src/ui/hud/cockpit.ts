@@ -18,7 +18,7 @@ export function readyWidget(): Widget {
     } };
   };
   const power = make('alt', 'blast'), stomp = make('jump', 'stomp', 'Stomp'), code = make('code', 'eject', 'Hold: eject code');
-  const arm = [0, 1, 2].map(() => make('arms', 'arm')), hot = live(h('div.too-hot', icon('warn'), 'Gun too hot'));
+  const arm = [0, 1, 2].map(() => make('melee', 'arm')), hot = live(h('div.too-hot', icon('warn'), 'Gun too hot'));
   const el = h('div.readies', hot.el, ...arm.map((a) => a.chip.el), power.chip.el, stomp.chip.el, code.chip.el), root = live(el);
   return {
     el,

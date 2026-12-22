@@ -7,6 +7,8 @@ export interface Rules {
   budget: number;
   /** Damage the player takes, on foot and in titans. The one number that sets how hard the whole game hits. */
   taken: number;
+  /** The share of that a pilot on foot takes. You spend a while out there: a titan has to be stunned before you can steal it. */
+  onFoot: number;
   /** Every healing the run itself hands out, as a multiplier, and the health every won fight gives back. */
   healing: number; breather: number;
   /** Elite titans turn up in ordinary rooms from this room on, without the extra pay. */
@@ -16,7 +18,7 @@ export interface Rules {
 }
 interface Mode { name: string; text: string; change: Partial<Rules> }
 
-const STANDARD: Rules = { budget: 1, taken: 0.6, healing: 1, breather: 20, elitesFrom: Infinity, extraParts: 0 };
+const STANDARD: Rules = { budget: 1, taken: 0.6, onFoot: 0.3, healing: 1, breather: 20, elitesFrom: Infinity, extraParts: 0 };
 
 /** Winning on the hardest open mode opens the next. Each one keeps every rule of the ones before it. */
 export const MODES: readonly Mode[] = [

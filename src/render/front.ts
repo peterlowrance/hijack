@@ -35,7 +35,7 @@ export class FrontView {
   theft: Theft | null = null;
   private readonly hook = new THREE.Vector3();
   private readonly grips = { R: new THREE.Vector3(), L: new THREE.Vector3() };
-  private readonly hands: HandsInput = { gun: null, move: 'stand', speed: 0, yaw: 0, pitch: 0, reload: null, charge: 0, grapple: null, hook: null, rip: null, grips: null };
+  private readonly hands: HandsInput = { gun: null, move: 'stand', speed: 0, yaw: 0, pitch: 0, reload: null, charge: 0, grapple: null, hook: null, punch: null, toss: null, rip: null, grips: null };
   private readonly cockpit: CockpitInput = { titan: 'minigun', yaw: 0, pitch: 0, hull: 1, heat: 0, dash: 1, power: 1, moveX: 0, moveY: 0, doomed: false, code: '', typed: -1, wrong: false };
   private readonly show = { hands: { hands: this.hands }, cockpit: { cockpit: this.cockpit } };
   private bolted = '';
@@ -159,6 +159,10 @@ export class FrontView {
       i.reload = clamp01(1 - (gun.reloadUntil - now) / all);
     }
     i.charge = gun?.charge ?? 0;
+    const { act } = pilot, swing = act.id === 'punch' || act.id === 'glory' ? (now - act.at) / act.ticks : 1;
+    const fling = act.id === 'tossed' && mode.k === 'foot' ? (now - act.at) / act.ticks : 1;
+    i.toss = fling < 1 ? clamp01(fling) : null;
+    i.punch = swing < 1 ? { at: clamp01(swing), glory: act.id === 'glory' } : null;
     i.rip = mode.k === 'ripPart' ? clamp01(mode.rip / Math.max(1, mode.need)) : null;
     i.grips = null;
     if (this.theft?.active) {

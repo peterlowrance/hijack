@@ -27,7 +27,7 @@ export const SKILLS = {
   expert: { reaction: 0.19, turn: 15, settle: 0.28, wander: 0.011, presses: 9, slips: 0.01, dodges: 0.85, hesitates: 0.4, cashesIn: 0.4, tricks: 1, picks: 1 },
 } as const satisfies Record<string, Skill>;
 
-/** `foot` never steals a titan. `titan` never fires a gun of its own. Both have average hands. */
+/** `foot` never steals a titan. `titan` only shoots at titans, to stun and steal them. Both have average hands. */
 export const BOTS = ['idle', 'novice', 'average', 'expert', 'foot', 'titan'] as const;
 export type BotKind = (typeof BOTS)[number];
 export const skillOf = (kind: BotKind): Skill => SKILLS[kind === 'novice' || kind === 'expert' ? kind : 'average'];

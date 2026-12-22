@@ -106,8 +106,10 @@ export class TroopsView implements ViewPart {
     } else if (i.warn) action = 'aim';
     i.action = action; i.actionTime = Math.max(0, time); i.actionLength = length;
 
-    const s = a.status;
-    i.status = s.has('burning') || s.has('melted') ? 'burning' : s.has('shocked') ? 'shocked' : s.has('pulled') ? 'pulled' : a.buildup.frozen ? 'chilled' : (null as InfantryStatus | null);
+    const s = a.status, down = w.tick < a.dazedUntil;
+    // Quick at first, frantic just before they get their wits back.
+    i.flash = down && Math.sin(((w.tick + alpha) / 60) * (a.dazedUntil - w.tick < 60 ? 46 : 24)) > 0.35 ? 1 : 0;
+    i.status = down && !s.has('frozen') ? 'dazed' : s.has('burning') || s.has('melted') ? 'burning' : s.has('shocked') ? 'shocked' : s.has('pulled') ? 'pulled' : a.buildup.frozen ? 'chilled' : (null as InfantryStatus | null);
   }
 
   /** World position of a soldier's barrel. False if it is not on screen. */

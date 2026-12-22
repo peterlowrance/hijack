@@ -41,9 +41,9 @@ describe('repeat cards', () => {
 
 describe('settings', () => {
   it('swaps keys instead of leaving something without one', () => {
-    const r = rebind(DEFAULT_KEYS, 'reload', DEFAULT_KEYS.arms);
-    expect(r.swapped).toBe('arms');
-    expect(r.keys).toMatchObject({ reload: 'KeyF', arms: 'KeyR' });
+    const r = rebind(DEFAULT_KEYS, 'reload', DEFAULT_KEYS.melee);
+    expect(r.swapped).toBe('melee');
+    expect(r.keys).toMatchObject({ reload: 'KeyF', melee: 'KeyR' });
   });
   it('refuses keys that would close the tab', () => {
     expect(refuseKey('ControlLeft')).toMatch(/browser/);

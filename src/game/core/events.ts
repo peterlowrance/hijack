@@ -50,6 +50,12 @@ export type SimEvent =
   | { t: 'reload'; who: number; weapon: string; seconds: number }
   /** The trigger was pulled on an empty gun. */
   | { t: 'dry'; who: number }
+  /** F on foot: a punch, or the start of a glory kill. */
+  | { t: 'melee'; who: number; glory: boolean }
+  /** Worn down and staggering: open to a glory kill. */
+  | { t: 'dazed'; who: number; seconds: number }
+  /** You grabbed a titan that is still up, and it threw you off. */
+  | { t: 'shrugged'; titan: number }
   | { t: 'swap'; weapon: string }
   /** Nothing in reach. `at` is where the hook gave up. */
   | { t: 'grappleMiss'; at: Vec }

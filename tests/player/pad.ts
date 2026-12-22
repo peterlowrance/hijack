@@ -1,6 +1,7 @@
 // Plays the game the way a person does: by pressing keys. Nothing here touches the world except through InputFrame.
 import { SolidGrid, type SolidDef } from '../../src/game/collision/solids';
 import type { SimEvent } from '../../src/game/core/events';
+import { stun } from '../../src/game/core/stun';
 import { stepWorld } from '../../src/game/core/step';
 import { glue } from '../../src/game/core/define';
 import { give } from '../../src/game/core/triggers';
@@ -54,6 +55,8 @@ export function play(solids: SolidDef[] = [], at = vec()): Pad {
 }
 /** An empty shell that stands still. */
 export const titan = (p: Pad, at: Vec, hp = 900, def = 'minigun'): Actor => spawn(p.w, { kind: 'titan', def, team: 'enemy', at, hp });
+/** Down on its knee for a good while, ready to be stolen. */
+export const stunned = (p: Pad, t: Actor): Actor => { stun(p.w, t, p.w.tick + 1200); return t; };
 /** One with a pilot in it: it walks about and shoots. */
 export const crewed = (p: Pad, at: Vec): Actor => spawnTitan(p.w, 'minigun', at);
 export const trooper = (p: Pad, at: Vec, hp = 30): Actor => spawn(p.w, { kind: 'trooper', def: 'grunt', team: 'enemy', at, hp });

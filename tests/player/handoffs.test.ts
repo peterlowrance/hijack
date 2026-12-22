@@ -12,10 +12,11 @@ import type { Fortress } from '../../src/game/boss/rig';
 import { PILOT } from '../../src/game/player/tuning';
 import { stepFoot } from '../../src/game/player/foot';
 import { spawnTitan } from '../../src/game/titan/spawn';
-import { play, titan, type Pad } from './pad';
+import { play, stunned, titan, type Pad } from './pad';
 
 /** Hook on to it and start tearing: E stays down. */
 function climbOn(p: Pad, t: Actor): void {
+  stunned(p, t);
   p.look(hatchOf(t)).down('alt', 'use');
   p.until(() => p.p.mode.k === 'latched', 3, () => p.look(hatchOf(t)));
   p.up('alt');
@@ -108,18 +109,6 @@ describe('taking a titan in the middle of something', () => {
     p.tick(60);
     expect(p.saw('fired').filter((e) => e.by === t.id)).toHaveLength(0);
   });
-  it('a stomp it had started is not yours to finish', () => {
-    const p = play(), t = titan(p, vec(0, 0, -15));
-    climbOn(p, t);
-    p.until(() => p.p.mode.k === 'latched' && p.p.mode.rip > p.p.mode.need - 4, 3);
-    t.intent.stomp = true;
-    p.tick(1);
-    expect(t.titan.stompAt).not.toBeNull();
-    p.until(() => p.p.mode.k === 'boarding', 1);
-    p.events = [];
-    p.up('use').tick(40);
-    expect(p.saw('stomp')).toHaveLength(0);
-  });
 });
 
 describe('hanging on a hatch', () => {
@@ -149,7 +138,7 @@ describe('hanging on a hatch', () => {
       p.until(() => t.titan.powerReadyAt > 0, 60, () => { t.titan.mind.nextPower = 0; p.me.hp = p.me.maxHp; });
       p.me.hp = p.me.maxHp;
       grab(p, t);
-      p.tick(72);
+      p.tick(PILOT.buckTicks - 2);
       // At most what was already in the air. It used to be 22 to 60, with no way to dodge.
       expect(p.me.hp, def).toBeGreaterThan(p.me.maxHp - 15);
     }
@@ -166,13 +155,12 @@ describe('a titan with its face to a wall', () => {
     return { p, t };
   };
   const thisSide = (at: Vec): boolean => at.z > -19.6;
-  it('backs away, so you are not left hanging inside the wall', () => {
+  it('does not throw you into the wall', () => {
     const p = play([WALL]), t = spawnTitan(p.w, 'minigun', vec(0, 0, -17.9));
     t.titan.mind.nextStomp = Infinity;
     p.look(vec(0, 5.8, -17.9)).down('alt');
     p.until(() => p.p.mode.k === 'latched', 3, () => { t.intent.yaw = t.yaw = t.titan.torsoYaw = 0; });
-    p.up('alt').tick(45);
-    expect(p.p.mode.k).toBe('latched');
+    p.up('alt').until(() => p.p.mode.k === 'foot', 2);
     const eye = { ...p.me.pos, y: p.me.pos.y + p.me.eye };
     expect(p.w.solids.query(eye, eye)).toHaveLength(0);
   });

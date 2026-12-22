@@ -35,13 +35,15 @@ export const TUNING = {
   braced: 0.5,
   /** Pilot weapons against a standing enemy titan: this share hits the hull, all of it fills stagger. */
   pilotVsHull: 0.25,
-  /** Share of a titan's full hull that has to land as stagger before it kneels. */
-  staggerShare: 0.5,
-  kneelSeconds: 4,
+  /** Share of a titan's full hull that has to land as stagger before it kneels. Titans fill it too; an ult fills it at once. */
+  staggerShare: 0.35,
+  kneelSeconds: 6,
   /** Heat lost per second off the trigger, and how long a weapon that overheated is locked. */
   cooling: 0.5, overheatSeconds: 1.8,
   /** How long a titan with no hull left holds together. */
   doomSeconds: 5,
-  closeKillRange: 8,
-  closeKillHeal: 12,
+  /** Below this share of its health somebody hurt from on foot staggers, for this long. At first they cannot die of it: not of the rest of a burst, and even less of a fire. */
+  dazedShare: 0.35, dazedSeconds: 3.5, dazedGrace: 0.8, dazedBurn: 1.5,
+  /** Health from a glory kill. */
+  gloryHeal: 35,
 } as const;

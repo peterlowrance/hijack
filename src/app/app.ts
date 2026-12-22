@@ -2,7 +2,7 @@ import type { SimEvent } from '../game/core/events';
 import { Content } from '../game/core/registry';
 import { layoutArena } from '../game/arena/layout';
 import { Bot } from '../game/bot';
-import { pitchOf, sub, yawOf } from '../game/core/vec';
+import { add, pitchOf, sub, yawOf } from '../game/core/vec';
 import { createWorld, eyeOf, type World, type WorldView } from '../game/core/world';
 import { Session, type Start } from '../game/run/session';
 import { readSave, type Save } from '../game/run/save';
@@ -239,6 +239,7 @@ export class App {
     const events = this.seen = this.game.step(this.controls.sample());
     for (const ev of events) {
       this.events.push(ev);
+      if (ev.t === 'shrugged') this.faceBack(ev.titan);
       if (ev.t === 'mode') this.turnFor(ev.to, w);
     }
     const stop = freezeFor(events, w);
@@ -364,6 +365,13 @@ export class App {
   }
 
   /** Turns the player's head towards a place in the world. */
+  /** It twists as it throws you: end up looking at it, not at the sky. Aimed from where you will be in half a second. */
+  private faceBack(titan: number): void {
+    const w = this.game.world, t = w.actors.find((a) => a.id === titan), { pilot } = w.player;
+    if (!t || this.ask.bot) return;
+    const to = sub(add(t.pos, { x: 0, y: t.height * 0.6, z: 0 }), add(eyeOf(pilot), { x: pilot.vel.x, y: 0, z: pilot.vel.z }, 0.5));
+    this.controls.face(yawOf(to), pitchOf(to));
+  }
   lookAt(x: number, y: number, z: number): void {
     const { body } = this.shown.player.holder, to = sub({ x, y, z }, eyeOf(body));
     this.controls.face(yawOf(to), pitchOf(to));

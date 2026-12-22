@@ -35,14 +35,16 @@ export interface Moment {
   opening: OpeningStep | null;
   /** 0..1, or null when nothing is being ripped or climbed out of. */
   holding: number | null;
-  /** The elite you are hanging on to is trying to throw you off. */
-  bucked: boolean;
+  /** A titan that was still up just threw you off. */
+  shrugged: boolean;
   /** Dangers right now, with the name of whoever is behind each. */
   threats: Partial<Record<ThreatId, string>>;
-  /** Looking at an enemy titan that is still up, or at a stunned one. `titanAhead`: the grapple would catch a titan right now. */
+  /** Looking at an enemy titan that is still up, or at a stunned one. `titanAhead`: the grapple would catch a stunned titan right now. */
   titan: boolean; stunned: boolean; titanAhead: boolean;
-  /** There is an enemy titan somewhere. */
-  titanAbout: boolean;
+  /** There is an enemy titan somewhere, or a stunned one. `rival`: in a titan, looking at another that is up. */
+  titanAbout: boolean; stunnedAbout: boolean; rival: boolean;
+  /** Somebody staggering is in front of you, close enough to grapple to. */
+  dazed: boolean;
   /** Your shots just bounced off a shield. */
   blocked: boolean;
   soldiers: boolean; soldiersAhead: boolean; soldiersUnderfoot: boolean;
@@ -62,8 +64,8 @@ export interface Moment {
 }
 
 export type LessonId =
-  | 'move' | 'shoot' | 'jump' | 'wallrun' | 'slide' | 'closekill' | 'reload' | 'swap' | 'blocked'
-  | 'hook' | 'find' | 'soften' | 'weakspot' | 'standing' | 'stunned' | 'rip' | 'hangon'
+  | 'move' | 'shoot' | 'jump' | 'wallrun' | 'slide' | 'glory' | 'reload' | 'swap' | 'blocked'
+  | 'hook' | 'find' | 'soften' | 'weakspot' | 'shrugged' | 'prime' | 'stunned' | 'rip'
   | 'drive' | 'crew' | 'stomp' | 'power' | 'arms' | 'code' | 'type' | 'climbout'
   | 'stayup' | 'landed'
   | 'bossparts' | 'wreck' | 'part' | 'door' | 'doors' | 'gate'
@@ -103,7 +105,6 @@ interface Rule {
 }
 
 const WASD: KeyAction[] = ['forward', 'left', 'back', 'right'];
-const always = (): boolean => true;
 const threat = (id: ThreatId): Rule => ({
   id, keys: THREATS[id].keys, danger: true, shows: 4, text: (m) => THREATS[id].text(m.threats[id] ?? ''), when: (m) => m.threats[id] !== undefined,
 });
@@ -115,15 +116,15 @@ const GRAVE = (Object.keys(THREATS) as ThreatId[]).filter((id) => !LESSER.includ
 const EJECT = { id: 'code', keys: ['code'], hold: true, where: 'titan', lead: 'Titan nearly dead!', text: 'and type the arrows to eject', when: (m) => m.hullLow && m.fighting && !m.typing } satisfies Rule;
 const STEAL_NEXT = {
   id: 'stayup', keys: ['alt'], rip: true, strict: true, where: 'foot', lead: (m) => (m.titanAhead ? 'In reach!' : ''),
-  text: (m) => `Steal the next titan before you land, or lose your +${Math.round(m.chain * TUNING.chainBonus * 100)}% damage`,
+  text: (m) => `${m.stunnedAbout ? 'Steal the stunned titan' : 'Stun the next titan and steal it'} before you land, or lose your +${Math.round(m.chain * TUNING.chainBonus * 100)}% damage`,
   when: (m) => m.place === 'air' && m.chain > 0 && m.titanAbout,
 } satisfies Rule;
 
 /** Most urgent first. */
 const RULES: readonly Rule[] = [
   // Hands full, or standing right at it: nothing else is worth reading.
-  { id: 'hangon', keys: ['use'], hold: true, rip: true, where: 'latched', text: 'Do not let go! It is trying to throw you off', when: (m) => m.bucked },
-  { id: 'rip', keys: ['use'], hold: true, rip: true, where: 'latched', text: 'Rip the hatch off and the titan is yours', until: 8, when: always },
+  { id: 'rip', keys: ['use'], rip: true, where: 'latched', text: 'Rip the hatch off and the titan is yours', until: 8, when: (m) => m.stunned },
+  { id: 'shrugged', keys: ['fire'], where: 'foot', text: 'It threw you off! Shoot it until its STUN bar is full, then grapple on', shows: 4, when: (m) => m.shrugged && !m.stunned },
   { id: 'part', keys: ['use'], hold: true, rip: true, text: (m) => `Tear off ${m.partInReach}`, when: (m) => !!m.partInReach },
   { id: 'door', keys: ['use'], text: (m) => `Go through: ${m.doorInReach}`, when: (m) => !!m.doorInReach && m.place !== 'titan' },
   { id: 'type', keys: WASD, where: 'titan', text: 'Type the arrows above, from left to right', until: 3, when: (m) => m.typing },
@@ -133,7 +134,8 @@ const RULES: readonly Rule[] = [
   ...GRAVE.map(threat),
   // Before anything about health: nobody shoots at you on a hatch, and inside you are safer still.
   { id: 'stunned', keys: ['alt'], rip: true, where: 'foot', text: (m) => (m.titanAhead ? 'It is stunned! Grapple to it now' : 'It is stunned! Get closer and grapple to it'), until: 4, when: (m) => m.stunned },
-  { id: 'closekill', keys: [], danger: true, where: 'foot', text: (m) => (m.soldiers ? 'Health low! Kill a soldier up close to heal' : 'Health low! Take cover until more soldiers come. Close kills heal you'), until: 6, when: (m) => m.healthLow && m.fighting },
+  { id: 'glory', keys: ['melee'], where: 'foot', lead: 'It is flashing!', text: 'Get close and finish it to heal', until: 4, when: (m) => m.dazed },
+  { id: 'glory', keys: [], danger: true, where: 'foot', text: (m) => (m.soldiers ? 'Health low! Shoot a soldier until it flashes, then finish it up close to heal' : 'Health low! Take cover until more soldiers come. Finishing them heals you'), until: 6, when: (m) => m.healthLow && m.fighting },
   ...LESSER.map(threat),
 
   // The fight is won.
@@ -152,13 +154,13 @@ const RULES: readonly Rule[] = [
   { id: 'bossparts', keys: ['fire'], text: 'Shoot its pink parts. Break one and it stops working for a while', shows: 2, when: (m) => m.boss },
   { id: 'soften', keys: ['fire'], where: 'foot', text: 'Shoot it to fill its STUN bar. When that is full, it kneels', until: 2, when: (m) => m.titan },
   { id: 'weakspot', keys: ['fire'], where: 'foot', text: 'Shoot it in the back for double damage', until: 2, shows: 3, when: (m, done) => m.titan && done.soften > 0 },
-  { id: 'standing', keys: ['alt'], rip: true, where: 'foot', text: 'You can also steal it while it stands. It just takes longer to rip', shows: 2, when: (m, done) => m.titanAhead && done.soften > 1 && done.rip > 0 },
 
   // Titans, from inside.
   { id: 'drive', keys: ['fire'], where: 'titan', text: 'This titan is yours now. Shoot everything', shows: 2, when: (m) => m.settled < 9 },
   { ...EJECT, until: 4 },
+  { id: 'prime', keys: ['code'], hold: true, where: 'titan', text: 'and type the arrows to eject. The blast stuns that titan, so you can steal it next', shows: 3, when: (m) => m.rival && m.settled > 9 },
   { id: 'stomp', keys: ['jump'], where: 'titan', text: 'Stomp the soldiers around your feet', until: 3, shows: 4, when: (m) => m.soldiersUnderfoot },
-  { id: 'arms', keys: ['arms'], where: 'titan', text: (m) => `Fire your boss arm: ${m.arms}`, until: 4, when: (m) => !!m.arms && m.fighting },
+  { id: 'arms', keys: ['melee'], where: 'titan', text: (m) => `Fire your boss arm: ${m.arms}`, until: 4, when: (m) => !!m.arms && m.fighting },
   { id: 'power', keys: ['alt'], where: 'titan', text: (m) => `This titan's power: ${m.power.toLowerCase()}`, until: 3, shows: 4, when: (m) => m.powerReady && m.fighting && m.settled > 5 },
   { id: 'code', keys: ['code'], hold: true, where: 'titan', text: 'and type the eject code. It fires the ult, wrecks this titan and throws you out', until: 1, shows: 4, when: (m) => m.settled > 9 && m.fighting && !m.typing },
 

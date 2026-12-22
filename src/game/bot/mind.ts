@@ -52,7 +52,7 @@ export class Mind {
     if (w !== this.world) this.arrive(w);
     this.eyes.watch(w, events, yaw);
     // A tap is asked for once; the hands remember it.
-    want.grapple = want.dash = want.hop = want.reload = want.swap = false;
+    want.grapple = want.dash = want.hop = want.reload = want.swap = want.melee = false;
     const { mode, pilot } = w.player;
     if (w.tick % THINK === 0) {
       want.fire = want.jump = want.slide = want.use = want.arms = false;
@@ -86,16 +86,19 @@ export class Mind {
 
     if (def?.mag && !gun.reloadUntil && (gun.ammo <= 0 || gun.ammo < def.mag * 0.4 && !seen.some((s) => s.inView))) want.reload = true;
 
-    const prize = this.kind === 'foot' ? null : this.pickPrize(seen, w);
+    const prize = this.kind === 'foot' ? null : this.pickPrize(seen, w), ready = !!prize?.kneeling;
     const eager = this.kind === 'titan' || !pilot.grounded && p.gravity < 20 || prize?.kneeling || w.tick - this.onFootSince > ticks(skill.hesitates);
     const lying = this.kind !== 'titan' && lies(w) && seen.some((s) => s.kind === 'boss');
-    if (prize && eager && !lying && !(hurt < 0.3 && skill.picks > 0.5 && prize.range > GRAPPLE_REACH)) {
+    if (ready && eager && !lying && !(hurt < 0.3 && skill.picks > 0.5 && prize.range > GRAPPLE_REACH)) {
       this.target = prize;
       this.steal(w, prize, yaw, pitch);
       return;
     }
 
-    const foe = this.pickFoe(seen, hurt, lying);
+    if (this.finish(w, seen, hurt, yaw, pitch)) return;
+
+    // It has to be stunned first. Nobody hurt goes picking that fight.
+    const foe = prize && eager && !lying && hurt > 0.6 ? prize : this.pickFoe(seen, hurt, lying);
     this.target = foe;
     if (!foe) { this.wander(w); return; }
     if (this.board(w, this.findMark(w, foe), foe, yaw, pitch)) return;
@@ -106,13 +109,29 @@ export class Mind {
     if (!foe.inView || foe.range > best) this.go(w, foe);
     else this.circle(w, foe, foe.range < (boss ? 18 : near) && (boss || !closeIn) ? -1 : 0);
     this.dodge(w);
-    if (this.kind === 'titan') return;
-
+    // Somebody at arm's length: a fist is quicker than turning the gun on them.
+    if (foe.range < 2.8 && foe.kind !== 'titan' && !boss && rng.next() < skill.tricks * 0.6) want.melee = true;
     // Its bulk is in plain sight, but shooting at armour is a waste while something glows.
     this.shoot(w, foe, yaw, pitch, boss ? this.mark !== null || !lying : foe.inView);
     // Empty in front of somebody: the other gun is quicker than a reload.
     if (p.guns.length > 1 && gun?.reloadUntil > w.tick + 20 && !p.guns[1 - p.hand].reloadUntil && p.guns[1 - p.hand].ammo > 0 && rng.next() < skill.tricks * 0.5) want.swap = true;
     if (pilot.grounded && rng.next() < 0.03 + skill.dodges * 0.05) want.hop = true;
+  }
+
+  /** Somebody is flashing: go and finish them, on the grapple if they are not right here. */
+  private finish(w: World, seen: readonly Seen[], hurt: number, yaw: number, pitch: number): boolean {
+    const { want, skill } = this, { player: p } = w, worth = (12 + (1 - hurt) * 20) * (0.4 + skill.tricks * 0.6);
+    if (hurt > 0.9) return false;
+    let prey: Seen | null = null;
+    for (const s of seen) if (s.dazed && s.range < worth && (!prey || s.range < prey.range)) prey = s;
+    if (!prey) return false;
+    this.target = prey;
+    this.aim(w, prey, false);
+    const off = Math.hypot(wrap(want.yaw - yaw), want.pitch - pitch);
+    if (prey.range < 5.5 || p.mode.k === 'hooked') want.melee = off < 0.7;
+    else if (off < 0.8 / prey.range + 0.06 && w.tick >= p.hookReadyAt && p.mode.k === 'foot') want.grapple = true;
+    this.go(w, prey);
+    return true;
   }
 
   /** Pull the trigger once the aim is close enough. */
@@ -132,7 +151,8 @@ export class Mind {
     for (const s of seen) {
       let cost = s.range * (s.inView ? 1 : 2.5);
       if (s.kind === 'titan') cost = cost * 1.5 + 25 + (hurt < 0.5 ? 60 : 0);
-      if (s.kind === 'boss') cost = lying ? 0 : cost * 0.5 + 12;
+      // Even with its heart open: nobody nearly dead keeps at it with a soldier about to heal from.
+      if (s.kind === 'boss') cost = lying && hurt > 0.45 ? 0 : cost * 0.5 + (hurt > 0.45 ? 12 : 60);
       if (s.kind === 'drone' || s.def === 'climber') cost *= 0.8;
       if ((s.def === 'sniper' || s.def === 'rocket') && this.skill.picks) cost *= 0.75;
       if (s.id === this.target?.id) cost *= 0.7;
@@ -146,7 +166,7 @@ export class Mind {
     let best: Seen | null = null, least = Infinity;
     for (const s of seen) {
       if (s.kind !== 'titan') continue;
-      const cost = s.range * (s.kneeling ? 0.5 : 1) + (s.doomed ? 25 : 0) + (s.elite ? 15 * (1 - this.skill.picks) : 0) + (s.id === this.target?.id ? -8 : 0);
+      const cost = s.range * (s.kneeling ? 0.3 : 1) + (s.doomed ? 25 : 0) + (s.elite ? 15 * (1 - this.skill.picks) : 0) + (s.id === this.target?.id ? -8 : 0);
       if (cost < least) { least = cost; best = s; }
     }
     return best && w.player.own.avoid?.id === best.id && w.tick < w.player.own.avoidUntil ? null : best;
@@ -179,7 +199,7 @@ export class Mind {
     // Titans first, then soldiers underfoot, then anyone else.
     let foe: Seen | null = null, least = Infinity, next: Seen | null = null;
     for (const s of seen) {
-      if (s.kind === 'titan' && !s.doomed && (!next || s.range < next.range)) next = s;
+      if (s.kind === 'titan' && !s.doomed && (!next || (s.kneeling === next.kneeling ? s.range < next.range : s.kneeling))) next = s;
       const cost = s.range * (s.inView ? 1 : 2) * (s.kind === 'boss' ? 0.4 : s.kind === 'titan' ? 0.7 : 1) + (s.doomed ? 60 : 0) - (s.id === this.target?.id ? 6 : 0) - (s.kind === 'boss' && lying ? 500 : 0);
       if (cost < least) { least = cost; foe = s; }
     }
@@ -191,7 +211,7 @@ export class Mind {
     leaving ||= climb;
 
     // Cash it in: the alarm is on, or it is worn down and there is another to jump to.
-    const alarm = t.doomAt !== null, worn = hull < skill.cashesIn && next !== null && next.range < GRAPPLE_REACH;
+    const alarm = t.doomAt !== null, worn = next !== null && next.range < GRAPPLE_REACH && hull < skill.cashesIn;
     if (alarm || worn || typing || leaving) {
       const code = codeOf(t);
       want.letter = code[mode.k === 'titan' ? mode.code?.typed ?? 0 : 0] ?? null;

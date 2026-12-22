@@ -9,6 +9,7 @@ import { dist } from '../core/vec';
 import type { TitanId } from '../core/vocab';
 import { createWorld, hasRoom, type World } from '../core/world';
 import { addTitan } from '../director/arrivals';
+import { standing } from '../director/places';
 import type { Rng } from '../random';
 import { rulesOf } from './modes';
 import { roll } from './rooms';
@@ -19,7 +20,7 @@ const MODE: UpgradeDef = {
   id: 'mode', kind: 'glue', name: 'Mode', text: 'Changes how much damage you take.', action: null, elements: [],
   values: {},
 };
-const modeRule = (taken: number): Owned => ({ ...own(MODE), mods: { taken: { mul: taken } } });
+const modeRule = (taken: number, onFoot: number): Owned => ({ ...own(MODE), mods: { taken: { mul: taken }, 'pilot.taken': { mul: onFoot } } });
 
 export function buildWorld(run: RunState): World {
   const w = createWorld({ seed: roll(run, `world.${run.room}`).int(2 ** 31), arena: layoutArena(Content.arenas.get(run.arena)), hp: run.maxHp });
@@ -29,8 +30,8 @@ export function buildWorld(run: RunState): World {
   player.guns = run.guns.map((id) => newWeapon(id, Content.weapons.get(id).mag));
   player.hand = run.hand;
   syncBuild(w, run);
-  const { taken } = rulesOf(run.mode);
-  if (taken !== 1) player.holder.owned.push(modeRule(taken));
+  const { taken, onFoot } = rulesOf(run.mode);
+  player.holder.owned.push(modeRule(taken, onFoot));
   return w;
 }
 
@@ -52,9 +53,10 @@ export function readBack(w: World, run: RunState): void {
   run.bestChain = Math.max(run.bestChain, w.player.bestChain);
 }
 
+const ELBOW_ROOM = 2.4;
 /**
  * After a boss: a titan that never gets up by itself, waiting by the biome gate, so you
- * wear the part you just tore off on the way out.
+ * wear the part you just tore off on the way out. The boss's wreck may lie on the nearest spot, so it needs one with room to walk away.
  */
 export function dropPrize(w: World, titans: readonly TitanId[], rng: Rng): void {
   // The director clears the field for as long as there is a boss to answer to. Finish that here, so what comes next is left alone.
@@ -62,7 +64,7 @@ export function dropPrize(w: World, titans: readonly TitanId[], rng: Rng): void 
   settle(w);
   const fight = w.fight;
   fight.bossId = null;
-  const gate = w.arena.doors[0]?.at ?? w.player.pilot.pos, id = rng.pick(titans), at = [...w.arena.spawns.titan].sort((a, b) => dist(a, gate) - dist(b, gate))[0];
+  const gate = w.arena.doors[0]?.at ?? w.player.pilot.pos, id = rng.pick(titans), at = w.arena.spawns.titan.filter((p) => standing(w.solids, p, ELBOW_ROOM, 6)).sort((a, b) => dist(a, gate) - dist(b, gate))[0];
   if (!id || !at || !hasRoom(w, 'titan')) return;
   addTitan(w, fight, id, at, false).kneelUntil = Infinity;
 }

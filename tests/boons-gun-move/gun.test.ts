@@ -40,7 +40,7 @@ describe('Pilot Light (gun.fire)', () => {
     expect(beside.status.size).toBe(0);
     const slow = soldier(w, 30, 0, 12), near = soldier(w, 30, 2);
     shoot(w, slow);
-    pass(w, 2);
+    pass(w, 4);
     expect([slow.alive, near.status.size]).toEqual([false, 0]);
   });
 });

@@ -27,7 +27,7 @@ export interface Settings {
 export const DEFAULT_KEYS: Keys = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD',
   fire: 'Mouse0', alt: 'Mouse2', jump: 'Space', dash: 'ShiftLeft', slide: 'KeyC', use: 'KeyE',
-  code: 'KeyQ', reload: 'KeyR', swap: 'Wheel', arms: 'KeyF',
+  code: 'KeyQ', reload: 'KeyR', swap: 'Wheel', melee: 'KeyF',
 };
 export const defaultSettings = (): Settings => ({
   sensitivity: 1, invertY: false, fov: 95, shake: 1, flashes: 'full',
@@ -38,7 +38,7 @@ export const defaultSettings = (): Settings => ({
 export const KEY_ACTIONS: readonly { id: KeyAction; name: string }[] = [
   { id: 'forward', name: 'Move forward' }, { id: 'back', name: 'Move back' }, { id: 'left', name: 'Move left' }, { id: 'right', name: 'Move right' },
   { id: 'fire', name: 'Shoot' }, { id: 'alt', name: 'Grapple / titan power' }, { id: 'jump', name: 'Jump / titan stomp' }, { id: 'dash', name: 'Dash' },
-  { id: 'slide', name: 'Slide' }, { id: 'use', name: 'Rip, open, climb out' }, { id: 'code', name: 'Hold to type the eject code' }, { id: 'arms', name: 'Fire boss arms' },
+  { id: 'slide', name: 'Slide' }, { id: 'use', name: 'Rip, open, climb out' }, { id: 'code', name: 'Hold to type the eject code' }, { id: 'melee', name: 'Melee / titan boss arms' },
   { id: 'reload', name: 'Reload' }, { id: 'swap', name: 'Swap weapon' },
 ];
 

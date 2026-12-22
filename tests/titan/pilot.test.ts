@@ -157,13 +157,13 @@ describe('wits', () => {
     expect(dodged).toBeLessThan(26);
     expect(vented).toBe(0);
   });
-  it('one with no hull left stops shooting and comes to you', () => {
-    const w = dock(1), t = spawnTitan(w, 'minigun', vec(-10, 0, -8)), far = flatGap(t, w.player.pilot);
+  it('one with no hull left goes down on its knee and stops shooting', () => {
+    const w = dock(1), t = spawnTitan(w, 'minigun', vec(-10, 0, -8));
     w.player.pilot.maxHp = w.player.pilot.hp = 1e6;
     run(w, 1);
     strike(w, w.player.holder, t, 1e5, { action: 'eject' });
     expect(run(w, 4).filter((e) => e.t === 'fired' && e.by === t.id)).toEqual([]);
-    expect(flatGap(t, w.player.pilot)).toBeLessThan(far - 3);
+    expect(t.kneelUntil).toBeGreaterThan(w.tick);
   });
   it('nobody shoots at a pilot hanging on a hatch, and the titan itself thrashes', () => {
     const w = dock(6), t = spawnTitan(w, 'minigun', vec(-10, 0, -8)), other = spawnTitan(w, 'minigun', vec(20, 0, 20));
@@ -171,8 +171,8 @@ describe('wits', () => {
     const { pilot } = w.player;
     pilot.maxHp = pilot.hp = 1e6;
     w.player.mode = { k: 'latched', titan: t, rip: 0, need: 9999, sure: false };
-    run(w, 0.3);
-    const yaw = new Set<number>(), events = run(w, 3, () => { yaw.add(Math.round(t.yaw * 10)); });
+    run(w, 0.1);
+    const yaw = new Set<number>(), events = run(w, 0.25, () => { yaw.add(Math.round(t.yaw * 100)); });
     expect(w.player.mode.k).toBe('latched');
     expect(events.filter((e) => e.t === 'fired' && (e.by === t.id || e.by === other.id))).toEqual([]);
     expect(yaw.size).toBeGreaterThan(4);

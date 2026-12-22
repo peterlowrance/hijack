@@ -19,7 +19,7 @@ export interface AudioEvent {
   def?: string; source?: string | null; action?: string | null; aim?: Point; seconds?: number;
   /** For 'hatch' being ripped: how long the pull is. */
   ticks?: number;
-  lastInMag?: boolean; deflected?: boolean; strike?: number;
+  lastInMag?: boolean; glory?: boolean; deflected?: boolean; strike?: number;
 }
 
 export interface AudioWorld {
@@ -149,6 +149,7 @@ export class AudioCues {
         if (drone) { a.stopLoop(drone.key); this.drones.delete(e.target!); }
         if (mine(e.target)) break; // 'mode' to dead and 'ult' speak for the player.
         const at = e.at;
+        if (e.source === 'glory') a.play('crunch');
         if (e.frozen) a.play('shatter', { at });
         if (e.kind === 'titan' || e.kind === 'boss') a.play('big_explosion', { at });
         else if (e.kind === 'drone') a.play('e_die_drone', { at });
@@ -181,6 +182,8 @@ export class AudioCues {
       case 'kneel': a.play('kneel', { at: where(e.titan) }); break;
       case 'doomed': if (mine(e.titan)) a.play('doomed'); else a.play('kneel', { at: where(e.titan) }); break;
       case 'mode':
+        // It heaves you off: the hatch slams, then you are in the air.
+        if (e.from === 'latched' && e.to === 'foot') a.play('servo');
         if (e.to === 'latched') { a.play('grapple_attach'); a.play('land_titan', { gain: 0.7, pitch: 1.25 }); }
         if (e.to === 'titan' && e.from === 'boarding') a.play('seated');
         if (e.to === 'dead') { a.stopAll(); this.held.clear(); this.timed.clear(); a.play('death'); }
@@ -213,6 +216,9 @@ export class AudioCues {
         break;
       case 'eject': a.play('eject'); break;
       case 'dry': a.play('dry'); break;
+      case 'melee': a.play('dash', { pitch: e.glory ? 0.8 : 1.3, gain: 0.7 }); break;
+      case 'dazed': a.play('kneel', { at: where(e.who), pitch: 1.9, gain: 0.6 }); break;
+      case 'shrugged': a.play('land_titan', { pitch: 1.2 }); a.play('hurt', { gain: 0.5 }); break;
       case 'grappleMiss': a.play('dry', { pitch: 1.4 }); break;
       case 'revived': a.play('heal', { pitch: 0.7 }); break;
       case 'bossPart': if (e.stage === 'broken') a.play('explosion', { at: e.at }); break;

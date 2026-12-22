@@ -82,7 +82,6 @@ function think(s: Scene, t: Actor, ridden: boolean): void {
   watchOwnShots(w, t, m);
   if (ridden) return buck(w, t, m);
   if (m.phase === 'ridden') enter(w, m, 'rest', ticks(0.5));
-  if (t.doomAt !== null) return stagger(s, t, m);
 
   const range = Math.hypot(chest.x - t.pos.x, chest.z - t.pos.z), heavy = isHeavy(def);
   decide(s, t, m, def, skill, { range, sees, heavy });
@@ -408,7 +407,7 @@ function clearSide(s: Scene, t: Actor, m: TitanMind): void {
 
 // ---------- in trouble ----------
 
-/** Someone is on the hatch. It thrashes about, and `hard` is an elite's one real go at throwing them off its back. */
+/** Someone is on the hatch. It thrashes about, and `hard` is the heave that throws them off. */
 function buck(w: World, t: Actor, m: TitanMind): void {
   const r = t.titan, i = t.intent, hard = w.tick < w.player.buckUntil;
   if (m.phase !== 'ridden') {
@@ -419,7 +418,7 @@ function buck(w: World, t: Actor, m: TitanMind): void {
     w.timers = w.timers.filter((o) => o.owner !== t.holder);
     t.tow = null;
   }
-  if (hard && t.act.id !== 'shake') t.act = { id: 'shake', at: w.tick, ticks: w.player.buckUntil - w.tick };
+  if (hard && t.act.id !== 'shake') t.act = { id: 'shake', at: w.tick, ticks: w.player.buckUntil - w.tick + ticks(0.5) };
   const age = (w.tick - m.since) * DT, way = r.legYaw + Math.sin(age * 2.1) * 1.2;
   i.yaw += Math.cos(age * (hard ? 9 : 5)) * (hard ? 3.4 : 1.4) * DT;
   i.pitch *= 0.95;
@@ -427,18 +426,4 @@ function buck(w: World, t: Actor, m: TitanMind): void {
   // With its face to a wall it backs away, or you would be ripping the hatch from inside the wall.
   const ahead = forward(t.yaw);
   if (w.solids.ray(middle(t), ahead, t.radius + ELBOW_ROOM)) { i.moveX = -ahead.x; i.moveZ = -ahead.z; }
-}
-
-/** No hull left. It reels towards you, firing at nothing in particular, and never dodges: last chance to take it. */
-function stagger(s: Scene, t: Actor, m: TitanMind): void {
-  const { w, target, nav } = s, i = t.intent, age = (w.tick - m.since) * DT;
-  if (m.phase !== 'vent') { enter(w, m, 'vent', 0); uncharge(t); t.act = { id: 'reel', at: w.tick, ticks: Math.max(1, t.doomAt - w.tick) }; }
-  if (Math.hypot(target.pos.x - t.pos.x, target.pos.z - t.pos.z) > 9) {
-    nav.toward(t.pos, target.pos, scratch);
-    const sway = Math.sin(age * 2.6) * 0.7, c = Math.cos(sway), n = Math.sin(sway);
-    i.moveX = (scratch.x * c - scratch.z * n) * 0.45; i.moveZ = (scratch.z * c + scratch.x * n) * 0.45;
-  }
-  const want = yawOf({ x: m.seen.x - t.pos.x, y: 0, z: m.seen.z - t.pos.z }) + Math.sin(age * 3.1) * 0.35;
-  i.yaw += Math.max(-1, Math.min(1, wrap(want - i.yaw) * 6)) * DT;
-  i.pitch += (pitchOf({ x: 1, y: -0.1, z: 0 }) - i.pitch) * 0.05;
 }

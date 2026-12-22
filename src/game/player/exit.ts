@@ -3,9 +3,10 @@ import { destroy, strike } from '../core/damage';
 import { leaveTitan, newHolder } from '../core/holder';
 import { stat } from '../core/stats';
 import { plan, tell } from '../core/triggers';
-import { ticks } from '../core/tuning';
+import { stun } from '../core/stun';
+import { ticks, TUNING } from '../core/tuning';
 import type { Actor } from '../core/types';
-import { copy, vec, type Vec } from '../core/vec';
+import { copy, dist, vec, type Vec } from '../core/vec';
 import { Verbs } from '../core/verbs';
 import { out, type World } from '../core/world';
 import type { BlowAction } from '../core/vocab';
@@ -27,6 +28,8 @@ export function eject(w: World, t: Actor): void {
   show(w, 'eject', P.launchSafe);
   out(w, { t: 'eject', at: copy(pilot.pos), vel: copy(pilot.vel) });
   tell(w, holder, 'eject', { at, fuse: e.fuse });
+  // The shock of it brings the next one to its knees while you are in the air.
+  for (const a of w.actors) if (a.kind === 'titan' && a.alive && a.team !== pilot.team && a !== t && dist(a.pos, at) <= P.ejectStun) stun(w, a, w.tick + ticks(stat(holder, 'stun.seconds', TUNING.kneelSeconds)));
   // Nothing may take the wreck away before its own explosion.
   t.doomAt = null;
   t.safeUntil = w.tick + ticks(e.fuse) + 1;
@@ -80,7 +83,7 @@ const smallBlast = (w: World, at: Vec): void => {
 
 /** Hurt by the world, not by anyone. Never the last bit of health. */
 export function hurtPilot(w: World, amount: number): void {
-  const { pilot, holder } = w.player, most = Math.max(0, pilot.hp - 1) / stat(holder, 'taken');
+  const { pilot, holder } = w.player, most = Math.max(0, pilot.hp - 1) / (stat(holder, 'taken') * stat(holder, 'pilot.taken'));
   if (most <= 0) return;
   strike(w, { ...newHolder(pilot, false), team: 'enemy' }, pilot, Math.min(amount, most), { proc: 0 });
 }
