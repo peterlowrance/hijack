@@ -19,7 +19,7 @@ export interface Settings {
   /** Same names as the sound engine's buses, 0..1. */
   volume: { music: number; sfx: number; voice: number };
   subtitles: boolean;
-  /** Share of the window's own resolution. */
+  /** Share of the window's own resolution, which counts as 1080p at most. */
   renderScale: number;
   keys: Keys;
 }

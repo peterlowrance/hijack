@@ -30,6 +30,8 @@ export interface ViewSettings {
 
 /** Point lights that effects take turns using. With the sun, and the cockpit's two, that makes six, and the number never changes. */
 const EFFECT_LIGHTS = 3;
+/** Never draws more pixels than a 1080p screen has: a 4K screen would ask for four times the work. The HUD is HTML and stays sharp. */
+const MOST_PIXELS = 1920 * 1080;
 /** Metres in front of the eye inside which fire and smoke are gone, and from which on they are whole. A cockpit needs more room than a face. */
 const ROOM = { foot: [2, 7], seated: [6, 16] } as const;
 
@@ -196,7 +198,7 @@ export class View {
 
   resize(): void {
     const { innerWidth: w, innerHeight: h } = window;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5) * this.sharpness);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, Math.sqrt(MOST_PIXELS / Math.max(1, w * h))) * this.sharpness);
     this.renderer.setSize(w, h);
     this.rig.camera.aspect = w / Math.max(1, h);
     this.rig.camera.updateProjectionMatrix();
