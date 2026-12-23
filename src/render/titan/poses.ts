@@ -35,6 +35,9 @@ export const AIM_UPPER: Dir = [0.3, -0.87, -0.39];
 
 export const BLOCK = pose([-0.8, -0.26, 0.54], [-0.08, -0.99, 0.1], -1.55);
 
+/** Clawing at somebody on its own hatch: drawn back, high and wide, and across its chest. */
+export const DRAWN = pose([0.86, 0.12, 0.5], [0.28, 0.72, 0.64]), CLAW = pose([0.42, -0.24, 0.88], [-0.78, 0.2, 0.6]);
+
 /** One moment of a keyed action. Body numbers are scaled by `w`. */
 export interface Key {
   /** 0..1 through the action. */

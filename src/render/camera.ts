@@ -3,6 +3,7 @@ import type { SimEvent } from '../game/core/events';
 import type { Finisher } from '../game/core/vocab';
 import type { WorldView } from '../game/core/world';
 import type { Climb } from '../game/player/state';
+import { timeLeft } from '../game/player/lock';
 import { PILOT } from '../game/player/tuning';
 import { Spring } from './firstperson/rig';
 import { between, clamp01, ease, inside, LedgeEase, playerBody, smooth, wrap, type Body, type Frame } from './part';
@@ -25,6 +26,9 @@ const SHOVE: Record<string, readonly [up: number, out: number]> = {
 const SNAP = 16, MOST_SNAP = 90;
 /** Further than this is a teleport, and gliding through walls would look broken. */
 const TELEPORT = 14;
+
+/** Metres under the middle of the hatch at which the eye looks while a password is typed. */
+const LOW = 0.3;
 
 const feet = new THREE.Vector3();
 
@@ -54,6 +58,12 @@ export class CameraRig {
   private readonly prey = new THREE.Vector3();
   private readonly scrap = new THREE.Vector3();
   private fixed = 0;
+  /** From the hatch to the eye while a titan fights to shake you off: it trails behind the titan, and the less shaking you asked for the further. */
+  private readonly hang = new THREE.Vector3();
+  private hanging = false;
+  private lower = 0;
+  /** How far that titan leans to the side, set by the view. */
+  tilt = 0;
   /** Where the mouse pointed before the climb in: by then it points out of the window already. */
   private readonly before = { yaw: 0, pitch: 0 };
   private readonly last = new THREE.Vector3();
@@ -173,6 +183,12 @@ export class CameraRig {
         break;
       // Off its back and head over heels: a jolt, a long roll and the ground coming up.
       case 'shrugged': this.roll.v += 6.5; this.pitchKick.v += 4.5; this.yawKick.v -= 2.5; this.wide.v += 160; this.dip.v += 4; this.addTrauma(0.9); break;
+      // Every right key makes it jerk; the last one throws the padlock in your face.
+      case 'password':
+        if (ev.stage === 'key') { this.pitchKick.v += 0.9; this.addTrauma(0.2); }
+        else if (ev.stage === 'open') { this.pitchKick.v += 2; this.wide.v += 90; this.addTrauma(0.5); }
+        else if (ev.stage === 'late') { this.yawKick.v += 4; this.wide.v += 120; }
+        break;
       case 'partRipped': this.pitchKick.v += 2.8; this.addTrauma(0.7); break;
       case 'eject':
         this.pitchKick.v -= 3.4;
@@ -202,6 +218,16 @@ export class CameraRig {
     else this.target.set(midX + (end.x - midX) * k, midY + (end.y - midY) * k + hop, midZ + (end.z - midZ) * k);
   }
 
+  /** Always in front of the hatch, wherever that swings, but turning with it only as much as the setting allows. */
+  private trail(dt: number): void {
+    const { hang, target, sight } = this, far = this.scrap.subVectors(target, sight).length();
+    if (!this.hanging) { this.hanging = true; this.lower = 0; hang.copy(this.scrap); }
+    // A little down, so that the padlock is in the picture over the arrows and not behind them.
+    sight.y -= LOW * Math.min(1, this.lower += dt / 0.25);
+    hang.lerp(this.scrap, 1 - Math.exp(-(0.8 + 5.2 * this.shake) * dt)).setLength(far);
+    target.copy(sight).add(hang);
+  }
+
   /** The view goes with the blow. */
   private finish(move: Finisher | undefined): void {
     this.addTrauma(0.45);
@@ -229,6 +255,8 @@ export class CameraRig {
     const robbed = !within && !climbs && (mode.k === 'latched' || mode.k === 'boarding') ? (mode.titan as Body) : null;
     // In front of the hatch as it is drawn, on its knees or not, and then in through it.
     const watching = robbed !== null && this.stand(robbed.id, 0.35 * smooth(clamp01((age - LEAN_IN) / (PILOT.seatAt - LEAN_IN))), this.target, this.sight);
+    const fought = watching && mode.k === 'latched' && !!mode.lock;
+    if (fought) this.trail(dt); else this.hanging = false;
     if (watching) {
       between(robbed, alpha, feet);
       this.target.add(feet); this.sight.add(feet);
@@ -272,7 +300,7 @@ export class CameraRig {
       pos.addScaledVector(this.glide, left);
     }
     this.last.copy(pos);
-    this.fixed = within ? 0 : ease(this.fixed, climbs || watching && (mode.k !== 'latched' || mode.rip > 0 || player.buckUntil > 0) ? 1 : 0, 18, dt);
+    this.fixed = within ? 0 : ease(this.fixed, climbs || watching && (mode.k !== 'latched' || mode.rip > 0 || !!mode.lock || player.buckUntil > 0) ? 1 : 0, 18, dt);
     if (mode.k !== 'boarding' || within) { this.before.yaw = look.yaw; this.before.pitch = look.pitch; }
     let { yaw, pitch } = this.before;
     if (this.fixed > 0.001 && (watching || climbs)) {
@@ -296,7 +324,8 @@ export class CameraRig {
 
     // Hands straining at a hatch, or an ult building up, shake for as long as they last.
     const pull = mode.k === 'latched' || mode.k === 'ripPart' ? clamp01(mode.rip / Math.max(1, mode.need)) : 0;
-    const strain = Math.max(pull * 0.45, mode.k === 'ult' ? clamp01((w.tick - mode.since) / 40) * 0.7 : 0, w.tick < player.buckUntil ? 0.35 + 0.6 * clamp01(1 - (player.buckUntil - w.tick) / PILOT.buckTicks) : 0);
+    const lock = mode.k === 'latched' && mode.lock && mode.lock.openAt === null ? 0.12 + 0.3 * (1 - timeLeft(mode.lock, w.tick, alpha)) ** 2 : 0;
+    const strain = Math.max(pull * 0.45, lock, mode.k === 'ult' ? clamp01((w.tick - mode.since) / 40) * 0.7 : 0, w.tick < player.buckUntil ? 0.35 + 0.6 * clamp01(1 - (player.buckUntil - w.tick) / PILOT.buckTicks) : 0);
     const shaking = Math.max(this.trauma, strain, this.rumble) ** 2 * this.shake;
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
     const t = this.clock, wave = (a: number, b: number) => Math.sin(t * a) * 0.6 + Math.sin(t * b + 1.7) * 0.4;
@@ -324,7 +353,7 @@ export class CameraRig {
     this.camera.rotation.set(
       THREE.MathUtils.clamp(pitch + up + pull * 0.1 + wave(47, 71) * 0.035 * shaking, -1.55, 1.55),
       yaw + turn + wave(41, 67) * 0.035 * shaking,
-      roll + wave(33, 59) * 0.05 * shaking,
+      roll + (fought ? this.tilt * 0.8 * this.shake : 0) + wave(33, 59) * 0.05 * shaking,
     );
 
     // The faster, the wider. Slow motion narrows it, so aiming in the air feels like taking a breath.

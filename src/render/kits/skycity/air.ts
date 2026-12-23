@@ -11,12 +11,15 @@ import type { Xyz } from '../types';
 
 /** Metres below the lowest deck, and how far out it goes. The camera sees 420 m. */
 const LEVEL = -50, RADIUS = 320;
+/** For a place that travels: where the player is, and how many metres it has gone towards +x. Whoever sets it puts it back to 0. */
+export const AIR = { value: new THREE.Vector2() };
 const RINGS = 46, STEPS = 128;
 /** Which part of the mesh a corner belongs to. */
 const SEA = 0, STORM = 1, BOLT = 2;
 
 const common = /* glsl */ `
 uniform float uTime;
+uniform vec2 uGone; // where its middle is, and how far it has gone past
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -25,7 +28,7 @@ float noise(vec2 p) {
 }
 // Round heads with sharp valleys between them.
 float puff(vec2 p) { float n = noise(p) * 2.0 - 1.0; return 1.0 - abs(n); }
-vec2 drift(vec2 p) { return p + uTime * vec2(-2.6, 1.1); }
+vec2 drift(vec2 p) { return p + uTime * vec2(-2.6, 1.1) + vec2(uGone.y, 0.0); }
 /** Height of the cloud tops, 0..1, large shapes only. */
 float heaps(vec2 p) { return noise(p * 0.011) * 0.55 + puff(p * 0.027 + 9.0) * 0.45; }
 /** When storm cell k last struck: 1 at the strike, 0 for most of the time. */
@@ -42,8 +45,9 @@ varying vec3 vKind;
 ${common}
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
+  w.x += uGone.x;
   if (aKind.x < 0.5) {
-    float r = length(w.xz) / ${RADIUS.toFixed(1)};
+    float r = length(position.xz) / ${RADIUS.toFixed(1)};
     // The far rim climbs to the horizon, so the sea never ends in a line.
     w.y += heaps(drift(w.xz)) * mix(15.0, 34.0, r * r) + 26.0 * r * r * r;
   } else if (aKind.x > 1.5) {
@@ -154,7 +158,7 @@ export function cloudSea(size: Xyz): THREE.Mesh<THREE.BufferGeometry, THREE.Shad
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     name: 'skycity-air', glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: fragment, side: THREE.DoubleSide,
     uniforms: {
-      uTime: shared.time, uPixel: shared.pixel, uDotSize: shared.dotSize,
+      uTime: shared.time, uGone: AIR, uPixel: shared.pixel, uDotSize: shared.dotSize,
       uZenith: shared.zenith, uMiddle: shared.middle, uHorizon: shared.horizon, uCloud: shared.cloud, uDeep: shared.zenith,
     },
   }));

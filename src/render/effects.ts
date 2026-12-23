@@ -7,7 +7,7 @@ import { FX_COLORS, type Fx } from './fx';
 import { ELEMENT_COLORS } from './ink';
 import { ROAR, sincePower } from './front';
 import { lookOut } from './throws';
-import { WEAR } from './titan';
+import { GOLD_LIGHT, WEAR } from './titan';
 import { between, findBody, floorUnder, inside, playerBody, type Barrel, type Body, type Frame, type ViewPart } from './part';
 
 /** Which element's marks a status floats over a body. Acid borrows fire's licks. */
@@ -126,6 +126,10 @@ export class EffectsView implements ViewPart {
       case 'died': this.died(ev, w); break;
       case 'kneel': if (this.chest(ev.titan, p)) { fx.sparks(p, UP, 18, FX_COLORS.gun, 12); fx.smoke(p, 1.6, 4); } break;
       case 'shrugged': if (this.chest(ev.titan, p)) { fx.sparks(p, UP, 26, FX_COLORS.gun, 14); fx.smoke(p, 1.8, 5); } break;
+      case 'password':
+        if (ev.stage === 'open') { fx.screen.impact(GOLD_LIGHT, 0.16); if (this.chest(ev.titan, p)) fx.sparks(p, UP, 24, GOLD_LIGHT, 13); }
+        else if (ev.stage === 'key' && this.chest(ev.titan, p)) fx.sparks(p, UP, 6, GOLD_LIGHT, 8);
+        break;
       case 'doomed': if (this.chest(ev.titan, p)) fx.explosion(p, 1.6, FX_COLORS.explosion, floorUnder(w, p.x, p.y, p.z)); break;
       case 'propBroken': fx.dust(this.ground(ev.at, w), 1.3, 8); break;
       case 'hatch':

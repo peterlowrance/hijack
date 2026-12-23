@@ -11,6 +11,8 @@ import { add, copy, dist, lerp, scale, set, sub, turn, vec, type Vec } from '../
 import { out, type World } from '../core/world';
 import { Btn, type InputFrame } from '../input';
 import { callOff } from '../titan/body';
+import { isElite } from '../titan/spawn';
+import { reward, startLock, typeLock } from './lock';
 import { jumped, refill, setMode, show, toFoot } from './mode';
 import { forget, pressed, take } from './press';
 import type { Climb, PlayerMode } from './state';
@@ -136,7 +138,14 @@ export function stepLatched(w: World, f: InputFrame): void {
     return;
   }
   p.buckUntil = 0;
-  const tapped = take(w, Btn.use, P.jumpBuffer);
+  if (isElite(t) && !m.lock?.openAt) {
+    forget(w, Btn.use);                                // nothing to rip before the password is in
+    const done = typeLock(w, f, t, (m.lock ??= startLock(w, t)));
+    if (done === 'late') throwOff(w, t, P.lateThrow);
+    if (done !== 'open') return;
+    m.sure = false;
+  }
+  const tapped = take(w, Btn.use, P.jumpBuffer) || !!m.lock;
   if (!m.sure && !tapped && !(f.held & Btn.use)) return;   // letting go only pauses it
   if (!m.sure) seize(w, t, m);
   if (m.rip === 0) {
@@ -180,11 +189,13 @@ function kickClear(w: World, t: Actor): void {
   toFoot(w);
 }
 
-/** It is still up, and it shakes you off its back. */
-function throwOff(w: World, t: Actor): void {
+/** It is still up, or you were too slow, and it shakes you off its back. */
+function throwOff(w: World, t: Actor, hard = 1): void {
   const { player: p } = w, { pilot: b, own } = p, away = offTheWall(w, t) ? -1 : 1;
-  b.vel = add(add(t.vel, outward(t), P.buckOut * away), vec(0, P.buckUp));
+  b.vel = add(add(t.vel, outward(t), P.buckOut * hard * away), vec(0, P.buckUp * hard));
   p.buckUntil = 0;
+  // One about to blow waits until you are clear of it.
+  if (t.doomAt !== null) t.doomAt = Math.max(t.doomAt, w.tick + P.tossTicks);
   own.avoid = t; own.avoidUntil = w.tick + P.buckRest;
   show(w, 'tossed', P.tossTicks);
   out(w, { t: 'shrugged', titan: t.id });
@@ -193,6 +204,7 @@ function throwOff(w: World, t: Actor): void {
 
 function board(w: World, t: Actor): void {
   const { player: p } = w, { pilot, own } = p;
+  if (p.mode.k === 'latched' && p.mode.lock) reward(w, t);
   t.titan.hatch = 'open';
   out(w, { t: 'hatch', titan: t.id, stage: 'open' });
   takeTitan(w, t);

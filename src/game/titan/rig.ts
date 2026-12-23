@@ -9,6 +9,8 @@ export interface TitanRig {
   /** Metres walked, turning on the spot included. Footsteps, crushing and the walk cycle all read this one number. */
   stride: number;
   hatch: 'closed' | 'ripping' | 'open';
+  /** What has to be typed to get an elite's hatch open, once somebody has asked. See player/lock.ts. */
+  password: string | null;
   weapon: WeaponState;
   /** One per bolted-on arm, in the order of `arms(body)` in core/use.ts. */
   arms: WeaponState[];
@@ -75,7 +77,7 @@ export const newMind = (): TitanMind => ({
 });
 
 export const newTitanRig = (def: string): TitanRig => ({
-  legYaw: 0, torsoYaw: 0, stride: 0, hatch: 'closed', weapon: newWeapon(def), arms: [],
+  legYaw: 0, torsoYaw: 0, stride: 0, hatch: 'closed', password: null, weapon: newWeapon(def), arms: [],
   dashReadyAt: 0, stompReadyAt: 0, powerReadyAt: 0, braced: false,
   noHeat: 0, stompAt: null, dashUntil: 0, dashDir: vec(),
   awake: false, dashes: 0, dashFrom: vec(), passed: [], slam: false, shuffling: false,

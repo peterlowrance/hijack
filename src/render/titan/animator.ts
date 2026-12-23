@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ACTIONS, AIM_UPPER, BLOCK, REST, type ArmPose, type Dir, type Key, type KeyedAction, type TitanAction } from './poses';
+import { ACTIONS, AIM_UPPER, BLOCK, CLAW, DRAWN, REST, type ArmPose, type Dir, type Key, type KeyedAction, type TitanAction } from './poses';
 import type { Titan } from './titan';
 import type { ArmDef, ArmKind, LegDef } from './types';
 
@@ -146,6 +146,10 @@ export class TitanAnimator {
   lame: number | null = null;
   /** Staggered: down on one knee until cleared. */
   kneeling = false;
+  /** Somebody hangs on its hatch: null, or how desperate it is to be rid of them, 0..1. It shudders, then swings, then stands up and claws at them, then coils to throw. */
+  struggle: number | null = null;
+  /** 1 fights with its whole body, less only moves less. */
+  vigour = 1;
   /** Ground height at a world position. */
   ground: (x: number, z: number) => number = () => 0;
   onEvent: (e: TitanEvent) => void = () => {};
@@ -184,6 +188,13 @@ export class TitanAnimator {
   private kneel = 0;
   private kneelDown = false;
   private guard = 0;
+  /** The fight with whoever is on the hatch: how hard it goes on, where in its swing it is, how far it is up off its knee, and how much a blow has just taken out of it. */
+  private fight = 0;
+  private wrestle = 0;
+  private up = 0;
+  private spent = 0;
+  private buckTime = -1;
+  private readonly heave = { yaw: 0, pitch: 0, roll: 0, x: 0, drop: 0, claw: 0 };
   /** 0..1, how much it limps, and on which leg. */
   private hurt = 0;
   private hurtLeg = 0;
@@ -260,6 +271,11 @@ export class TitanAnimator {
     return this.stompTime >= 0 || this.collapseTime >= 0 || this.kneel > 0.05;
   }
 
+  /** How far the torso is tipped to its left by a fight on its hatch, in radians. */
+  get lean(): number {
+    return this.heave.roll;
+  }
+
   /** The action playing now, or null. */
   get action(): TitanAction | null {
     return this.current;
@@ -332,6 +348,21 @@ export class TitanAnimator {
     pick.from.copy(pick.foot);
   }
 
+  /** Something in it gave way: it jerks, and for a beat it has no strength. */
+  jerk(strength = 1): void {
+    const side = this.wrestle % 2 > 1 ? 1 : -1;
+    this.spent = 1;
+    this.chestPitch.v += 2.6 * strength;
+    this.chestRoll.v += side * 2.4 * strength;
+    this.dip.v -= 2.2 * strength;
+  }
+
+  /** Throws off whoever hangs on it, with everything it has. */
+  buck(): void {
+    this.buckTime = 0;
+    this.dip.v += 3;
+  }
+
   /** Knock the titan along a world direction. Strength 1 is a heavy hit; it catches itself with a step. */
   stagger(direction: THREE.Vector3, strength = 1): void {
     const yaw = this.titan.root.rotation.y;
@@ -370,6 +401,7 @@ export class TitanAnimator {
     this.stepAction(dt);
     this.stepAirborne(dt);
     this.stepLegs(dt);
+    this.stepStruggle(dt);
     this.poseBody(dt);
     this.solveLegs();
     this.poseArms(dt);
@@ -694,8 +726,42 @@ export class TitanAnimator {
 
   // ---------------------------------------------------------------- body
 
+  /** What the fight against whoever is on its hatch does to the pose. */
+  private stepStruggle(dt: number): void {
+    const h = this.heave, on = this.struggle !== null && this.collapseTime < 0, hard = on ? this.struggle : 0;
+    this.spent = Math.max(0, this.spent - dt / 0.45);
+    const might = this.vigour * (1 - 0.8 * smooth(this.spent));
+    this.fight = lerp(this.fight, on ? might : 0, damp(on ? 14 : 5, dt));
+    this.up = lerp(this.up, on ? ramp(hard, 0.52, 0.72) * (0.35 + 0.65 * might) * 0.8 : 0, damp(on ? 9 : 5, dt));
+    h.yaw = h.pitch = h.roll = h.x = h.drop = 0;
+    h.claw = lerp(h.claw, on ? ramp(hard, 0.5, 0.64) * (0.4 + 0.6 * might) : 0, damp(8, dt));
+    if (this.fight > 0.002) {
+      // Faster and wider the less time is left. A slow swing carries the weight, a quick one the anger.
+      this.wrestle += dt * (4.4 + 4.2 * hard);
+      const f = this.fight, beat = this.wrestle, swing = ramp(hard, 0.12, 0.42) * f, coil = ramp(hard, 0.9, 1) * f, tremble = (0.35 + 0.65 * ramp(hard, 0, 0.3)) * f;
+      h.yaw = Math.sin(beat) * 0.5 * swing;
+      h.roll = Math.sin(beat - 0.5) * 0.24 * swing + Math.sin(this.time * 57) * 0.022 * tremble;
+      h.pitch = Math.sin(beat * 2 + 0.6) * 0.1 * swing + Math.sin(this.time * 71) * 0.02 * tremble;
+      h.x = Math.sin(beat - 0.3) * 0.3 * swing + Math.sin(this.time * 63) * 0.02 * tremble;
+      // Gathers itself for the throw.
+      h.yaw = lerp(h.yaw, -0.6, coil);
+      h.pitch = lerp(h.pitch, 0.34, coil);
+      h.drop = 0.4 * coil;
+    }
+    if (this.buckTime >= 0) {
+      const t = (this.buckTime += dt), v = this.vigour, whip = ramp(t, 0, 0.17), back = 1 - ramp(t, 0.42, 1.05);
+      h.yaw += lerp(-0.6, 1.05, whip) * back * v;
+      h.pitch += lerp(0.34, -0.5, whip) * back * v;
+      h.roll += lerp(0, -0.24, whip) * back * v;
+      h.drop += lerp(0.4, -0.12, whip) * back * v;
+      h.claw = Math.max(h.claw, back);
+      this.up = Math.max(this.up, 0.8 * back);
+      if (t > 1.05) this.buckTime = -1;
+    }
+  }
+
   private poseBody(dt: number): void {
-    const { hips, chest, quad } = this;
+    const { hips, chest, quad, heave } = this;
     const { lean } = this.titan.recipe.stance;
     const act = this.actW;
     rootInv.copy(this.titan.root.matrixWorld).invert();
@@ -728,7 +794,7 @@ export class TitanAnimator {
     // Going down is a fall, getting up is a heave.
     const kneelGoal = this.kneeling && this.collapseTime < 0 ? 1 : 0;
     this.kneel = clamp(this.kneel + (kneelGoal ? dt / 0.5 : -dt / 0.9), 0, 1);
-    const knelt = kneelGoal ? this.kneel * this.kneel : smooth(this.kneel);
+    const knelt = (kneelGoal ? this.kneel * this.kneel : smooth(this.kneel)) * (1 - this.up);
     if (this.kneel >= 1 && !this.kneelDown) {
       this.kneelDown = true;
       this.dip.v -= 2;
@@ -760,12 +826,15 @@ export class TitanAnimator {
       this.hipsBase + clamp(bob * 0.32, -0.6, 0.2) - drop - speed * 0.028,
       hipZ + surged + this.local(this.shove, false) * 0.6 + (n && !quad ? clamp(sz / n, -0.5, 0.5) * 0.12 : 0),
     );
-    hips.rotation.set(pitch, 0, roll, 'YXZ');
+    hips.rotation.set(pitch, heave.yaw * 0.25, roll + heave.roll * 0.5, 'YXZ');
     if (knelt > 0) {
       hips.position.y = lerp(hips.position.y, quad ? 1.15 : Math.min(1.78, this.hipsBase * 0.66), knelt);
       hips.rotation.x += knelt * 0.06;
       hips.rotation.z += knelt * (quad ? 0.12 : 0.06);
     }
+
+    hips.position.x += heave.x;
+    hips.position.y -= heave.drop;
 
     // Turn the torso towards the target, up to what the waist allows.
     let yawGoal = 0;
@@ -784,7 +853,7 @@ export class TitanAnimator {
     const twist = n && lifted && !quad ? Math.sign(sx) * 0.045 * Math.min(1, speed) : 0;
     const side = this.working?.s ?? 1;
     const actYaw = act.yaw * act.w * (this.current === 'sweep' || this.current === 'shake' ? 1 : side);
-    chest.rotation.set(cPitch + this.aimPitch * 0.7 + breathe, this.aimYaw + twist + actYaw - this.guard * 0.4, cRoll, 'YXZ');
+    chest.rotation.set(cPitch + this.aimPitch * 0.7 + breathe + heave.pitch, this.aimYaw + twist + actYaw + heave.yaw * 0.75 - this.guard * 0.4, cRoll + heave.roll, 'YXZ');
 
     if (this.collapseTime >= 0) this.poseCollapse(dt);
   }
@@ -828,7 +897,7 @@ export class TitanAnimator {
     const { hips, quad } = this;
     rootInv.copy(this.titan.root.matrixWorld).invert();
     const limp = this.legLimp;
-    const knelt = this.kneeling ? this.kneel * this.kneel : smooth(this.kneel);
+    const knelt = (this.kneeling ? this.kneel * this.kneel : smooth(this.kneel)) * (1 - this.up);
 
     for (const l of this.legs) {
       const a = l.ankle.copy(l.foot).applyMatrix4(rootInv);
@@ -911,7 +980,8 @@ export class TitanAnimator {
     chestM.copy(hips.matrix).multiply(chest.matrix);
     chestQ.setFromRotationMatrix(chestM);
     const dead = this.collapseTime >= 0 ? ramp(this.collapseTime, 0.15, 1.1) : 0;
-    const knelt = smooth(this.kneel);
+    const { claw } = this.heave;
+    const knelt = smooth(this.kneel) * (1 - Math.max(this.up, claw));
     const kick = this.recoil.step(this.firing && this.spin > 0.8 ? 0.05 + 0.05 * Math.sin(this.time * 74) : 0, dt);
     const act = this.actW;
 
@@ -964,6 +1034,14 @@ export class TitanAnimator {
         aimLimb(v0.set(s * 0.6, -0.1 - flail, 0.6).normalize(), 0, shinQ);
         q0.slerp(thighQ, act.w);
         q1.slerp(shinQ, act.w);
+      }
+      if (claw > 0.001) {
+        // One arm reaches for the hatch while the other draws back. Once it throws, both fly out.
+        const reach = this.buckTime >= 0 ? 0 : smooth(0.5 + 0.5 * Math.sin(this.wrestle * 1.1 + (s > 0 ? 0 : Math.PI)));
+        this.orient(DRAWN, s, 0, chest.rotation.x * 0.6, thighQ, shinQ);
+        this.orient(CLAW, s, 0, chest.rotation.x * 0.3, q3Hold, q4Hold);
+        q0.slerp(thighQ.slerp(q3Hold, reach), claw);
+        q1.slerp(shinQ.slerp(q4Hold, reach), claw);
       }
       upper.quaternion.copy(q0);
       fore.quaternion.copy(q0).invert().multiply(q1);

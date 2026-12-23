@@ -480,6 +480,26 @@ export const LINES: readonly Line[] = [
     text: "You've got robots all over your titan! Stomp or dash! Shake them loose!",
   },
   {
+    id: 'elite-first-static', speaker: 'static', moment: 'elite-first', callback: false,
+    situation: 'The first elite titan has just landed. It is gold, and its hatch only opens with a password.',
+    text: 'That gold one has a lock. Hang on and type the code!',
+  },
+  {
+    id: 'password-late-cinder', speaker: 'cinder', moment: 'password-late', callback: false,
+    situation: 'The player was too slow to type the password of an elite titan, and it threw them off.',
+    text: "Too slow, dear! Climb back on. It's still the same password.",
+  },
+  {
+    id: 'password-late-redline', speaker: 'redline', moment: 'password-late', callback: false,
+    situation: 'An elite titan has thrown the player off its hatch before they had typed its password.',
+    text: 'It threw you off! Get back up there and type faster!',
+  },
+  {
+    id: 'password-open-static', speaker: 'static', moment: 'password-open', callback: false,
+    situation: 'The player typed the password of an elite titan in time and has taken it over.',
+    text: 'Password accepted! The gold one is yours, and it hits harder now!',
+  },
+  {
     id: 'elite-titan-lodestone', speaker: 'lodestone', moment: 'elite-titan', callback: false,
     situation: 'An elite titan, tougher to steal and carrying a special weapon, has entered the fight.',
     text: 'That titan is harder to hack and better armed. I want it!',
@@ -875,6 +895,36 @@ export const LINES: readonly Line[] = [
     text: "The ship you're on is sliding into the sea. Perhaps run to the front.",
   },
   {
+    id: 'sprint-start-refinery-cinder', speaker: 'cinder', moment: 'sprint-start-refinery', callback: false,
+    situation: 'The Distiller, a huge machine, is breaking a tank of acid. The player has to climb a tower before the acid catches them.',
+    text: "The Distiller's flooding the place with acid! Climb that tower, dear, quick!",
+  },
+  {
+    id: 'sprint-start-refinery-static', speaker: 'static', moment: 'sprint-start-refinery', callback: false,
+    situation: 'Acid is about to flood the pit the player runs through. The tower ahead is the only way up.',
+    text: "The acid tank's breaking! Get up that tower, fast!",
+  },
+  {
+    id: 'sprint-start-skycity-redline', speaker: 'redline', moment: 'sprint-start-skycity', callback: false,
+    situation: 'The player is on the roof of a train at full speed above the clouds. The Stormcaller, a huge flying machine, is coming.',
+    text: "You're on top of a speeding train! Run to the front!",
+  },
+  {
+    id: 'sprint-start-skycity-lodestone', speaker: 'lodestone', moment: 'sprint-start-skycity', callback: false,
+    situation: 'The player is on the roof of a train at full speed above the clouds, with no ticket. The way out is at the front.',
+    text: 'You are on the roof of a train, without a ticket. Run!',
+  },
+  {
+    id: 'sprint-start-graveyard-redline', speaker: 'redline', moment: 'sprint-start-graveyard', callback: false,
+    situation: 'The Colossus, a walking fortress, crosses the horizon and shells the desert the player has to run across.',
+    text: "The Colossus is walking away! Run after it! And dodge those shells!",
+  },
+  {
+    id: 'sprint-start-graveyard-lodestone', speaker: 'lodestone', moment: 'sprint-start-graveyard', callback: false,
+    situation: 'The Colossus, a walking fortress, crosses the horizon and shells the desert the player has to run across.',
+    text: "See that giant on the horizon? Catch it. Red circles mean shells!",
+  },
+  {
     id: 'sprint-boss-icebreaker-static', speaker: 'static', moment: 'sprint-boss-icebreaker', callback: false,
     situation: 'The Icebreaker, a huge machine, smashes up through the deck ahead of the running player.',
     text: "Something huge just came up through the deck! It's the Icebreaker! Don't stop!",
@@ -883,6 +933,36 @@ export const LINES: readonly Line[] = [
     id: 'sprint-boss-icebreaker-cinder', speaker: 'cinder', moment: 'sprint-boss-icebreaker', callback: false,
     situation: 'The Icebreaker has smashed a hole in the deck ahead, and the grapple is the way across.',
     text: "Swing over that hole with your grapple, dear! The Icebreaker's coming through!",
+  },
+  {
+    id: 'sprint-boss-distiller-static', speaker: 'static', moment: 'sprint-boss-distiller', callback: false,
+    situation: 'The running player is on top of a tower. The Distiller, a huge machine, climbs up beside it and hammers the tower until it falls over.',
+    text: "The Distiller's climbing up! It's knocking the tower over! Slide down it!",
+  },
+  {
+    id: 'sprint-boss-distiller-whiteout', speaker: 'whiteout', moment: 'sprint-boss-distiller', callback: false,
+    situation: 'The Distiller knocks the top of the tower over. The fallen tower becomes a slide down to safety.',
+    text: "The Distiller is knocking the tower down. Good. We needed a slide.",
+  },
+  {
+    id: 'sprint-boss-stormcaller-redline', speaker: 'redline', moment: 'sprint-boss-stormcaller', callback: false,
+    situation: 'The player runs along the roof of a speeding train. The Stormcaller, a huge flying machine, races alongside and throws lightning.',
+    text: "That's the Stormcaller, right beside the train! Lightning's coming! Keep running!",
+  },
+  {
+    id: 'sprint-boss-stormcaller-lodestone', speaker: 'lodestone', moment: 'sprint-boss-stormcaller', callback: false,
+    situation: 'The Stormcaller flies next to the speeding train and throws lightning at the roof the player runs on.',
+    text: "The Stormcaller is chasing our train! Stay out of the red circles! Move!",
+  },
+  {
+    id: 'sprint-boss-colossus-whiteout', speaker: 'whiteout', moment: 'sprint-boss-colossus', callback: false,
+    situation: 'The Colossus, a machine as big as a fortress, lifts its foot over the road right in front of the running player.',
+    text: "The Colossus is putting its foot down. Go under it. Do not stop to look.",
+  },
+  {
+    id: 'sprint-boss-colossus-lodestone', speaker: 'lodestone', moment: 'sprint-boss-colossus', callback: false,
+    situation: 'The foot of the Colossus comes down on the road ahead. The player has to slide under it.',
+    text: "Its foot is coming down on the road! Run at it and slide under!",
   },
   {
     id: 'sprint-fell-whiteout', speaker: 'whiteout', moment: 'sprint-fell', callback: false,
@@ -903,6 +983,36 @@ export const LINES: readonly Line[] = [
     id: 'sprint-end-shipyard-redline', speaker: 'redline', moment: 'sprint-end-shipyard', callback: false,
     situation: 'The player reached the front of the ship. The Icebreaker waits behind the gate.',
     text: "You made it to the front! Through that gate, the Icebreaker's waiting! No rest!",
+  },
+  {
+    id: 'sprint-end-refinery-whiteout', speaker: 'whiteout', moment: 'sprint-end-refinery', callback: false,
+    situation: 'The player slid down a falling tower and got away from the acid. The Distiller waits behind the gate.',
+    text: 'You slid down a falling tower. Very calm. The Distiller is next.',
+  },
+  {
+    id: 'sprint-end-refinery-lodestone', speaker: 'lodestone', moment: 'sprint-end-refinery', callback: false,
+    situation: 'The player is safe from the acid at the top. The fight against the Distiller is next.',
+    text: 'You outran the acid! Now go in there and fight the Distiller!',
+  },
+  {
+    id: 'sprint-end-skycity-static', speaker: 'static', moment: 'sprint-end-skycity', callback: false,
+    situation: 'The train crashed into its last station. The player is safe at the front of it, and the Stormcaller waits behind the gate.',
+    text: "Last stop! You made it! The Stormcaller's waiting behind that gate.",
+  },
+  {
+    id: 'sprint-end-skycity-cinder', speaker: 'cinder', moment: 'sprint-end-skycity', callback: false,
+    situation: 'The first train fell into the clouds, the second one reached the station. The Stormcaller waits behind the gate.',
+    text: "One train fell, one arrived. Now for the Stormcaller, dear.",
+  },
+  {
+    id: 'sprint-end-graveyard-redline', speaker: 'redline', moment: 'sprint-end-graveyard', callback: false,
+    situation: 'The player slid under the foot of the Colossus just after it came down. The fight against it is next.',
+    text: 'You slid under its foot! Its actual foot! Now take it down!',
+  },
+  {
+    id: 'sprint-end-graveyard-whiteout', speaker: 'whiteout', moment: 'sprint-end-graveyard', callback: false,
+    situation: 'The player has caught up with the Colossus by sliding under its foot. The last arena is behind the gate.',
+    text: 'It stepped on you and missed. The Colossus will want another try.',
   },
   {
     id: 'back-same-whiteout', speaker: 'whiteout', moment: 'back-same', callback: false,

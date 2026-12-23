@@ -211,6 +211,29 @@
 .tag.roof .tag-in { bottom: auto; top: 0.6rem; display: flex; align-items: center; gap: 0.9rem; padding: 0.4rem 1.1rem 0.45rem; }
 .tag.roof .tag-name { font-size: 1.3rem; } .tag.roof .tag-hull { grid-template-columns: auto 11rem; gap: 0.5rem; } .tag.roof .tag-hull .bar { height: 0.6rem; }
 
+/* Elite titans wear gold, here as well: a star with a lock over the head, always. */
+.tag-star { display: none; position: relative; width: 3rem; height: 3rem; place-items: center; color: var(--gold); }
+.tag.elite .tag-star { display: grid; } .tag.elite .tag-name { color: var(--gold); }
+.tag-star .icon { grid-area: 1 / 1; font-size: 3rem; stroke: var(--ink); stroke-width: 5; paint-order: stroke; } .tag-star .icon + .icon { font-size: 1.15rem; margin-top: 0.3rem; color: var(--ink); stroke: none; }
+.tag.star .tag-in > :not(.tag-star) { display: none; }
+.tag.faced .tag-star { position: absolute; right: 100%; top: 50%; translate: -0.3rem -50%; }
+.tag.elite.faced .tag-in { clip-path: none; } .tag.elite.faced .tag-in { outline: 0.18rem solid var(--gold); }
+
+/* The password on its hatch. Big, calm, under the hatch: it never moves, only colours change. */
+.lock { left: 50%; top: 60%; translate: -50% 0; display: grid; justify-items: center; gap: 0.6rem; padding: 0.7rem 1.4rem 1rem; --plate: var(--gold); }
+/* Nothing may be printed over the hatch, nor pull the eye away from it. */
+.hud.locked :is(.shout, .callouts, .goal, .cross) { visibility: hidden; }
+.lock-head { display: flex; align-items: center; gap: 0.5rem; color: var(--gold); font-size: 1.5rem; } .lock-head b { font-size: 1.5rem; }
+.lock-row { display: flex; gap: 0.6rem; }
+.lock-cell { display: grid; justify-items: center; gap: 0.45rem; }
+.lock-arrow { display: grid; place-items: center; width: 4.6rem; height: 4.6rem; font-size: 3rem; background: var(--night); color: #9d92c8; outline: 0.22rem solid transparent; }
+.lock-cell.next .lock-arrow { color: var(--paper); outline-color: var(--paper); background: var(--dusk); }
+.lock-cell.done .lock-arrow { background: var(--gold); color: var(--ink); }
+.lock-key { font-size: 1.05rem; opacity: 0.8; } .lock-cell.next .lock-key { opacity: 1; } .lock-cell.done .lock-key { opacity: 0.35; }
+.lock-time { width: 100%; height: 0.95rem; background: var(--night); --bar: var(--gold); } .lock-time.late { --bar: var(--coral); }
+.lock.wrong { --plate: var(--coral); } .lock.wrong .lock-head { color: var(--coral); } .lock.wrong .lock-arrow { background: var(--coral); color: var(--ink); }
+.lock.open .lock-arrow { background: var(--paper); }
+
 /* What the game is about, until it has been done once. */
 .goal { top: 1rem; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 0.9rem; padding: 0.6rem 1.6rem 0.7rem 1.2rem; --plate: var(--rip); white-space: nowrap; }
 .goal > div { display: grid; gap: 0.25rem; } .goal strong { font-size: 1.5rem; } .goal span { font-size: 1.15rem; font-weight: 700; }
@@ -257,6 +280,8 @@
 .in-titan .shout { top: 15%; } .in-titan .shout-big { font-size: 4rem; }
 /* Under the goal, if that is still up, and off the middle of the view. */
 .shout.long { top: 16%; } .shout.long .shout-big { font-size: 3.2rem; } .in-titan .shout.long { top: 13%; } .in-titan .shout.long .shout-big { font-size: 2.7rem; }
+/* An elite titan has landed: over the place it landed in, never on it. */
+.shout.gold { top: 14%; } .shout.gold .shout-in { gap: 0.35rem; } .shout.gold .shout-big { font-size: 3.2rem; color: var(--gold); } .shout.gold .shout-small { color: var(--gold); } .has-boss .shout.gold { top: 27%; } .in-titan .shout.gold { top: 13%; } .in-titan .shout.gold .shout-big { font-size: 2.7rem; }
 .shout.corner { top: 5.4rem; left: 1.8rem; right: auto; } .shout.corner .shout-in { justify-items: start; gap: 0.4rem; } .shout.corner .shout-big { font-size: 2.5rem; } .shout.corner .shout-small { font-size: 1.15rem; }
 
 /* What you just did. On foot beside the fight, from the seat over the window: never on the aim point. */
@@ -267,7 +292,7 @@
 .callout-count { font-style: normal; font-size: 1.45em; color: var(--coral); --shade: var(--paper); text-shadow: 0.05em 0.05em 0 var(--shade), 0.09em 0.09em 0 var(--ink); }
 .callout.rip .callout-in { --shade: var(--rip); }
 /* The boss or the countdown has that place: small, under the goal. */
-.has-boss.in-titan .callout, .doomed .callout, .in-titan:has(.shout.long:not(.off)) .callout { top: 6rem; left: 1.4rem; right: auto; place-items: center start; } .has-boss.in-titan .callout-in, .doomed .callout-in, .in-titan:has(.shout.long:not(.off)) .callout-in { font-size: calc(1.4rem + 1rem * var(--size, 1)); }
+.has-boss.in-titan .callout, .doomed .callout, .in-titan:has(.shout:is(.long, .gold):not(.off)) .callout { top: 6rem; left: 1.4rem; right: auto; place-items: center start; } .has-boss.in-titan .callout-in, .doomed .callout-in, .in-titan:has(.shout:is(.long, .gold):not(.off)) .callout-in { font-size: calc(1.4rem + 1rem * var(--size, 1)); }
 .gift { position: absolute; left: -1rem; top: -1rem; font-size: 2rem; color: var(--mint); opacity: 0; will-change: transform; filter: drop-shadow(0 0 0.1rem var(--ink)) drop-shadow(0.1rem 0.1rem 0 var(--ink)); }
 .gift-sum { position: absolute; left: 13.5rem; bottom: 6.3rem; font-size: 2.6rem; color: var(--mint); opacity: 0; text-shadow: 0.06em 0.06em 0 var(--ink), -0.04em 0.04em 0 var(--ink), 0.04em -0.04em 0 var(--ink), -0.04em -0.04em 0 var(--ink); }
 

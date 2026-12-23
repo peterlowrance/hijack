@@ -208,7 +208,7 @@ export function rollParts(run: Pick<RunState, 'seed' | 'mode'>, career: Career):
 
 /** Door text for someone who has never played: what is behind it and what it pays. */
 export function doorText(run: RunState, door: Door): { title: string; text: string } {
-  const r = door.reward, elite = door.elite ? ' An elite titan guards it: harder to hack, and it pays a passive upgrade as well.' : '';
+  const r = door.reward, elite = door.elite ? ' An elite titan guards it: its hatch has a password. Beating it also pays a passive upgrade.' : '';
   const names: Record<Element, string> = { shock: 'Shock', fire: 'Fire', frost: 'Frost', magnet: 'Magnet', overdrive: 'Overdrive' };
   const jobs: Record<Element, string> = {
     shock: 'damage that jumps from enemy to enemy', fire: 'flames that keep burning', frost: 'freezing enemies solid',

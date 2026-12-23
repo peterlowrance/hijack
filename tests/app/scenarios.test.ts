@@ -36,6 +36,10 @@ describe('scenarios', () => {
     expect(game.world.player.holder.owned.find((o) => o.def.id === 'gun.shock').level).toBe(3);
   });
 
+  it('makes the titan you asked for an elite, with its own special', () => {
+    const { w } = open('?scenario=titan&titan=furnace&elite=1', 5);
+    expect(w.actors.find((a) => a.fitted.length)).toMatchObject({ def: 'furnace', fitted: [{ def: { id: 'furnace.scorched-earth' } }] });
+  });
   it('puts you in the seat of the titan you asked for', () => {
     const { w } = open('?scenario=cockpit&titan=minigun', 5);
     expect(w.player.mode.k).toBe('titan');

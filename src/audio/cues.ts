@@ -58,6 +58,8 @@ export interface AudioFrame {
   ship?: number; aground?: boolean;
   /** The arena is changing around you, 0..1. */
   quake?: number;
+  /** You are typing the password of a titan that fights to throw you off: how much of the time is gone, 0..1. Null when not. */
+  struggle?: number | null;
   /** The nearest spot of water or acid, or null; how fast it is rising or falling, 0..1; and whether it is acid. */
   liquid?: Point | null; rush?: number; acid?: boolean;
   /** The nearest steam vent, or null. */
@@ -102,6 +104,8 @@ const WALL_AHEAD = 16;
 const BUZZ = 3, BUZZ_HOLD = 0.25;
 /** Seconds into the recording of a hatch at which the metal gives. */
 const GIVES = 0.7;
+/** Shares of the time gone at which a titan with somebody on its hatch fights harder: it swings, stands up and claws, and gathers itself to throw. */
+const FIGHTS = [0.25, 0.55, 0.88];
 /** Kills this many seconds apart climb the scale together, a semitone each, up to an octave. */
 const STREAK = 1.6, OCTAVE = 12;
 /** Seconds between two groans of a moving ship: the shortest gap, and what is added in turn. */
@@ -231,6 +235,14 @@ export class AudioCues {
         if (e.result === 'wrong') a.play('wrong_key');
         if (e.result === 'done') { if (e.dir) a.codeKey(e.dir); a.play('code_done', { delay: 0.12 }); }
         break;
+      case 'password':
+        if (e.stage === 'asks') a.play('groan', { from: GIVES, pitch: 0.9, gain: 0.5 });
+        // Its joints complain at every right key, and the notes are those of the code pad.
+        if (e.stage === 'key' && e.dir) { a.codeKey(e.dir); a.play('hit_armour', { pitch: 0.7, gain: 0.7 }); }
+        if (e.stage === 'wrong') a.play('wrong_key');
+        if (e.stage === 'open') { if (e.dir) a.codeKey(e.dir); a.play('code_done', { delay: 0.08 }); a.play('hit_weak', { pitch: 0.7, gain: 1.2 }); }
+        if (e.stage === 'late') { a.play('dash', { pitch: 0.5, gain: 1.4 }); a.play('big_explosion', { pitch: 1.5, gain: 0.35 }); a.play('groan', { from: GIVES, pitch: 0.6 }); }
+        break;
       case 'ult':
         a.play('ult', { at: where(e.titan) });
         if (!e.strike && (e.def === 'furnace' || e.def === 'bomber')) this.burn(`fire:${e.titan}`, 'fire_ground', ULT_BURNS, e.at);
@@ -305,18 +317,23 @@ export class AudioCues {
         break;
       case 'gone':
         if (e.look === 'root') a.play('t_flame_start', { at: e.at, pitch: 0.6 });
+        else if (e.look === 'wagon' || e.look === 'express') a.play('big_explosion', { at: e.at, pitch: 0.85 });
         else if (e.look !== 'acid') a.play('groan', { at: e.at, from: GIVES, pitch: 0.7 });
         break;
       case 'vent': a.play('t_flame_start', { at: e.at, pitch: e.stage === 'hisses' ? 1.6 : 0.7, gain: e.stage === 'hisses' ? 0.5 : 1.2 }); break;
       case 'cameo':
         if (e.stage === 'enters') { a.play('big_explosion', { at: e.at }); a.play('groan', { at: e.at, from: GIVES, pitch: 0.55 }); a.play('warn_boss', { at: e.at, pitch: 0.6, delay: 0.4 }); }
         else if (e.stage === 'aims') { a.play('warn_boss', { at: e.at, pitch: 0.8 }); a.play('groan', { at: e.at, until: GIVES, pitch: 0.6, gain: 0.5 }); }
-        else if (e.stage === 'slams') { a.play('stomp', { at: e.at, pitch: 0.6, gain: 1.3 }); a.play('shatter', { at: e.at, pitch: 0.6, gain: 0.8 }); }
+        else if (e.stage === 'slams') { a.play('stomp', { at: e.at, pitch: 0.6, gain: 1.3 }); a.play(w.defOf(e.who!) === 'icebreaker' ? 'shatter' : 'hatch_rip', { at: e.at, pitch: 0.6, gain: 0.8 }); }
         else if (e.stage === 'swings') { a.play('dash', { at: e.at, pitch: 0.4, gain: 1.6 }); a.play('warn_boss', { at: e.at, pitch: 0.7 }); a.play('shatter', { at: e.at, pitch: 0.7, delay: 0.35, gain: 0.7 }); }
         else { a.play('stomp', { at: e.at, pitch: 0.55, gain: 1.4 }); a.play('groan', { at: e.at, until: GIVES, pitch: 0.4, gain: 0.5 }); }
         break;
       case 'ride': this.ship(e.stage!); break;
+      case 'strike': this.strike(e); break;
       case 'chase':
+        if (e.stage === 'swallows') { a.play('splash', { pitch: 0.5, gain: 1.2 }); a.play('t_flame_start', { pitch: 0.6, gain: 0.6 }); break; }
+        // Up it comes: you hear it before it is over the edge.
+        if (e.stage === 'surges') { a.play('t_flame_start', { pitch: 0.45, gain: 1.2 }); a.play('groan', { until: GIVES, pitch: 0.5, gain: 0.7 }); break; }
         if (e.stage === 'starts') { a.play('big_explosion', { at: e.at, pitch: 0.7 }); a.play('groan', { from: GIVES, pitch: 0.45 }); } else a.play('explosion', { at: e.at, pitch: e.stage === 'bites' ? 0.8 : 0.95, gain: e.stage === 'bites' ? 1 : 0.6 });
         break;
       case 'pickup': a.play('heal'); break;
@@ -340,6 +357,15 @@ export class AudioCues {
         a.play('arena_start', { delay: 0.45 });
         break;
     }
+  }
+
+  /** What hits the way: it is heard coming, and it hits as what it is. */
+  private strike(e: AudioEvent): void {
+    const a = this.engine, { at, look } = e;
+    if (e.stage === 'marks') a.play(look === 'bolt' ? 't_rail_charge' : look === 'shell' ? 'e_rocket' : 't_flame_start', { at, pitch: look === 'bolt' ? 1.3 : look === 'shell' ? 0.6 : 1.8, gain: 0.5 });
+    else if (look === 'bolt') { a.play('t_railgun', { at, pitch: 0.6 }); a.play('explosion', { at, pitch: 0.6, delay: 0.05 }); }
+    else if (look === 'shell') { a.play('explosion', { at, pitch: 0.8 }); a.play('prop_break', { at, pitch: 0.7 }); }
+    else { a.play('t_flame_start', { at, pitch: 0.8, gain: 1.1 }); a.play('splash', { at, pitch: 0.7 }); a.play('prop_break', { at, pitch: 1.2, gain: 0.5 }); }
   }
 
   /** One of the big things that move once. `amount` is how many cubic metres it is; left out, it is as heavy as a crane. */
@@ -449,6 +475,7 @@ export class AudioCues {
 
     this.sail(f.ship ?? 0, !!f.aground);
     this.place(f);
+    this.fight(f.struggle ?? null);
     this.hands(f);
     if (f.doorsOpen && !this.was.doorsOpen) a.play('door_open');
     if (f.choosing !== undefined && f.choosing !== this.was.choosing) a.play(f.choosing ? 'reward' : 'boon');
@@ -471,6 +498,26 @@ export class AudioCues {
       if (h.stop) a.play(h.stop, { at: h.at });
     }
   }
+
+  /** A titan fighting whoever hangs on its hatch: a motor that climbs and climbs, a groan each time it fights harder, and a tick that hurries. */
+  private fight(gone: number | null): void {
+    const a = this.engine;
+    if (gone === null) {
+      if (this.stage >= 0) { a.stopLoop('struggle', 0.15); this.stage = -1; }
+      return;
+    }
+    a.loop('struggle', 'titan_hum', { gain: 0.5 + gone * 1.3, pitch: 0.7 + gone * gone * 1.3 });
+    const stage = FIGHTS.findIndex((from) => gone < from), now = stage < 0 ? FIGHTS.length : stage;
+    if (now > this.stage) {
+      if (this.stage >= 0) a.play('groan', { until: GIVES, pitch: 0.55 + now * 0.14, gain: 0.45 + now * 0.15 });
+      this.stage = now;
+      this.tickAt = Math.max(this.tickAt, a.ctx.currentTime);
+    }
+    if (a.ctx.currentTime < this.tickAt) return;
+    a.play('dry', { pitch: 1 + gone * 0.9, gain: 0.5 + gone * 0.5 });
+    this.tickAt = a.ctx.currentTime + 0.5 - gone * 0.36;
+  }
+  private stage = -1; private tickAt = 0;
 
   /** Swap, reload and draw, from what is in the player's hands. */
   private hands(f: AudioFrame): void {

@@ -63,12 +63,12 @@ export class Mind {
     const { mode, pilot } = w.player;
     if (w.tick % THINK === 0) {
       want.fire = want.jump = want.slide = want.use = want.arms = false;
-      want.letter = null; want.x = want.z = 0;
+      want.letter = null; want.hatch = false; want.x = want.z = 0;
       if (mode.k !== 'foot' && mode.k !== 'hooked') this.onFootSince = w.tick;
       if (mode.k === 'dead') this.target = null;
       else if (w.sprint) this.sprint(w, yaw, pitch);
       else if (game.phase === 'doors' || game.phase === 'wreck') this.leave(game, w, yaw, pitch);
-      else if (mode.k === 'latched') want.use = true;
+      else if (mode.k === 'latched') this.hang(w);
       else if (pilot.seat) this.drive(w, yaw, pitch, false);
       else this.foot(w, yaw, pitch);
       this.stepOut(w);
@@ -218,6 +218,13 @@ export class Mind {
     if (want.grapple) want.dash = false;
   }
 
+  /** On a hatch: rip it off, or type the password of an elite first. */
+  private hang(w: World): void {
+    const { mode } = w.player, lock = mode.k === 'latched' ? mode.lock : null;
+    if (!lock || lock.openAt !== null) { this.want.use = true; return; }
+    this.want.letter = lock.code[lock.typed]; this.want.hatch = true;
+  }
+
   // ---------- in a titan ----------
 
   private drive(w: World, yaw: number, pitch: number, leaving: boolean): void {
@@ -275,7 +282,7 @@ export class Mind {
   private leave(game: Session, w: World, yaw: number, pitch: number): void {
     const { want, to } = this, { pilot, mode } = w.player, inTitan = pilot.seat !== null;
     this.target = null;
-    if (mode.k === 'latched') { want.use = true; return; }
+    if (mode.k === 'latched') { this.hang(w); return; }
     if (mode.k === 'boarding' || mode.k === 'ult') return;
     if (game.phase === 'wreck') {
       if (inTitan) { want.use = true; return; }

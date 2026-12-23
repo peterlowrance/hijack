@@ -92,6 +92,7 @@ export class View {
     shots.onSalvo = this.front.salvo;
     this.bosses.quake = (at, amount, reach) => this.rig.shakeFrom(at, amount, reach);
     this.sprint.quake = this.bosses.quake;
+    this.sprint.tread = (who, at) => this.onFootfall(who, at, 1);
     this.sprint.rumble = this.changes.rumble = (amount) => { this.rig.rumble = amount; };
     this.changes.quake = this.bosses.quake;
     this.titans.steps = {
@@ -169,8 +170,8 @@ export class View {
   private async build(layout: ArenaLayout, fight: number, w: WorldView | null = null): Promise<void> {
     this.ink.setPalette(SceneryView.palette(layout.biome));
     const { scenery } = this, sprint = w?.sprint ?? null;
-    await scenery.load(layout, fight, SprintView.dressing(sprint, layout), sprint ? SprintView.leaves(sprint as Sprint) : ChangesView.leaves(w, layout));
-    await this.sprint.load(sprint as Sprint | null, scenery.assets, scenery.arena);
+    await scenery.load(layout, fight, SprintView.dressing(sprint, layout), sprint ? SprintView.leaves(sprint as Sprint, layout) : ChangesView.leaves(w, layout));
+    await this.sprint.load(sprint as Sprint | null, scenery.assets, scenery.arena, scenery.horizon);
     await this.changes.load(w, layout, scenery.arena, scenery.assets, scenery.horizon);
   }
 
@@ -207,6 +208,7 @@ export class View {
     this.rig.fov = s.fov;
     this.rig.shake = s.shake;
     this.sprint.sway = s.shake;
+    this.titans.vigour = 0.35 + 0.65 * s.shake;
     this.fx.screen.reduced = s.reducedFlashes;
     this.front.apply(s.shake, s.reducedFlashes);
     if (this.sharpness !== s.sharpness) { this.sharpness = s.sharpness; this.resize(); }
@@ -247,6 +249,7 @@ export class View {
     f.gameDt = Math.min(0.1, Math.max(0, time - f.time));
     f.time = time;
     this.titans.sync(f);
+    this.rig.tilt = this.titans.tilt(w);
     this.rig.sync(f, look);
     this.titans.rob(f);
     for (const p of this.parts) if (p !== this.titans) p.sync(f);

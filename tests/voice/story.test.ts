@@ -7,6 +7,7 @@ import { Content } from '../../src/game/core/registry';
 import { Rng } from '../../src/game/random';
 import type { News } from '../../src/game/run/session';
 import { newCareer, type Career } from '../../src/game/run/state';
+import { own } from '../../src/game/core/triggers';
 import { spawnTitan } from '../../src/game/titan/spawn';
 import { VoiceDirector } from '../../src/voice/director';
 import type { Line, Speaker } from '../../src/voice/lines';
@@ -220,6 +221,8 @@ describe('every moment there is can come up', () => {
     'titan-doomed': doom((titan) => [{ t: 'doomed', titan, seconds: 5 }], false), 'ult-first': doom((titan) => [{ t: 'ult', titan, def: 'furnace', at, strike: 0 }], false, true), ult: doom((titan) => [{ t: 'ult', titan, def: 'furnace', at, strike: 0 }], false),
     eject: doom(() => [{ t: 'eject', at, vel: at }], true), 'thrown-out': doom(() => [{ t: 'mode', from: 'titan', to: 'foot' }], true),
     'close-kill-save': (m) => { const c = one(m); c.pilot.hp = 9; c.frame(); return c.frame([{ t: 'heal', amount: 9, by: c.pilot.id, source: 'glory', element: null }]); },
+    'elite-first': (m) => how['elite-titan'](m), 'password-late': (m) => one(m).frame([{ t: 'password', titan: 1, stage: 'late', typed: 0, key: null }]),
+    'password-open': (m) => { const c = one(m), t = titan(c); t.fitted = [own(Content.upgrades.all.find((u) => u.kind === 'elite'))]; return c.frame([{ t: 'stolen', titan: t.id, def: t.def, chain: 1 }]); },
     'elite-titan': (m) => { const c = one(m); spawnTitan(c.w, 'tesla', vec(20), { elite: Content.upgrades.all.find((u) => u.kind === 'elite') }); return c.frame(); },
     climbers: (m) => { const c = one(m), t = titan(c); for (let i = 0; i < 4; i++) spawn(c.w, { kind: 'swarm', def: 'climber', team: 'enemy', at: vec(), hp: 5 }).troop.clingTo = t.id; return c.frame(); },
     'rocket-troopers': troop('rocket'), 'sniper-aim': troop('sniper'),
@@ -239,7 +242,7 @@ describe('every moment there is can come up', () => {
     how[`again-${b}`] = (m) => { const c = one(m); c.enter(4, b); c.die({ room: 4, biome: b }); c.enter(4, b); return c.frame(); };
     how[`sprint-start-${b}`] = (m) => { const c = one(m); c.frame([], [{ t: 'sprint', name: '', goal: '', biome: b, boss: id }]); c.w.tick = 30; return c.frame(); };
     how[`sprint-end-${b}`] = sprint(b, id, { t: 'sprintDone' });
-    how[`sprint-boss-${id}`] = sprint(b, id, { t: 'cameo', who: 1, stage: 'enters', at });
+    how[`sprint-boss-${id}`] = sprint(b, id, { t: 'cameo', who: 1, scene: 0, stage: 'enters', at });
     how[`${id}-appears`] = boss(id, 100); how[`${id}-half`] = boss(id, 40);
     how[`again-${id}-lost`] = boss(id, 100, { ...newMemory(), lost: [id] }, { bossKills: { [id]: 1 } }); how[`again-${id}-won`] = boss(id, 100, undefined, { bossKills: { [id]: 1 } });
     how[`back-boss-${id}`] = back({ room: 3 }, id);

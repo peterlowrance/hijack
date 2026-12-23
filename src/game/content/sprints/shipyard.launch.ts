@@ -23,8 +23,8 @@ export default sprint({
     const top = bridge(b, side());
     const across = hole(b, top, side());
     bow(b, across, side());
-    b.ride({ on: off, wait: 0, slide: { seconds: 6, metres: 90 }, cruise: 21, metres: 460, last: { on: across, metres: 110, seconds: 4.3 } });
-    b.chase({ on: first, wait: 0, from: -156, to: 40, speed: 9, half: HALF });
+    b.ride({ on: off, wait: 0, slide: { seconds: 6, metres: 90 }, cruise: 21, end: { metres: 460, last: { on: across, metres: 110, seconds: 4.3 } } });
+    b.chase({ way: 'along', on: first, wait: 0, from: -156, to: 40, speed: 9, half: HALF, shout: 'The deck is falling!', advice: 'Keep running. It is right behind you' });
 
     // A few at a time all the way: some where you land after the wall, some on the bridge, some at the gate.
     const crews: readonly Partial<Record<EnemyId, Vec[]>>[] = [
@@ -112,7 +112,7 @@ function bridge(b: SprintBuilder, s: number): number {
 function hole(b: SprintBuilder, top: number, s: number): number {
   const from = 50, to = 69, mid = (from + to) / 2, wait = 0.4, free = -s * 4.5;
   b.way(vec(45), 'run');
-  b.cameo({ on: top, wait, rises: 0.8, from: vec(mid + 1, -14, s * 5), to: vec(mid + 1, -2.5, s * 5), yaw: FACING_YOU, past: top + 3, edge: from, reach: 9 });
+  b.cameo({ on: top, wait, rises: 0.8, from: vec(mid + 1, -14, s * 5), to: vec(mid + 1, -2.5, s * 5), yaw: FACING_YOU, past: top + 3, advice: 'Grapple past it', does: { k: 'blocks', edge: from, reach: 9 } });
   const long = (to - from) / 2, wide = (HALF * 2) / 3;
   for (const i of [0, 1]) for (const k of [-1, 0, 1]) {
     const x = from + long * (i + 0.5), out = k || (i ? 1 : -1);

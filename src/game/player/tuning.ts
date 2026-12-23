@@ -54,6 +54,10 @@ export const PILOT = {
   regrip: ticks(0.5),
   /** A titan stolen on its last legs still lasts this long, so there is time to type the code. */
   lastLegs: 3,
+  /** The password on an elite's hatch: ticks to look at it before the clock starts, ticks to type it in, the stage from which it is five arrows instead of four, and what it is worth: more damage until you leave the titan. */
+  lockReads: ticks(0.35), lockTicks: ticks(4), lockLongFrom: 2, lockDamage: 0.1,
+  /** Too slow: how much harder than usual it throws you. */
+  lateThrow: 1.3,
   partReach: 3, ripPart: 0.8,
 
   // Melee

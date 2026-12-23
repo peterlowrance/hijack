@@ -4,6 +4,7 @@ import { own } from '../game/core/triggers';
 import type { PartDef } from '../game/core/types';
 import { add, vec } from '../game/core/vec';
 import type { World } from '../game/core/world';
+import { PILOT } from '../game/player/tuning';
 import { BOOST_SLOTS, BOOSTS, MODES } from '../game/run/modes';
 import { lockables, open } from '../game/run/unlocks';
 import type { News } from '../game/run/session';
@@ -150,7 +151,7 @@ export class Shell {
         const boss = n.boss && Content.bosses.has(n.boss) ? Content.bosses.get(n.boss).name : null;
         this.hud.signs([]);
         // A boss is announced by its entrance.
-        if (!n.boss) this.hud.shout(placeName(n.biome), n.elite ? 'An elite titan is in here: harder to hack, better armed' : Content.arenas.get(game.run.arena).name, 3.2, true);
+        if (!n.boss) this.hud.shout(placeName(n.biome), n.elite ? 'An elite titan is in here, all in gold: its hatch has a password' : Content.arenas.get(game.run.arena).name, 3.2, true);
       } else if (n.t === 'sprint') this.hud.signs([]);
       else if (n.t === 'doors') {
         const { doors } = game.world.arena;
@@ -169,9 +170,10 @@ export class Shell {
     this.announced = w;
     if (events.length) this.reader.hear(w, events);
     const { change } = w.fight ?? {};
+    for (const ev of events) this.elite(ev, w);
     for (const ev of events) if (ev.t === 'change' && ev.stage === 'warn') this.hud.shout(change.def.shout, change.def.advice, ev.seconds + 0.5);
-      else if (ev.t === 'chase' && ev.stage === 'starts') this.hud.shout('The deck is falling!', 'Keep running. It is right behind you', 2.6);
-      else if (ev.t === 'cameo' && ev.stage === 'enters') this.hud.shout(Content.bosses.get(w.sprint.boss).name, 'Grapple past it', 2.6);
+      else if (ev.t === 'chase' && ev.stage === 'starts' && w.sprint.chase.def.shout) this.hud.shout(w.sprint.chase.def.shout, w.sprint.chase.def.advice, 2.6);
+      else if (ev.t === 'cameo' && ev.stage === 'enters' && w.sprint.cameos[ev.scene].def.advice) this.hud.shout(Content.bosses.get(w.sprint.boss).name, w.sprint.cameos[ev.scene].def.advice, 1.9);
     look.yaw = camera.rotation.y; look.pitch = camera.rotation.x;
     look.view = view.matrix(); look.aspect = camera.aspect; look.alpha = alpha;
     look.doorsOpen = game.phase === 'doors'; look.gate = game.gate;
@@ -179,6 +181,14 @@ export class Shell {
     if (game.phase === 'wreck') this.hud.signs(w.player.mode.k === 'ripPart' ? [] : wreckLabels(w).map((l) => partSign(l.id, l.at)));
     this.hud.update(this.reader.read(w, look), look);
     if (feats.calls.length || feats.gifts.length) this.hud.cheer(feats.calls, feats.gifts, look);
+  }
+
+  /** An elite titan has landed: its name and its trick. Its lock is open: what that is worth. */
+  private elite(ev: SimEvent, w: World): void {
+    if (ev.t === 'spawned') {
+      const a = w.actors.find((x) => x.id === ev.who), trick = a?.kind === 'titan' ? a.fitted[0]?.def.trick : null;
+      if (trick) this.hud.shout(`Elite ${Content.titans.get(a.def).name}`, trick, 3.4, false, true);
+    } else if (ev.t === 'password' && ev.stage === 'open') this.hud.shout('Unlocked', `Power ready, and ${Math.round(PILOT.lockDamage * 100)}% more damage until you leave it`, 2.8, false, true);
   }
 
   /** Closes, does the slow work unseen, and opens again. */

@@ -9,6 +9,8 @@ export interface Skill {
   wander: number;
   /** New key presses a second, and how often a code letter is the wrong one. */
   presses: number; slips: number;
+  /** Seconds to read one arrow of a password it has never seen, and find its key. */
+  reads: number;
   /** Chance of doing something about an attack it saw coming. */
   dodges: number;
   /** Seconds on foot before it thinks of stealing the next titan. */
@@ -22,9 +24,9 @@ export interface Skill {
 }
 
 export const SKILLS = {
-  novice: { reaction: 0.42, turn: 4, settle: 0.09, wander: 0.055, presses: 4, slips: 0.14, dodges: 0.15, hesitates: 9, cashesIn: 0, tricks: 0.3, picks: 0 },
-  average: { reaction: 0.28, turn: 8, settle: 0.16, wander: 0.026, presses: 6, slips: 0.05, dodges: 0.45, hesitates: 3, cashesIn: 0.2, tricks: 0.7, picks: 0.6 },
-  expert: { reaction: 0.19, turn: 15, settle: 0.28, wander: 0.011, presses: 9, slips: 0.01, dodges: 0.85, hesitates: 0.4, cashesIn: 0.4, tricks: 1, picks: 1 },
+  novice: { reaction: 0.42, turn: 4, settle: 0.09, wander: 0.055, presses: 4, slips: 0.14, reads: 0.6, dodges: 0.15, hesitates: 9, cashesIn: 0, tricks: 0.3, picks: 0 },
+  average: { reaction: 0.28, turn: 8, settle: 0.16, wander: 0.026, presses: 6, slips: 0.05, reads: 0.42, dodges: 0.45, hesitates: 3, cashesIn: 0.2, tricks: 0.7, picks: 0.6 },
+  expert: { reaction: 0.19, turn: 15, settle: 0.28, wander: 0.011, presses: 9, slips: 0.01, reads: 0.22, dodges: 0.85, hesitates: 0.4, cashesIn: 0.4, tricks: 1, picks: 1 },
 } as const satisfies Record<string, Skill>;
 
 /** `foot` never steals a titan. `titan` only shoots at titans, to stun and steal them. Both have average hands. */

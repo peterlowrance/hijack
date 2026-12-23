@@ -13,12 +13,12 @@ export interface Want {
   fire: boolean; jump: boolean; slide: boolean; use: boolean; arms: boolean;
   /** Keys tapped once each time they are asked for. */
   grapple: boolean; dash: boolean; hop: boolean; reload: boolean; swap: boolean; melee: boolean;
-  /** The next letter of the code, while typing one. */
-  letter: string | null;
+  /** The next letter of the code, while typing one. `hatch`: it is the password of an elite, which needs no Q but has to be read first. */
+  letter: string | null; hatch: boolean;
 }
 export const newWant = (): Want => ({
   yaw: 0, pitch: 0, x: 0, z: 0, fire: false, jump: false, slide: false, use: false, arms: false,
-  grapple: false, dash: false, hop: false, reload: false, swap: false, melee: false, letter: null,
+  grapple: false, dash: false, hop: false, reload: false, swap: false, melee: false, letter: null, hatch: false,
 });
 
 const HOLDS = [['fire', 'Mouse0'], ['jump', 'Space'], ['slide', 'KeyC'], ['use', 'KeyE'], ['arms', 'KeyF']] as const;
@@ -36,6 +36,8 @@ export class Hands {
   /** Presses saved up: a burst of two or three is possible, a steady stream is not. */
   private spare = 2;
   private typeAt = 0;
+  /** A password is on the screen. */
+  private asked = false;
   private offX = 0; private offY = 0;
   private restX = 0; private restY = 0;
   private tick = 0;
@@ -50,9 +52,9 @@ export class Hands {
     for (const [code, at] of this.liftAt) if (this.tick >= at) { this.liftAt.delete(code); this.lift(code, events); }
 
     const typing = want.letter !== null;
-    this.hold('KeyQ', typing, events);
+    this.hold('KeyQ', typing && !want.hatch, events);
     this.walk(want, yaw, typing, events);
-    if (typing) this.type(want.letter, events);
+    if (typing) this.type(want.letter, want.hatch, events); else this.asked = false;
     for (const [name, code] of HOLDS) if (!this.liftAt.has(code)) this.hold(code, want[name], events);
     for (const [name, code] of TAPS) if (want[name]) this.tap(code, events);
     return events;
@@ -80,12 +82,13 @@ export class Hands {
     WALK.forEach((code, i) => { if (!typing || !this.liftAt.has(code)) this.hold(code, on[i], events, true); });
   }
 
-  private type(letter: string, events: RawInput[]): void {
+  private type(letter: string, hatch: boolean, events: RawInput[]): void {
+    const { skill } = this, pace = hatch ? skill.reads : 1 / skill.presses;
     // The first letter waits for Q to be down, and every one for the last to come up.
-    if (!this.down.has('KeyQ')) { this.typeAt = this.tick + ticks(1 / this.skill.presses); return; }
+    if (hatch ? !this.asked : !this.down.has('KeyQ')) { this.asked = hatch; this.typeAt = this.tick + ticks(pace + (hatch ? skill.reaction : 0)); return; }
     if (this.tick < this.typeAt) return;
-    this.typeAt = this.tick + Math.max(TAP_TICKS + 3, ticks((0.8 + this.rng.next() * 0.5) / this.skill.presses));
-    const code = this.rng.next() < this.skill.slips ? this.rng.pick(WALK) : `Key${letter}`;
+    this.typeAt = this.tick + Math.max(TAP_TICKS + 3, ticks((0.8 + this.rng.next() * 0.5) * pace));
+    const code = this.rng.next() < skill.slips ? this.rng.pick(WALK) : `Key${letter}`;
     this.press(code, events);
     this.liftAt.set(code, this.tick + TAP_TICKS);
   }

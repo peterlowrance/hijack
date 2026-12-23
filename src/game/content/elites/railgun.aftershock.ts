@@ -8,6 +8,7 @@ const FUSE = 0.8, GAP = 0.5;
 export default elite({
   name: 'Aftershock Rail',
   text: 'Each shot leaves a line of marks in the air. A moment later the whole line explodes. Explosions per line: {blasts}.',
+  trick: 'The line of its shot explodes a moment later',
   values: { blasts: per(1, 1, 3), radius: per(3.5, 0.25, 4), damage: per(65, 10) },
   /** One line at a time, or a fast boss arm on the same titan would bury the arena. */
   state: () => ({ ready: 0 }),

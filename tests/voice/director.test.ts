@@ -164,6 +164,9 @@ describe('what gets said', () => {
   it('elites, climbers, rockets and snipers', () => {
     const r = radio();
     spawnTitan(r.w, 'tesla', vec(20, 0, 0), { elite: Content.upgrades.all.find((u) => u.kind === 'elite') });
+    // The very first one has to be explained; the others are only news.
+    expect(r.wait(70).map(moment)).toEqual(['elite-first']);
+    spawnTitan(r.w, 'tesla', vec(-20, 0, 0), { elite: Content.upgrades.all.find((u) => u.kind === 'elite') });
     expect(r.wait(30).map(moment)).toEqual(['elite-titan']);
     const rocket = spawn(r.w, { kind: 'trooper', def: 'rocket', team: 'enemy', at: vec(9), hp: 9 });
     const sniper = spawn(r.w, { kind: 'trooper', def: 'sniper', team: 'enemy', at: vec(12), hp: 9 });

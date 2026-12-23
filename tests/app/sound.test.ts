@@ -3,7 +3,7 @@ import { swell } from '../../src/app/sound';
 
 describe('the music of a sprint', () => {
   it('builds up from calm to all out, and is silent when it hits', () => {
-    const at = (progress: number, boss: number | null = null, doneAt: number | null = null) => ({ progress, doneAt, cameos: [{ from: boss }] as never });
+    const at = (progress: number, boss: number | null = null, doneAt: number | null = null) => ({ progress, doneAt, cameos: [{ from: boss, over: false }] as never, chase: null });
     expect(swell('still', at(0))).toBe('explore');
     expect(swell('slides', at(0.05))).toBe('fight');
     expect(swell('drifts', at(0.4))).toBe('fight');

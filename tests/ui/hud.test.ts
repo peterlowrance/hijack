@@ -1,6 +1,8 @@
 import { Matrix4, PerspectiveCamera } from 'three';
 import { describe, expect, it } from 'vitest';
 import { strike } from '../../src/game/core/damage';
+import { startLock } from '../../src/game/player/lock';
+import { PILOT } from '../../src/game/player/tuning';
 import { leaveTitan, takeTitan } from '../../src/game/core/holder';
 import { Content } from '../../src/game/core/registry';
 import { tell } from '../../src/game/core/triggers';
@@ -104,6 +106,22 @@ describe('what the HUD says', () => {
     const { w } = scene(), { see } = watch(w);
     enter(w, { elite: Content.upgrades.all.find((u) => u.kind === 'elite') });
     expect(see().titan).toMatchObject({ code: Content.titans.get('minigun').eliteCode });
+  });
+  it('hangs a star over every elite, on foot and from a titan, and shows its password while it is typed and nothing else', () => {
+    const special = Content.upgrades.all.find((u) => u.kind === 'elite'), { w, pilot } = scene(), { see } = watch(w), t = spawnTitan(w, 'minigun', vec(0, 0, -30), { elite: special });
+    expect(see().titans).toMatchObject([{ id: t.id, elite: true, name: 'Elite Minigun Brute' }]);
+    t.kneelUntil = w.tick + 600; w.tick += 10;
+    expect(see().lesson).toMatchObject({ id: 'lock', text: expect.stringContaining('type its password') });
+    w.player.mode = { k: 'latched', titan: t, rip: 0, need: 18, sure: false };
+    startLock(w, t); w.player.mode.lock = startLock(w, t); w.player.mode.lock.typed = 2;
+    w.tick = w.player.mode.lock.from + PILOT.lockTicks / 2;
+    const d = see();
+    expect(d.lock).toMatchObject({ code: t.titan.password, typed: 2, wrong: false, open: false });
+    expect(d.lock.left).toBeCloseTo(0.5, 1);
+    expect([d.lesson, d.titans]).toEqual([null, []]);
+    w.player.mode = { k: 'foot' }; pilot.pos = vec(40, 0, 0);
+    enter(w); w.tick += 10;
+    expect(see().titans.filter((x) => x.elite)).toMatchObject([{ id: t.id }]);
   });
   it('fills a cooldown from empty to full without being told how long it is', () => {
     const { w } = scene(), { see } = watch(w), t = enter(w);
@@ -302,9 +320,9 @@ describe('what ends the room', () => {
 
 describe('the run up to a boss', () => {
   const run = (w: World): Sprint => (w.sprint = {
-    id: 'test', name: 'The Test', goal: 'Run to the end', boss: 'icebreaker', startedAt: 0, reached: 0, progress: 0, doneAt: null, falls: 0, stumbles: 0, fellAt: -1,
+    id: 'test', name: 'The Test', goal: 'Run to the end', boss: 'icebreaker', startedAt: 0, reached: 0, progress: 0, doneAt: null, falls: 0, stumbles: 0, fellAt: -1, stands: { at: vec(), since: 0 },
     ways: [{ at: vec(), how: 'run', firm: true }, { at: vec(0, 0, -40), how: 'run', firm: true }, { at: vec(0, 0, -80), how: 'grapple', firm: true }],
-    pieces: [], health: [], cameos: [], ride: null, guards: [], chase: null, hazards: null,
+    pieces: [], health: [], cameos: [], strikes: [], ride: null, guards: [], chase: null, hazards: null,
   });
   it('says what to do and how far you are, and leaves out enemies, titans and the boss that shows itself', () => {
     const { w } = scene(), { see } = watch(w), s = run(w);

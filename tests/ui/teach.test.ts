@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Teacher, type Moment } from '../../src/ui/hud/teach';
 
 const calm: Moment = {
-  place: 'foot', underfoot: null, newPart: null, settled: 100, fighting: true, opening: null, sprint: false, way: null, soon: null, fell: false, over: false, holding: null, shrugged: false, stunnedAbout: false, rival: false, dazed: false, steal: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
+  place: 'foot', underfoot: null, newPart: null, settled: 100, fighting: true, opening: null, sprint: false, way: null, soon: null, fell: false, over: false, holding: null, shrugged: false, stunnedAbout: false, rival: false, dazed: false, steal: false, elite: false, late: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
   soldiers: false, soldiersAhead: false, soldiersUnderfoot: false, wall: false, healthLow: false, ammoLow: false, twoGuns: false, chain: 0, landed: false,
   hullLow: false, doomed: false, typing: false, powerReady: false, power: '', arms: null, crew: false, boss: false,
   parts: false, partInReach: null, doorsOpen: false, gate: false,

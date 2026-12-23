@@ -1,6 +1,6 @@
 // What a sprint remembers. The view, HUD, sound and voice read it from `world.sprint`.
 import type { SolidGrid } from '../collision/solids';
-import type { Actor, ArenaLayout, CameoDef, ChaseDef, PieceDef, RideDef, Tow, Way, WayPiece } from '../core/types';
+import type { Actor, ArenaLayout, CameoDef, ChaseDef, PieceDef, RideDef, StrikeDef, Tow, Way, WayPiece } from '../core/types';
 import type { Vec } from '../core/vec';
 import type { BossId, EnemyId } from '../core/vocab';
 import type { Hazards } from '../director/hazards';
@@ -15,6 +15,7 @@ export interface SprintPlan {
   health: { at: Vec; amount: number }[];
   pieces: WayPiece[];
   cameos: CameoDef[];
+  strikes: StrikeDef[];
   ride: RideDef | null;
   chase: ChaseDef | null;
 }
@@ -39,20 +40,34 @@ export interface Ride {
   lastFrom: number | null; hitsAt: number | null;
 }
 
-/** `who` is there from the start, hidden at `def.from`, so that nothing has to be built when it appears. */
+/** One scene of the boss. `who` is there from the start, unseen at the first `def.from`, so that nothing has to be built when it appears. All scenes share it. */
 export interface Cameo {
   readonly def: CameoDef; readonly who: number;
   /** What holds it where this module puts it. */
   readonly line: Tow;
-  /** Ticks at which it comes up and at which it starts to go down again. */
+  /** Ticks at which it comes and at which it starts to go again. */
   from: number | null; until: number | null; over: boolean;
   /** Where its fists come down and when, and when it may raise them again. */
   readonly slam: Vec; slamAt: number | null; readyAt: number;
   /** Whether it has swung at the player on this flight. */
   swung: boolean;
+  /** Ticks at which its blows land, for one that works at something. Null until something sets them off. */
+  readonly blows: (number | null)[];
+  /** Where it is along x while it keeps level with the player. */
+  level: number | null;
 }
 
-/** `at` is how far along x it has come. */
+/** `live`: the circles that are there now. */
+export interface Strikes {
+  readonly def: StrikeDef;
+  /** Tick of the next one, null until something sets it off, and how many there have been. */
+  nextAt: number | null; count: number;
+  readonly live: { at: Vec; markedAt: number; hitsAt: number }[];
+  /** Tick of the last one that was meant for somebody standing about. */
+  aimedAt: number;
+}
+
+/** `at` is how far it has come: along x, or as a height. */
 export interface Chase {
   readonly def: ChaseDef;
   from: number | null; at: number;
@@ -60,6 +75,10 @@ export interface Chase {
   share: number;
   /** Ticks the player has been too close to it. */
   close: number;
+  /** For each of its stops: the tick it goes on. */
+  readonly goesOn: number[];
+  /** Only from below: the tick it began to boil up over the floor of somebody who waits for it, how high it goes, and how far over `at` it stands right now. */
+  surgedAt: number | null; peak: number; surge: number;
   /** Boxes that go, the nearest first, and the tick each of them did. `breaks`: into pieces, like cover anywhere else. */
   readonly goes: { readonly solid: number; readonly end: number; readonly breaks: boolean; goneAt: number | null }[];
 }
@@ -79,9 +98,12 @@ export interface Sprint {
   /** Falls since the last new way point. */
   stumbles: number;
   fellAt: number;
+  /** Where the player has been about since that tick: a few metres to and fro is standing still. */
+  readonly stands: { readonly at: Vec; since: number };
   readonly pieces: Piece<WayPiece>[];
   readonly health: { at: Vec; amount: number; taken: boolean }[];
   readonly cameos: Cameo[];
+  readonly strikes: Strikes[];
   readonly ride: Ride | null;
   readonly chase: Chase | null;
   /** Who stands guard. `post` is the way point they stand at, `start` the state they wake up in. */

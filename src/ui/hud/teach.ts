@@ -58,6 +58,8 @@ export interface Moment {
   dazed: boolean;
   /** A stunned titan is so near that one press climbs it: the crosshair says so. */
   steal: boolean;
+  /** The stunned titan ahead or in reach is an elite, with a password. `late`: you were just too slow to type one. */
+  elite: boolean; late: boolean;
   /** Your shots just bounced off a shield. */
   blocked: boolean;
   soldiers: boolean; soldiersAhead: boolean; soldiersUnderfoot: boolean;
@@ -82,7 +84,7 @@ export interface Moment {
 
 export type LessonId =
   | 'move' | 'shoot' | 'jump' | 'wallrun' | 'slide' | 'glory' | 'reload' | 'swap' | 'blocked'
-  | 'hook' | 'find' | 'soften' | 'weakspot' | 'shrugged' | 'prime' | 'stunned' | 'rip'
+  | 'hook' | 'find' | 'soften' | 'weakspot' | 'shrugged' | 'late' | 'lock' | 'prime' | 'stunned' | 'rip'
   | 'drive' | 'crew' | 'stomp' | 'power' | 'arms' | 'code' | 'type' | 'climbout'
   | 'stayup' | 'landed'
   | 'water' | 'vent' | 'light' | 'newPart'
@@ -134,7 +136,8 @@ const GRAVE = (Object.keys(THREATS) as ThreatId[]).filter((id) => !LESSER.includ
 const WAYS: Record<Way, Pick<Rule, 'keys' | 'text' | 'hold'>> = {
   run: { keys: [], text: 'Follow the arrow' },
   jump: { keys: ['jump'], text: 'Jump across. Press again in the air to jump further' },
-  slide: { keys: ['slide'], hold: true, text: 'Slide under it' },
+  slide: { keys: ['slide'], hold: true, text: 'Slide down' },
+  under: { keys: ['slide'], hold: true, text: 'Slide under it' },
   wallrun: { keys: ['jump'], text: 'Jump at the wall and keep going along it' },
   grapple: { keys: ['alt'], text: 'Grapple to the green ring. It pulls you across' },
 };
@@ -143,7 +146,7 @@ const onTheWay = (how: Way): Rule => ({ id: `way.${how}`, ...WAYS[how], where: '
 /** After this many times somebody no longer has to be told before a wall or a line. */
 const KNOWS = 3;
 /** On the run only these: what to get out of the way of, and the way itself. */
-const ON_THE_RUN: ReadonlySet<LessonId> = new Set<LessonId>(['circle', 'acid', 'slam', 'rocket', 'drone', 'harpooner', 'aim', 'way.run', 'way.jump', 'way.slide', 'way.wallrun', 'way.grapple']);
+const ON_THE_RUN: ReadonlySet<LessonId> = new Set<LessonId>(['circle', 'acid', 'slam', 'rocket', 'drone', 'harpooner', 'aim', 'way.run', 'way.jump', 'way.slide', 'way.under', 'way.wallrun', 'way.grapple']);
 
 /** The two halves of the signature move. Each comes round only a few times in a fight and is over in seconds, so
  *  until it has been done once it goes before any danger. After that a danger is worth more than a reminder. */
@@ -157,8 +160,9 @@ const STEAL_NEXT = {
 /** Most urgent first. */
 const RULES: readonly Rule[] = [
   // Hands full, or standing right at it: nothing else is worth reading.
-  { id: 'rip', keys: ['use'], rip: true, where: 'latched', text: 'Rip the hatch off and the titan is yours', until: 8, when: (m) => m.stunned },
-  { id: 'shrugged', keys: ['fire'], where: 'foot', text: 'It threw you off! Shoot it until its STUN bar is full, then grapple on', shows: 4, when: (m) => m.shrugged && !m.stunned },
+  { id: 'rip', keys: ['use'], rip: true, where: 'latched', text: 'Rip the hatch off and the titan is yours', until: 8, when: (m) => m.stunned && !m.elite },
+  { id: 'shrugged', keys: ['fire'], where: 'foot', text: 'It threw you off! Shoot it until its STUN bar is full, then grapple on', shows: 4, when: (m) => m.shrugged && !m.late && !m.stunned },
+  { id: 'late', keys: [], where: 'foot', lead: 'Too slow!', text: (m) => (m.stunnedAbout ? 'Grapple back on. Its password stays the same' : 'Stun it again. Its password stays the same'), shows: 5, when: (m) => m.late },
   { id: 'part', keys: ['use'], hold: true, rip: true, text: (m) => `Tear off ${m.partInReach}`, when: (m) => !!m.partInReach },
   { id: 'type', keys: WASD, where: 'titan', text: 'Type the arrows above, from left to right', until: 3, when: (m) => m.typing },
   { id: 'code', keys: ['code'], hold: true, where: 'titan', danger: true, text: 'and type the arrows to eject before it blows up', until: 6, when: (m) => m.doomed && !m.typing },
@@ -167,6 +171,9 @@ const RULES: readonly Rule[] = [
   ...GRAVE.map(threat),
   ...(Object.keys(WAYS) as Way[]).map(onTheWay),
   // Before anything about health: nobody shoots at you on a hatch, and inside you are safer still.
+  // Nobody can know what is different about these, so it is said every time until it has been done a few times.
+  { id: 'lock', keys: ['use'], where: 'foot', strict: true, text: 'Climb on, then type its password', until: 5, when: (m) => m.elite && m.steal },
+  { id: 'lock', keys: ['alt'], where: 'foot', text: (m) => (m.titanAhead ? 'Grapple on, then type its password' : 'Get closer and grapple on, then type its password'), until: 5, when: (m) => m.elite && m.stunned && !m.steal },
   { id: 'stunned', keys: ['alt'], rip: true, where: 'foot', text: (m) => (m.titanAhead ? 'It is stunned! Grapple to it now' : 'It is stunned! Get closer and grapple to it'), until: 4, when: (m) => m.stunned && !m.steal },
   { id: 'glory', keys: ['melee'], where: 'foot', lead: 'It is flashing!', text: 'Get close and finish it to heal', until: 4, when: (m) => m.dazed },
   { id: 'glory', keys: [], danger: true, where: 'foot', text: (m) => (m.soldiers ? 'Health low! Shoot a soldier until it flashes, then finish it up close to heal' : 'Health low! Take cover until more soldiers come. Finishing them heals you'), until: 6, when: (m) => m.healthLow && m.fighting },

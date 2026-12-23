@@ -10,6 +10,7 @@ import { entranceWidget } from './entrance';
 import { doomWidget, readyWidget } from './cockpit';
 import { bossWidget, chainWidget, crosshair, hurtWidget, lookWidget, markerWidget, meterWidget } from './fight';
 import { gunWidget, healthWidget, movesWidget, type Widget } from './pilot';
+import { lockWidget } from './lock';
 import { goalWidget, roomWidget, titanWidget } from './titans';
 import { promptWidget, shouts, signs, subtitles, type CrewLine, type Sign } from './talk';
 
@@ -19,7 +20,8 @@ export interface Hud {
   /** Subtitles. Nothing is shown when they are switched off. */
   say(line: CrewLine): void;
   hush(): void;
-  shout(title: string, line?: string, seconds?: number, corner?: boolean): void;
+  /** `gold`: about an elite titan. */
+  shout(title: string, line?: string, seconds?: number, corner?: boolean, gold?: boolean): void;
   /** What the player just pulled off, smallest first, and health won or picked up. */
   cheer(calls: readonly Call[], gifts: readonly { at: Vec; amount: number }[], look: Pick<Look, 'view' | 'aspect'>): void;
   /** Signs over doors or boss parts. Pass the full set, or an empty list. */
@@ -36,7 +38,7 @@ export function createHud(parent: HTMLElement, settings: Settings): Hud {
   const sub = subtitles(), loud = shouts(), cheers = callouts(), hung = signs();
   const widgets: Widget[] = [
     hurtWidget(), titanWidget(), markerWidget(), lookWidget(), crosshair(), healthWidget(), movesWidget(), gunWidget(), readyWidget(),
-    chainWidget(), meterWidget(), bossWidget(), entranceWidget(), doomWidget(), goalWidget(), roomWidget(), promptWidget(),
+    chainWidget(), meterWidget(), bossWidget(), entranceWidget(), doomWidget(), goalWidget(), roomWidget(), promptWidget(), lockWidget(),
   ];
   const el = h('div.hud', hung.el, ...widgets.map((w) => w.el), cheers.el, loud.el, sub.el), root = live(el);
   const apply = (): void => { root.flag('calm', set.flashes === 'reduced'); if (!set.subtitles) sub.hush(); };
@@ -46,7 +48,7 @@ export function createHud(parent: HTMLElement, settings: Settings): Hud {
     el,
     update(d, look) {
       for (const w of widgets) w.update(d, set.keys);
-      root.flag('in-titan', d.place === 'titan').flag('has-boss', !!d.boss).flag('busy', !!d.titan && (d.titan.pad || d.titan.doom !== null)).flag('doomed', !!d.titan && d.titan.doom !== null);
+      root.flag('in-titan', d.place === 'titan').flag('has-boss', !!d.boss).flag('locked', !!d.lock).flag('busy', !!d.titan && (d.titan.pad || d.titan.doom !== null)).flag('doomed', !!d.titan && d.titan.doom !== null);
       hung.place(look.view, d.place === 'titan');
     },
     say: (line) => { if (set.subtitles) sub.say(line); },

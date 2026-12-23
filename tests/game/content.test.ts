@@ -34,6 +34,11 @@ describe('every content file', () => {
     }
     expect(new Set(codes).size).toBe(codes.length);
   });
+  it('elites: every titan has one, which says what to look out for in a few words', () => {
+    const elites = Content.upgrades.all.filter((u) => u.kind === 'elite');
+    for (const t of Content.titans.all) expect(elites.some((u) => u.id.startsWith(`${t.id}.`)), t.id).toBe(true);
+    for (const u of elites) { expect(u.trick, u.id).toBeTruthy(); expect(u.trick.split(' ').length, u.id).toBeLessThanOrEqual(10); }
+  });
   it('enemies: the first state exists', () => {
     for (const e of Content.enemies.all) expect(e.brain[e.start], e.id).toBeTruthy();
   });

@@ -139,7 +139,8 @@ export class VoiceDirector {
     switch (ev.t) {
       case 'stolen':
         this.sit(ev.titan);
-        if (!this.stolen) this.offer(now, 'first-steal');
+        if (w.actors.some((a) => a.id === ev.titan && a.fitted.some(({ def }) => def.kind === 'elite'))) this.offer(now, 'password-open');
+        else if (!this.stolen) this.offer(now, 'first-steal');
         else if (ev.chain === 2) this.offer(now, 'steal-second', `steal-${ev.def}`, 'steal');
         else if (ev.chain > 2) this.offer(now, 'steal-chain', `steal-${ev.def}`, 'steal');
         else this.offer(now, `steal-${ev.def}`, 'steal');
@@ -160,6 +161,7 @@ export class VoiceDirector {
         this.offer(now, this.everUlted ? 'ult' : 'ult-first');
         this.everUlted = true;
         break;
+      case 'password': if (ev.stage === 'late') this.offer(now, 'password-late'); break;
       case 'eject': this.offer(now, 'eject'); break;
       case 'mode':
         // Out of a dying titan without having asked for it.
@@ -220,7 +222,8 @@ export class VoiceDirector {
       if (a.boss) { if (!w.sprint && !a.boss.arrival) this.watchBoss(a.def, a.hp / a.maxHp, w.tick, now); }
       else if (a.kind === 'titan' && a.fitted.length && a.team === 'enemy' && !this.met.has(a.id)) {
         this.met.add(a.id);
-        this.offer(now, 'elite-titan');
+        // The first one ever has to be explained.
+        this.offer(now, 'elite-first', 'elite-titan');
       }
     }
     if (climbing >= SWARM) this.offer(now, 'climbers');

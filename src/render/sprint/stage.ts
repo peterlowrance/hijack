@@ -23,8 +23,8 @@ export class Stage {
   readonly group = new THREE.Group();
   private readonly batches: { mesh: THREE.BatchedMesh; ids: (number | undefined)[] }[] = [];
 
-  /** Every yield is a point where a long build may pause. `lamp` is what its lights are drawn with. Without a `floor`, snow and sand are plain light paint. */
-  static *build(items: readonly Item[], assets: KitAssets, shadows: boolean, lamp: THREE.Material = assets.materials.lamp, floor?: Floor): Generator<void, Stage> {
+  /** Every yield is a point where a long build may pause. `shadows`: 'taken' lie on it, but it throws none. `lamp` is what its lights are drawn with. Without a `floor`, snow and sand are plain light paint. */
+  static *build(items: readonly Item[], assets: KitAssets, shadows: boolean | 'taken', lamp: THREE.Material = assets.materials.lamp, floor?: Floor): Generator<void, Stage> {
     const stage = new Stage(), pens = new Map<string, Pen>();
     for (const { key, draw } of items) {
       if (pens.has(key)) continue;
@@ -54,8 +54,8 @@ export class Stage {
         mesh.setMatrixAt(id, at);
         return id;
       });
-      mesh.castShadow = shadows && surface !== 'lamp' && !(surface === 'ground' && floor);
-      mesh.receiveShadow = shadows;
+      mesh.castShadow = shadows === true && surface !== 'lamp' && !(surface === 'ground' && floor);
+      mesh.receiveShadow = !!shadows;
       mesh.frustumCulled = false;
       mesh.name = `stage-${surface}`;
       stage.batches.push({ mesh, ids });

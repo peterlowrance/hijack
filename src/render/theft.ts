@@ -5,7 +5,7 @@ import { PILOT } from '../game/player/tuning';
 import type { WorldView } from '../game/core/world';
 import type { LooseParts } from './loose';
 import { clamp01, smooth, type Body, type Frame } from './part';
-import type { DetachedPart, Titan } from './titan';
+import type { DetachedPart, EliteGear, Titan } from './titan';
 
 /** Ticks after the hatch came off at which the hand lets go of it, reaches for the pilot, and has thrown him past the lens. */
 const LET_GO = 7, REACH = 3, GONE = PILOT.seatAt;
@@ -13,6 +13,9 @@ const LET_GO = 7, REACH = 3, GONE = PILOT.seatAt;
 const BACK = 1.3, ABOVE = 0.1;
 /** Metres from the driver's eyes out to the window, and down to its middle, on a six metre titan. */
 const WINDOW_OUT = 0.58, WINDOW_DOWN = 0.14;
+
+/** Ticks the right hand takes to jab at a padlock. */
+const JAB = 9;
 
 type Place = readonly [t: number, x: number, y: number, z: number, pitch: number, yaw: number, roll: number];
 /** The hatch on its way off, in metres in front of the eye, then its turn. It swings aside at once, so it never covers what is behind it. */
@@ -101,7 +104,7 @@ export class Theft {
   }
 
   /** After the titan has been posed: moves the hatch, its pilot and the grips on them. `model` is the titan being robbed, `mine` once you look out of it. */
-  sync(f: Frame, model: Titan | null, titan: Body | null, mine: boolean): void {
+  sync(f: Frame, model: Titan | null, titan: Body | null, mine: boolean, gold: EliteGear | null = null): void {
     const { mode } = f.w.player;
     this.holds.R = this.holds.L = this.collar = false;
     this.active = model !== null && !mine;
@@ -112,6 +115,7 @@ export class Theft {
     const { buckUntil } = f.w.player;
     if (mode.k === 'latched' && mode.climb) { this.climb(model, clamp01((f.w.tick + f.alpha - mode.climb.since) / PILOT.climbTicks)); return; }
     if (mode.k === 'latched' && buckUntil) this.denied(model, clamp01(1 - (buckUntil - f.w.tick - f.alpha) / PILOT.buckTicks), f.time);
+    else if (mode.k === 'latched' && gold && mode.lock && mode.lock.openAt === null) this.type(model, gold, f.w.tick + f.alpha - mode.lock.hitAt);
     else if (mode.k === 'latched') this.pull(model, titan, mode.rip > 0 ? clamp01((mode.rip + f.alpha) / Math.max(1, mode.need)) : 0, f.time);
     else this.haul(f, model, titan, f.w.tick + f.alpha - mode.since, mine);
   }
@@ -137,6 +141,24 @@ export class Theft {
     this.rim(hatch, 'R');
     // One hand is shaken loose first.
     if (t < 0.62) this.rim(hatch, 'L');
+  }
+
+  /** The left hand holds on for dear life, the right one works at the padlock and jabs it at every right key. */
+  private type(model: Titan, gold: EliteGear, since: number): void {
+    if (!model.isAttached('hatch')) return;
+    const hatch = model.node('hatch');
+    hatch.updateMatrixWorld(true);
+    this.rim(hatch, 'L');
+    const jab = since < JAB ? Math.sin(Math.PI * clamp01(since / JAB)) : 0;
+    gold.lockAt(this.hands.R).addScaledVector(v.set(0.55, -0.35, 0.8).transformDirection(hatch.matrixWorld), 0.3 - 0.24 * jab);
+    this.holds.R = true;
+  }
+
+  /** The padlock is open and flies off past your shoulder. */
+  unlocked(lock: DetachedPart | null): void {
+    if (!lock) return;
+    v.set(0.75, 0, 1).applyQuaternion(lock.object.quaternion).setY(0).normalize();
+    this.loose.fling(lock, { x: v.x * 5, y: 5.5, z: v.z * 5 }, 14);
   }
 
   /** Still on its hinge: bent open a hand's width, shaking, with the pilot behind it. */

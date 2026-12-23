@@ -9,12 +9,18 @@ import { wrap, type Want } from './hands';
 import type { Skill } from './skills';
 
 const DOWN = vec(0, -1, 0);
+/** The next way point. Whoever fell off a wall after reaching the point halfway along it needs that one again. */
+function ahead(ways: readonly WayPoint[], reached: number, pos: Vec): WayPoint {
+  const next = ways[Math.min(reached + 1, ways.length - 1)], here = ways[reached];
+  const before = (next.at.x - here.at.x) * (here.at.x - pos.x) + (next.at.z - here.at.z) * (here.at.z - pos.z) > 0;
+  return here.how === 'wallrun' && !here.firm && before ? here : next;
+}
 /** Ways round something, in radians off the straight line, nearest first. */
 const TURNS = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4];
-/** It reaches a wall within this many metres. */
-const LEAN = 7;
-/** Metres it looks ahead for something in the way. */
-const SIGHT = 4;
+/** It reaches a wall within this many metres: sooner while it still has a floor to turn on. */
+const LEAN = { floor: 3, air: 7 } as const;
+/** Metres it looks ahead for something in the way, and back for something it is still under. */
+const SIGHT = 4, UNDER = 1.5;
 
 export class Runner {
   /** The jump key is down until this tick, and up again until the other. */
@@ -30,7 +36,7 @@ export class Runner {
 
   /** Fills in where to go and where to look. True while its eyes and its trigger are free for somebody else. */
   run(w: World, want: Want, yaw: number, pitch: number): boolean {
-    const { player: p } = w, { pilot: b } = p, { ways, reached, doneAt } = w.sprint, { pos, vel } = b, next = ways[Math.min(reached + 1, ways.length - 1)];
+    const { player: p } = w, { pilot: b } = p, { ways, reached, doneAt } = w.sprint, { pos, vel } = b, next = ahead(ways, reached, pos);
     if (doneAt !== null) return false;
     if (this.leg !== reached) { this.leg = reached; this.margin = this.rng.range(0.3, 0.5 + this.skill.reaction * 4); this.aimedAt = -1; }
     let x = next.at.x - pos.x, z = next.at.z - pos.z;
@@ -50,10 +56,10 @@ export class Runner {
       return false;
     }
     if (next.how === 'grapple' && this.hook(w, want, next, yaw, pitch)) return false;
-    // On to the wall, not just past it.
-    if (next.how === 'wallrun' && !next.firm && flat > LEAN) {
-      const k = Math.hypot(x * LEAN, next.at.z - pos.z);
-      x = (x * LEAN) / k; z = (next.at.z - pos.z) / k;
+    // On to the wall, not just past it. Walls run along x or z.
+    if (next.how === 'wallrun' && !next.firm && flat > LEAN.air) {
+      const lean = b.grounded ? LEAN.floor : LEAN.air, alongX = Math.abs(x) > Math.abs(z), toX = alongX ? x * lean : next.at.x - pos.x, toZ = alongX ? next.at.z - pos.z : z * lean, k = Math.hypot(toX, toZ);
+      x = toX / k; z = toZ / k;
     }
     this.go(want, x, z);
     if (!b.grounded) {
@@ -65,8 +71,10 @@ export class Runner {
     // From up on something, down is a way too.
     this.deep = Math.max(1.6, pos.y - next.at.y + 1);
     const step = this.margin + Math.hypot(vel.x, vel.z) * 0.07;
-    if (next.how !== 'slide' && !this.floor(w, x * step, z * step, this.deep)) { this.leap(w, want); return false; }
-    want.slide = next.how === 'slide' && b.groundNormal.y < 0.99;
+    const low = next.how === 'slide' || next.how === 'under';
+    if (!low && !this.floor(w, x * step, z * step, this.deep)) { this.leap(w, want); return false; }
+    // Down a slope, or under something too low to run under.
+    want.slide = low && (b.groundNormal.y < 0.99 && z * b.groundNormal.z + x * b.groundNormal.x > 0 || this.low(w, x, z));
     if (want.slide) return false;
     const open = this.steer(w, want, x, z);
     if (open && flat > 12 && next.how === 'run' && this.rng.next() < 0.02 + this.skill.dodges * 0.06 && this.floor(w, x * 9, z * 9, this.deep)) want.dash = true;
@@ -88,6 +96,16 @@ export class Runner {
     from.x = pos.x + x; from.y = pos.y + 0.6; from.z = pos.z + z;
     const hit = w.solids.ray(from, DOWN, drop + 0.6);
     return hit !== null && hit.normal.y > 0.7;
+  }
+
+  /** Is there something ahead at the height of a head and nothing at the height of the knees? */
+  private low(w: World, x: number, z: number): boolean {
+    const { pos } = w.player.pilot, { from, dir } = this;
+    dir.x = x; dir.y = 0; dir.z = z;
+    from.x = pos.x - x * UNDER; from.z = pos.z - z * UNDER; from.y = pos.y + 1.5;
+    if (!w.solids.ray(from, dir, SIGHT + UNDER)) return false;
+    from.y = pos.y + 0.5;
+    return !w.solids.ray(from, dir, SIGHT + UNDER);
   }
 
   /** Over it if it is low, or if the way leads up; round it otherwise. True with nothing in the way. */

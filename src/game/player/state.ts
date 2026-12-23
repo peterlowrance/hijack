@@ -2,6 +2,7 @@ import type { Actor, Holder, WeaponState } from '../core/types';
 import type { Vec } from '../core/vec';
 import type { CodeKey } from '../input';
 import type { Finisher } from '../core/vocab';
+import type { Lock } from './lock';
 import { PILOT } from './tuning';
 
 /** A code being typed. `open` while Q is down; let go and the letters are kept for a second. */
@@ -17,8 +18,8 @@ export interface Climb { since: number; from: Vec; knee: Vec }
 export type PlayerMode =
   | { k: 'foot' }
   | { k: 'hooked'; to: Vec | Actor; since: number; blocked: number }
-  /** `sure`: you have pulled, so the hatch comes off whatever happens next. */
-  | { k: 'latched'; titan: Actor; rip: number; need: number; sure: boolean; climb?: Climb | null }
+  /** `sure`: you have pulled, so the hatch comes off whatever happens next. `lock`: an elite's password, from the moment you are asked for it. */
+  | { k: 'latched'; titan: Actor; rip: number; need: number; sure: boolean; climb?: Climb | null; lock?: Lock }
   | { k: 'boarding'; titan: Actor; since: number }
   | { k: 'titan'; titan: Actor; code: CodeEntry | null }
   | { k: 'ult'; titan: Actor; since: number }

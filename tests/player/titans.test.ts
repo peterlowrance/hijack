@@ -153,21 +153,18 @@ describe('ripping the hatch', () => {
     }
   });
   it('a titan about to get up, or to blow up, cannot do either once you pull', () => {
-    for (const elite_ of [false, true]) {
-      const { p, t } = kneeling(), foe = titan(p, vec(60, 0, 60));
-      foe.team = foe.holder.team = 'player';
-      if (elite_) elite(t);
-      t.kneelUntil = p.w.tick + 4;
-      t.doomAt = p.w.tick + 6;
-      p.tap('use').tick(8);
-      const { mode } = p.p;
-      expect(mode).toMatchObject({ k: 'latched', need: PILOT.rip * 60 });
-      const hp = p.me.hp;
-      strike(p.w, foe.holder, t, 5000); strike(p.w, foe.holder, p.me, 500);
-      p.until(() => p.p.mode.k === 'titan', 2);
-      expect([p.me.alive, p.me.hp, t.alive]).toEqual([true, hp, true]);
-      expect(t.doomAt - p.w.tick).toBeGreaterThan(150);
-    }
+    const { p, t } = kneeling(), foe = titan(p, vec(60, 0, 60));
+    foe.team = foe.holder.team = 'player';
+    t.kneelUntil = p.w.tick + 4;
+    t.doomAt = p.w.tick + 6;
+    p.tap('use').tick(8);
+    const { mode } = p.p;
+    expect(mode).toMatchObject({ k: 'latched', need: PILOT.rip * 60 });
+    const hp = p.me.hp;
+    strike(p.w, foe.holder, t, 5000); strike(p.w, foe.holder, p.me, 500);
+    p.until(() => p.p.mode.k === 'titan', 2);
+    expect([p.me.alive, p.me.hp, t.alive]).toEqual([true, hp, true]);
+    expect(t.doomAt - p.w.tick).toBeGreaterThan(150);
   });
   it('falling onto a titan grabs it; Space kicks off and does not grab it straight back', () => {
     const p = play([], vec(0, 14, -15)), t = titan(p, vec(0, 0, -15.5));
@@ -263,8 +260,9 @@ describe('the code', () => {
     expect(p.saw('code')).toHaveLength(0);
   });
   it('an elite wants six', () => {
-    const p = play(), t = elite(titan(p, vec(0, 0, -15)));
-    steal(p, t).down('code');
+    const p = play(), t = titan(p, vec(0, 0, -15));
+    steal(p, t);
+    elite(t); p.down('code');
     expect(type(p, 'WWSD').tick(4).saw('eject')).toHaveLength(0);
     expect(type(p, 'AD').modes).toContain('ult');
     p.until(() => p.saw('eject').length === 1, 8);

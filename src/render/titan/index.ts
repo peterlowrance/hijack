@@ -5,6 +5,7 @@ export { TITAN_RECIPES, type TitanId } from './recipes';
 export { titanMaterials } from './materials';
 export { Pen } from './pen';
 export { Builder, finish, mirrorPos, type Mounts, type TitanBlueprint } from './blueprint';
+export { EliteGear, GOLD, GOLD_LIGHT } from './gold';
 export { Wear, WEAR, burntAt } from './wear';
 export { digit } from './arms';
 export { SURFACE_ROLES } from './types';

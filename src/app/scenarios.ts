@@ -4,14 +4,16 @@ import { destroy } from '../game/core/damage';
 import { applyStatus } from '../game/core/status';
 import { takeTitan } from '../game/core/holder';
 import { Content } from '../game/core/registry';
+import { own } from '../game/core/triggers';
 import { CAPS } from '../game/core/tuning';
 import type { Actor } from '../game/core/types';
 import { add, forward, scale, vec, yawOf, type Vec } from '../game/core/vec';
 import { Verbs } from '../game/core/verbs';
 import { BOTS, type BotKind } from '../game/bot';
-import { BIOMES, BOSSES, ELEMENTS, type BiomeId, type BossId, type EnemyId } from '../game/core/vocab';
+import { BIOMES, BOSSES, ELEMENTS, type BiomeId, type BossId, type EnemyId, type TitanId } from '../game/core/vocab';
 import { hasRoom, spawn, type World } from '../game/core/world';
 import { changeNow } from '../game/director';
+import { specialsOf } from '../game/director/arrivals';
 import { setMode } from '../game/player/mode';
 import { PER_BIOME } from '../game/run/rooms';
 import type { Session, Start } from '../game/run/session';
@@ -32,18 +34,19 @@ export const isScenario = (id: string | null): id is ScenarioId => (SCENARIOS as
  *   change    1: every arena changes before its last wave. now: this one does, three seconds into the fight
  *   sprint    sprint id, for scenario=sprint. Leave out for the first there is
  *   titan     titan id, for titan and cockpit
+ *   elite     1: that titan is an elite, with a password on its hatch: ?scenario=titan&titan=furnace&elite=1
  *   boss      boss id, optionally with its parts: icebreaker:icebreaker.harpoon,icebreaker.encore
  *   gun       up to two weapon ids, with commas
  *   give      upgrades and levels: gun.shock:3,steal.fire
  *   bot       novice, average, expert, foot, titan or idle plays by itself, run after run
  */
-export interface Ask { scenario: ScenarioId | null; seed: number | null; arena: string | null; sprint: string | null; order: BiomeId[] | null; room: number | null; titan: string | null; boss: string | null; gun: string | null; give: string | null; bot: BotKind | null; change: 'always' | 'now' | null }
+export interface Ask { scenario: ScenarioId | null; seed: number | null; arena: string | null; sprint: string | null; order: BiomeId[] | null; room: number | null; titan: string | null; elite: boolean; boss: string | null; gun: string | null; give: string | null; bot: BotKind | null; change: 'always' | 'now' | null }
 export function readAsk(query: string): Ask {
   const q = new URLSearchParams(query), number = (k: string) => (q.has(k) && Number.isFinite(Number(q.get(k))) ? Math.trunc(Number(q.get(k))) : null);
   const scenario = q.get('scenario'), bot = q.get('bot') as BotKind;
   return {
     scenario: isScenario(scenario) ? scenario : null, seed: number('seed'), room: number('room'),
-    arena: q.get('arena'), sprint: q.get('sprint'), order: orderOf(q.get('order')), titan: q.get('titan'), boss: q.get('boss'), gun: q.get('gun'), give: q.get('give'),
+    arena: q.get('arena'), sprint: q.get('sprint'), order: orderOf(q.get('order')), titan: q.get('titan'), elite: q.has('elite'), boss: q.get('boss'), gun: q.get('gun'), give: q.get('give'),
     bot: BOTS.includes(bot) ? bot : null, change: q.get('change') === 'now' ? 'now' : q.has('change') ? 'always' : null,
   };
 }
@@ -91,10 +94,10 @@ const SOON = 180;
 export function stage(ask: Ask, game: Session): ((w: World) => void) | null {
   const w = game.world, { pilot } = w.player;
   if (ask.scenario === 'titan') {
-    const facing = yawOf(scale(forward(pilot.yaw), -1)), t = titanAt(w, ask.titan, ahead(w, 13), facing);
+    const facing = yawOf(scale(forward(pilot.yaw), -1)), t = titanAt(w, ask.titan, ahead(w, 13), facing, ask.elite);
     if (t) t.kneelUntil = Infinity;
   } else if (ask.scenario === 'cockpit') {
-    const t = titanAt(w, ask.titan, pilot.pos, pilot.yaw);
+    const t = titanAt(w, ask.titan, pilot.pos, pilot.yaw, ask.elite);
     if (t) { takeTitan(w, t); setMode(w, { k: 'titan', titan: t, code: null }); }
   } else if (ask.scenario === 'stress') return stress(w);
   else if (ask.scenario === 'clear') return (now) => { if (now.tick > 60 && game.phase === 'fight') win(now); };
@@ -111,10 +114,10 @@ function win(w: World): void {
 
 const ahead = (w: World, metres: number): Vec => add(w.player.pilot.pos, forward(w.player.pilot.yaw), metres);
 
-function titanAt(w: World, id: string | null, at: Vec, yaw: number): Actor | null {
+function titanAt(w: World, id: string | null, at: Vec, yaw: number, elite = false): Actor | null {
   if (!hasRoom(w, 'titan')) return null;
   const def = Content.titans.get(id ?? Content.titans.all[0].id);
-  const t = spawn(w, { kind: 'titan', def: def.id, team: 'enemy', at, yaw, hp: def.hp, volumes: def.volumes });
+  const t = spawn(w, { kind: 'titan', def: def.id, team: 'enemy', at, yaw, hp: def.hp, volumes: def.volumes, fitted: elite ? [own(specialsOf(def.id as TitanId)[0])] : [] });
   t.intent.yaw = t.yaw = yaw;
   t.titan.legYaw = t.titan.torsoYaw = yaw;
   return t;

@@ -50,6 +50,8 @@ export const TUNING = {
   dazedShare: 0.35, dazedSeconds: 3.5, dazedGrace: 0.8, dazedBurn: 1.5,
   /** Shields: how much damage one takes before it is knocked aside, seconds without a hit until it is as good as new, how long it stays down, and how much of a titan's STUN bar that fills. */
   guard: { hold: { soldier: 80, titan: 240 }, rests: 3, down: { soldier: 2.2, titan: 3.5 }, stuns: 0.35 },
+  /** On the run up to a boss nothing takes the last of your health, neither the place nor its guards. */
+  leaves: 10,
   /** Health from a glory kill. */
   gloryHeal: 35,
   /** Seconds without being hurt before health comes back by itself, for whoever has something that does that. */

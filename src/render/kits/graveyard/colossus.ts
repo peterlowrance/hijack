@@ -128,6 +128,12 @@ export class HorizonColossus {
     this.smoke(seconds);
   }
 
+  /** Where its hull or the shin of leg number `part` is right now, for whoever hangs something on it. */
+  where(part: 'hull' | number, o: THREE.Matrix4): THREE.Matrix4 {
+    this.mesh.getMatrixAt(part === 'hull' ? this.hull : this.legs[part].shin, o);
+    return o.premultiply(this.group.matrixWorld);
+  }
+
   /** Bends a leg so that it reaches from `hip` to `foot`. */
   private leg(l: HorizonColossus['legs'][number]): void {
     way.subVectors(foot, hip);

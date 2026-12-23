@@ -26,7 +26,7 @@ export const MODES: readonly Mode[] = [
   { name: 'Standard', text: 'The game as it is meant to be played first.', change: {} },
   { name: 'Full Crew', text: 'A third more soldiers in every fight.', change: { budget: 1.33 } },
   { name: 'Rationing', text: 'Healing doors and boss rewards give back half as much health.', change: { healing: 0.5 } },
-  { name: 'Armed Escort', text: 'From the second area on, every fight has an elite titan: harder to hack, better armed.', change: { elitesFrom: 4 } },
+  { name: 'Armed Escort', text: 'From the second area on, every fight has an elite titan: better armed, with a password on its hatch.', change: { elitesFrom: 4 } },
   { name: 'Overbuilt', text: 'Bosses carry one more special part, and fight with all of them.', change: { extraParts: 1 } },
   { name: 'Paper Thin', text: 'You and your titans take a third more damage.', change: { taken: 0.8 } },
 ];

@@ -75,8 +75,11 @@ export async function listener() {
   };
 }
 
-const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-const letters = (text) => text.toLowerCase().replace(/\b\d+\b/g, (n) => NUMBERS[n] ?? n).replace(/\b(ha|heh|hah)+\b/g, '').replace(/[^a-z]/g, '');
+const SMALL = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+/** The recogniser writes 60 for sixty. */
+const spell = (n) => (n < 20 ? SMALL[n] : n < 100 ? TENS[Math.floor(n / 10)] + (n % 10 ? SMALL[n % 10] : '') : n < 1000 ? `${SMALL[Math.floor(n / 100)]}hundred${n % 100 ? spell(n % 100) : ''}` : n < 1e6 ? `${spell(Math.floor(n / 1000))}thousand${n % 1000 ? spell(n % 1000) : ''}` : String(n));
+const letters = (text) => text.toLowerCase().replace(/(\d),(?=\d{3})/g, '$1').replace(/\d+/g, (n) => spell(+n)).replace(/\b(ha|heh|hah)+\b/g, '').replace(/[^a-z]/g, '');
 
 /** 1 when the same letters were heard as were written, 0 when nothing fits. Spelling of names hardly matters this way. */
 export function likeness(written, heard) {

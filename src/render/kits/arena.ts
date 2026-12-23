@@ -75,7 +75,7 @@ export class ArenaView {
   /** Instance ids per piece in each batch. */
   private readonly ids: Partial<Record<Batched, number>>[] = [];
   private readonly bySolid = new Map<number, { piece: number; rubble: number; chunks: Chunk[]; bits: BitKind }>();
-  private readonly doors: { place: THREE.Matrix4; leaves: { piece: number; closed: THREE.Matrix4 }[] }[] = [];
+  private readonly doors: { place: THREE.Matrix4; frame: number; leaves: { piece: number; closed: THREE.Matrix4 }[] }[] = [];
   private doorSigns: THREE.InstancedMesh;
   private doorLights: THREE.InstancedMesh;
   private readonly owned: { dispose(): void }[] = [];
@@ -162,12 +162,12 @@ export class ArenaView {
 
     for (const d of plan.doors) {
       const place = new THREE.Matrix4().makeRotationY(d.yaw).setPosition(d.at.x, d.at.y, d.at.z), own = createSeededRandom(5);
-      put('door|frame', place, drawn((pen) => kit.door.frame(pen, { rnd: own, atlas })), true);
+      const frame = put('door|frame', place, drawn((pen) => kit.door.frame(pen, { rnd: own, atlas })), true);
       const leaves = [1, -1].map((way) => {
         const closed = way > 0 ? place : place.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI));
         return { piece: put('door|leaf', closed, drawn((pen) => kit.door.leaf(pen, { rnd: own, atlas })), true), closed };
       });
-      this.doors.push({ place, leaves });
+      this.doors.push({ place, frame, leaves });
     }
     const perDoor = (draw: Prop): THREE.InstancedMesh => {
       const mesh = new THREE.InstancedMesh(bucketGeometry(drawn((pen) => draw(pen, { rnd: createSeededRandom(6), atlas }))().buckets.get('lamp')), assets.materials.door, Math.max(1, plan.doors.length));
@@ -211,6 +211,12 @@ export class ArenaView {
   /** The same for a named section of the backdrop, a dock gate for one. */
   showEdge(name: string, on: boolean): void {
     if (this.edges.has(name)) this.show(this.edges.get(name), on);
+  }
+
+  /** Hides the exits, or shows them again. */
+  showDoors(on: boolean): void {
+    this.doorSigns.visible = this.doorLights.visible = on;
+    for (const { frame, leaves } of this.doors) { this.show(frame, on); for (const l of leaves) this.show(l.piece, on); }
   }
 
   /** Draws box `i` as it stands in this arena, from its own foot. `whole`: as if nothing around it will ever go. */

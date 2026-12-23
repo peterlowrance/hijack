@@ -71,9 +71,10 @@ export function shouts() {
   let timer = 0;
   return {
     el,
-    shout(title: string, line = '', seconds = 2.4, corner = false): void {
+    shout(title: string, line = '', seconds = 2.4, corner = false, gold = false): void {
       clearTimeout(timer);
       el.classList.toggle('corner', corner);
+      el.classList.toggle('gold', gold);
       // A whole sentence is printed smaller and higher up: the fight goes on behind it.
       el.classList.toggle('long', title.length > LONG);
       big.textContent = title;

@@ -2,7 +2,7 @@
 // wall-running and climbing ledges. One rule ties the moves together: speed
 // above a run is momentum, which fades slowly on the ground and never in the air.
 import { moveCapsule } from '../collision/capsule';
-import type { Solid, SolidHit } from '../collision/solids';
+import type { SolidHit } from '../collision/solids';
 import { landed } from '../core/holder';
 import { stat } from '../core/stats';
 import { tell } from '../core/triggers';
@@ -10,13 +10,14 @@ import { DT } from '../core/tuning';
 import type { HitVolume } from '../core/types';
 import { copy, set, vec } from '../core/vec';
 import { out, type World } from '../core/world';
+import { blocked } from '../director/places';
 import { Btn } from '../input';
 import { endSlow, finishDash, jumped } from './mode';
 import { forget, pressed, take } from './press';
 import { bumpTitan } from './steal';
 import { PILOT as P } from './tuning';
 
-const from = vec(), dir = vec(), low = vec(), high = vec(), found: Solid[] = [];
+const from = vec(), dir = vec(), low = vec();
 const DOWN = vec(0, -1, 0);
 const upright = (height: number): readonly HitVolume[] => [{ part: 'body', a: vec(0, 0.4), b: vec(0, height - 0.4), r: 0.4 }];
 const STANDING = upright(P.tall), SLIDING = upright(P.low);
@@ -142,10 +143,14 @@ function kickOff(w: World, normal: { x: number; z: number }, solid: number): voi
 function slide(w: World): void {
   const { player: p } = w, { pilot: b, own: o } = p, { vel, intent, groundNormal: n } = b, now = flat(w);
   if (!p.sliding) {
+    if (!b.grounded || !intent.slide) return;
+    // Up against something too low to run under, from a standstill: C still gets you under it.
+    const ducks = now < P.slideMin && lowAhead(w);
     // Holding C through a landing slides out of it.
-    if (!b.grounded || !intent.slide || now < P.slideMin || !(b.groundTicks <= 2 || pressed(w, Btn.slide, P.jumpBuffer))) return;
+    if ((now < P.slideMin && !ducks) || !(ducks || b.groundTicks <= 2 || pressed(w, Btn.slide, P.jumpBuffer))) return;
     forget(w, Btn.slide);
     p.sliding = w.tick;
+    if (ducks) { const wish = Math.hypot(intent.moveX, intent.moveZ), push = P.slideMin + P.slideBoost; vel.x = (intent.moveX / wish) * push; vel.z = (intent.moveZ / wish) * push; return; }
     if (now < P.slideBoostUpTo && w.tick - o.slideBoostAt > P.slideBoostRest) {
       o.slideBoostAt = w.tick;
       vel.x *= (now + P.slideBoost) / now; vel.z *= (now + P.slideBoost) / now;
@@ -176,12 +181,19 @@ function shape(w: World): void {
   b.eye += Math.max(-0.12, Math.min(0.12, eye - b.eye));
 }
 
+/** Is there room ahead for somebody low, and none for somebody tall? */
+function lowAhead(w: World): boolean {
+  const { pos, intent: { moveX, moveZ } } = w.player.pilot, wish = Math.hypot(moveX, moveZ);
+  if (wish < 0.1) return false;
+  const x = pos.x + (moveX / wish) * 0.6, z = pos.z + (moveZ / wish) * 0.6;
+  return empty(w, x, pos.y + 0.1, z, P.low) && !empty(w, x, pos.y + 0.1, z, P.tall);
+}
 /** Room to stand up. */
 const headroom = (w: World): boolean => empty(w, w.player.pilot.pos.x, w.player.pilot.pos.y + P.low, w.player.pilot.pos.z, P.tall - P.low);
 function empty(w: World, x: number, y: number, z: number, height: number): boolean {
-  low.x = x - 0.3; low.y = y; low.z = z - 0.3;
-  high.x = x + 0.3; high.y = y + height; high.z = z + 0.3;
-  return !w.solids.query(low, high, found).length;
+  low.x = x; low.y = y; low.z = z;
+  // By its real shape: the upright box round a long slope reaches far over the head of whoever slides down it.
+  return !blocked(w.solids, low, 0.3, height);
 }
 
 // ---------- dashing ----------

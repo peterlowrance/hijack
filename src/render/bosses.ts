@@ -49,7 +49,7 @@ export class BossesView implements ViewPart {
   }
 
   sync(f: Frame): void {
-    const boss = f.w.actors.find((a) => a.boss) as Body | undefined, fortress = boss?.def === 'colossus';
+    const boss = f.w.actors.find((a) => a.boss) as Body | undefined, fortress = boss?.def === 'colossus' && !f.w.sprint;
     this.id = fortress ? boss.id : 0;
     this.colossus.root.visible = fortress;
     if (fortress) this.colossus.sync(boss, f);

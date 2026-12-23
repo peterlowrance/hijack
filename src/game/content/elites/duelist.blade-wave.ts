@@ -7,6 +7,7 @@ const FAN = 0.22;
 export default elite({
   name: 'Blade Wave',
   text: 'Swinging this titan\'s blade also throws flying cuts that slice through every enemy in their path. Cuts per swing: {waves}.',
+  trick: 'Its blade throws flying cuts',
   values: { waves: per(1, 1, 3), damage: per(75, 15) },
   state: () => ({ ready: 0 }),
   on: {

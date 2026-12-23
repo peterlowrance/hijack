@@ -22,7 +22,7 @@ export const newPose = (): Pose => ({ at: vec(), yaw: 0, pitch: 0, roll: 0 });
 /** Where a piece is on a tick, which may lie between two. Writes to `o`. */
 export function poseOf({ def: { from, to, curve }, movesAt, restsAt }: Pick<Piece, 'def' | 'movesAt' | 'restsAt'>, tick: number, o: Pose): Pose {
   const t = movesAt === null ? 0 : Math.min(1, Math.max(0, (tick - movesAt) / Math.max(1, restsAt - movesAt)));
-  const k = curve === 'fall' ? t * t : curve === 'slide' ? ease(t) : curve === 'stamp' ? stamp(t) : t;
+  const k = curve === 'fall' || curve === 'tip' ? t * t : curve === 'slide' ? ease(t) : curve === 'stamp' ? stamp(t) : t;
   o.at.x = from.at.x + (to.at.x - from.at.x) * k;
   o.at.y = from.at.y + (to.at.y - from.at.y) * k + (curve === 'burst' ? THROW * 4 * t * (1 - t) : 0);
   o.at.z = from.at.z + (to.at.z - from.at.z) * k;
@@ -63,6 +63,7 @@ export function stepPiece(w: World, p: Piece, due: boolean, ahead: Vec, struck: 
     if (p.solid !== null) { w.solids.remove(p.solid); p.solid = null; }
     out(w, { t: 'piece', id: def.id, look: def.look, stage: 'moves', at: copy(def.from.at) });
   }
+  if (def.curve === 'tip' && w.tick >= p.movesAt && w.tick <= p.restsAt) for (const a of w.actors) if (!a.seat && !a.boss) lower(w, p, a);
   if (w.tick < p.restsAt) return;
   if (w.tick === p.restsAt) out(w, { t: 'piece', id: def.id, look: def.look, stage: 'rests', at: middleOf(p) });
   if (!p.end || p.solid !== null || p.goneAt !== null) return;
@@ -78,6 +79,24 @@ export function stepPiece(w: World, p: Piece, due: boolean, ahead: Vec, struck: 
 }
 
 const middleOf = ({ def }: Piece): Vec => boxOf(def, def.to).c;
+
+/** Height of the upper side of a floor that is tipping, over a spot seen from above. Null beside it. */
+function surface({ size }: PieceDef, { at, yaw, pitch }: Pose, x: number, z: number): number | null {
+  const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch), dx = x - at.x, dz = z - at.z;
+  if (Math.abs(dx * cy - dz * sy) > size.x / 2 || Math.abs(dx * sy + dz * cy) > (size.z / 2) * cp) return null;
+  return at.y + (size.y - (dx * sy + dz * cy) * sp) / cp;
+}
+const tipped = newPose();
+/** It goes down under whoever stands on it and never through them. `least` metres below it, somebody is under it and not on it. */
+function lower(w: World, p: Piece, a: Actor, least = 1.5): void {
+  const y = surface(p.def, poseOf(p, w.tick, tipped), a.pos.x, a.pos.z);
+  if (y === null) return;
+  // On a slope the round foot of a body touches a little uphill of its middle.
+  const on = y + a.radius * (1 / Math.cos(tipped.pitch) - 1) + 0.01;
+  if (a.pos.y > on || a.pos.y < on - least) return;
+  a.pos.y = on;
+  a.vel.y = Math.max(a.vel.y, 0);
+}
 
 /** Out by the nearest side with a floor to stand on, or on top if there is none. */
 function shove(w: World, box: SolidGrid, a: Actor, ahead: Vec): void {

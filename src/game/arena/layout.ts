@@ -15,7 +15,7 @@ export function layoutArena(def: ArenaDef): ArenaLayout {
 
 /** The same for the stretch before a boss, which has no edges: whoever leaves the way falls. */
 export function layoutSprint(def: SprintDef, rng: Rng): SprintPlan {
-  const { plan, tools } = drawingBoard(def), out: SprintPlan = { arena: plan, ways: [], guards: [], health: [], pieces: [], cameos: [], ride: null, chase: null };
+  const { plan, tools } = drawingBoard(def), out: SprintPlan = { arena: plan, ways: [], guards: [], health: [], pieces: [], cameos: [], strikes: [], ride: null, chase: null };
   def.build({
     ...tools,
     way: (at, how, firm = true, hook) => out.ways.push({ at, how, firm, hook }) - 1,
@@ -23,6 +23,7 @@ export function layoutSprint(def: SprintDef, rng: Rng): SprintPlan {
     health: (at, amount) => out.health.push({ at, amount }),
     piece: (p) => out.pieces.push(p),
     cameo: (c) => out.cameos.push(c),
+    strikes: (s) => out.strikes.push(s),
     ride: (r) => { out.ride = r; },
     chase: (c) => { out.chase = c; },
   }, rng);

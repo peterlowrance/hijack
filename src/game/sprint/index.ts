@@ -1,10 +1,11 @@
 // Runs the stretch before a boss: how far you are, what moves, where you come back to when you fall.
-// It costs a little health at worst. Nothing here can kill, lock you in or make you wait.
+// It costs a little health at worst. Nothing here can kill, lock you in or make you wait: not the place, and not its guards (`TUNING.leaves`).
+// How to write one: the top of src/game/content/sprints/refinery.boilover.ts.
 import { addTrooper } from '../director/arrivals';
 import { newHazards, stepHazards } from '../director/hazards';
 import { stat } from '../core/stats';
 import { resetBuild } from '../core/triggers';
-import { ticks } from '../core/tuning';
+import { ticks, TUNING } from '../core/tuning';
 import type { SprintDef } from '../core/types';
 import { copy, dist, set, sub, vec, yawOf, type Vec } from '../core/vec';
 import type { BossId } from '../core/vocab';
@@ -13,10 +14,11 @@ import { teleport } from '../collision/capsule';
 import { enter, interrupt } from '../enemies/think';
 import { hurtPilot } from '../player/exit';
 import { refill, stopMoves, toFoot } from '../player/mode';
-import { newCameo, stepCameo } from './cameo';
-import { newChase, stepChase } from './chase';
+import { newCameos, stepCameos } from './cameo';
+import { newChase, stepChase, swallowed } from './chase';
 import { newPiece, stepPiece } from './pieces';
 import type { Sprint, SprintPlan } from './state';
+import { newStrikes, stepStrikes } from './strikes';
 
 export { poseOf, newPose } from './pieces';
 export { rideAt, newRide, type RideNow } from './ride';
@@ -30,10 +32,12 @@ export const SPRINT = {
   /** This far under the way, with no floor below, is a fall. */
   deep: 5,
   fallHurts: 10, hitHurts: 10,
-  /** Nothing the place itself does takes the last of your health. */
-  leaves: 10,
   /** Seconds of safety after a fall, and falls at one spot until you are set down on the far side of it. */
   safe: 1.5, tries: 3,
+  /** Seconds back on your feet before they carry you again, or whoever still holds W would run straight off once more; and seconds in which another fall is free. */
+  dazed: 0.45, free: 3,
+  /** Moving about within so many metres is standing still. */
+  about: 6,
   /** A guard notices you from here. Once you are past, only from there. */
   notices: 34, behind: 10,
   /** How close you have to come to a health pickup. */
@@ -45,9 +49,9 @@ const DOWN = vec(0, -1, 0);
 export function startSprint(w: World, def: SprintDef, plan: SprintPlan, boss: { id: BossId; parts: readonly string[] }): Sprint {
   const { pilot, holder } = w.player;
   const s: Sprint = {
-    id: def.id, name: def.name, goal: def.goal, boss: boss.id, ways: plan.ways, startedAt: w.tick, reached: 0, progress: 0, doneAt: null, falls: 0, stumbles: 0, fellAt: -1,
+    id: def.id, name: def.name, goal: def.goal, boss: boss.id, ways: plan.ways, startedAt: w.tick, reached: 0, progress: 0, doneAt: null, falls: 0, stumbles: 0, fellAt: -1, stands: { at: copy(pilot.pos), since: w.tick },
     pieces: plan.pieces.map((p) => newPiece(w, p)),
-    health: plan.health.map((h) => ({ ...h, taken: false })), cameos: plan.cameos.map((c) => newCameo(w, c, boss.id, boss.parts)),
+    health: plan.health.map((h) => ({ ...h, taken: false })), cameos: newCameos(w, plan.cameos, boss.id, boss.parts), strikes: plan.strikes.map(newStrikes),
     ride: plan.ride && { def: plan.ride, from: null, lastFrom: null, hitsAt: null }, guards: [],
     hazards: newHazards(w), chase: plan.chase && newChase(w, plan.chase, plan.arena),
   };
@@ -77,10 +81,16 @@ export function stepSprint(w: World): void {
     pickUp(w, s);
     wake(w, s);
   }
+  if (s.falls && w.tick - s.fellAt < ticks(SPRINT.dazed)) pilot.vel.x = pilot.vel.z = 0;
+  if (dist(pilot.pos, s.stands.at) > SPRINT.about) { set(s.stands.at, pilot.pos); s.stands.since = w.tick; }
   const to = Math.min(s.reached + 1, s.ways.length - 1), ahead = sub(s.ways[to].at, s.ways[to - 1].at);
-  for (const p of s.pieces) stepPiece(w, p, s.reached >= p.def.on, ahead, () => hurt(w, SPRINT.hitHurts));
+  for (const p of s.pieces) {
+    stepPiece(w, p, s.reached >= p.def.on, ahead, () => hurt(w, SPRINT.hitHurts));
+    if (s.reached >= p.def.until && p.solid !== null && p.goneAt === null) { p.goneAt = w.tick; w.solids.remove(p.solid); }
+  }
   const sting = (amount: number): void => hurt(w, amount);
-  for (const c of s.cameos) stepCameo(w, s, c, sting);
+  stepStrikes(w, s, sting);
+  stepCameos(w, s, sting);
   stepChase(w, s, sting);
   stepRide(w, s);
 }
@@ -129,8 +139,9 @@ function along({ ways, reached }: Sprint, pos: Vec): number {
 
 // ---------- falling ----------
 
-/** Below the way with nothing under them. Whoever hangs on a line is not lost yet. */
-function fallen(w: World, { ways, reached }: Sprint): boolean {
+/** Below the way with nothing under them, or in what comes up from below. Whoever hangs on a line is not lost yet. */
+function fallen(w: World, { ways, reached, chase }: Sprint): boolean {
+  if (swallowed(chase, w.player.pilot.pos)) { out(w, { t: 'chase', stage: 'swallows', at: copy(w.player.pilot.pos) }); return true; }
   const { pilot, mode } = w.player, here = ways[reached].at.y, next = ways[Math.min(reached + 1, ways.length - 1)].at.y;
   const low = Math.min(here, next) - SPRINT.deep, { y } = pilot.pos;
   if (y >= low || pilot.grounded) return false;
@@ -140,7 +151,7 @@ function fallen(w: World, { ways, reached }: Sprint): boolean {
 /** Back on the last firm ground of the way, a little worse for it. After a few tries at one spot, on the far side. */
 function setBack(w: World, s: Sprint): void {
   const { pilot, own } = w.player;
-  hurt(w, SPRINT.fallHurts);
+  if (!s.falls || w.tick - s.fellAt > ticks(SPRINT.free)) hurt(w, SPRINT.fallHurts);
   s.falls++; s.stumbles++;
   s.fellAt = w.tick;
   let i = s.reached;
@@ -149,15 +160,16 @@ function setBack(w: World, s: Sprint): void {
   while (i > 0 && !s.ways[i].firm) i--;
   teleport(pilot, s.ways[i].at);
   set(own.firm, pilot.pos);
+  set(s.stands.at, pilot.pos); s.stands.since = w.tick;
   set(pilot.vel, vec());
   pilot.tow = null; w.player.glory = null;
   stopMoves(w); toFoot(w); refill(w);
   out(w, { t: 'fell', at: copy(pilot.pos), over: far > 0 });
 }
 
-/** The place itself hurts by whole numbers, whatever the mode and the build make of other blows, and never takes the last of it. */
+/** The place itself hurts by whole numbers, whatever the mode and the build make of other blows. */
 function hurt(w: World, amount: number): void {
-  const { pilot, holder } = w.player, most = Math.min(amount, pilot.hp - SPRINT.leaves);
+  const { pilot, holder } = w.player, most = Math.min(amount, pilot.hp - TUNING.leaves);
   if (most <= 0) return;
   if (pilot.safeUntil < Infinity) pilot.safeUntil = Math.min(pilot.safeUntil, w.tick);
   hurtPilot(w, most / (stat(holder, 'taken') * stat(holder, 'pilot.taken')));
@@ -192,10 +204,10 @@ function wake(w: World, s: Sprint): void {
 
 function stepRide(w: World, { ride: r, reached }: Sprint): void {
   if (!r) return;
-  const { def } = r;
-  if (r.from === null && reached >= def.on) r.from = w.tick + ticks(def.wait);
-  if (r.lastFrom === null && reached >= def.last.on) { r.lastFrom = Math.max(w.tick, r.from); r.hitsAt = r.lastFrom + ticks(def.last.seconds); }
-  if (w.tick === r.from) out(w, { t: 'ride', stage: 'slides' });
-  if (r.from !== null && w.tick === r.from + ticks(def.slide.seconds)) out(w, { t: 'ride', stage: 'splash' });
+  const { slide, on, wait, end } = r.def;
+  if (r.from === null && reached >= on) r.from = w.tick + ticks(wait);
+  if (end && r.lastFrom === null && reached >= end.last.on) { r.lastFrom = Math.max(w.tick, r.from); r.hitsAt = r.lastFrom + ticks(end.last.seconds); }
+  if (slide && w.tick === r.from) out(w, { t: 'ride', stage: 'slides' });
+  if (slide && r.from !== null && w.tick === r.from + ticks(slide.seconds)) out(w, { t: 'ride', stage: 'splash' });
   if (w.tick === r.hitsAt) out(w, { t: 'ride', stage: 'hits' });
 }

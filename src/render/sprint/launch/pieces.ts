@@ -79,14 +79,9 @@ const plate: Draw = (pen, { x: w, y: h, z: d }) => {
   for (const s of [0, Math.PI]) pen.at(0, 0.1, 0, () => pen.at(0, 0, a - 0.2, () => pen.slab(teeth, -0.08, 0.08, true)), s);
 };
 
-const DRAWN: Record<string, Draw> = { crane, funnel, mast: mastPole, plate };
-
 /** Turned so that its +z looks away from the middle of the ship. */
-export function drawPiece(pen: Pen, def: PieceDef): void {
-  const draw = DRAWN[def.look];
-  if (!draw) { console.warn(`${def.id}: nothing drawn for a piece called ${def.look}`); return; }
-  pen.at(0, 0, 0, () => draw(pen, def.size), def.from.at.z < 0 ? Math.PI : 0);
-}
+const outwards = (draw: Draw) => (pen: Pen, def: PieceDef): void => pen.at(0, 0, 0, () => draw(pen, def.size), def.from.at.z < 0 ? Math.PI : 0);
+export const DRAWN = { crane: outwards(crane), funnel: outwards(funnel), mast: outwards(mastPole), plate: outwards(plate) };
 
 /** What stays on the deck where a crane or a mast has broken off. */
 export function stump(pen: Pen, def: PieceDef): void {

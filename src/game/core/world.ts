@@ -56,7 +56,7 @@ export type Queued =
 /** Everything the simulation knows. Change it only through the functions in src/game. */
 export interface World {
   tick: number; nextId: number;
-  readonly rng: { combat: Rng; ai: Rng; spawn: Rng };
+  readonly rng: { combat: Rng; ai: Rng; spawn: Rng; password: Rng };
   solids: SolidGrid;
   arena: ArenaLayout | null;
   actors: Actor[];
@@ -139,7 +139,7 @@ export function spawn(w: World, o: SpawnOptions): Actor {
 export function createWorld(o: { seed: number; arena?: ArenaLayout; pilotAt?: Vec; hp?: number }): World {
   const w: World = {
     tick: 0, nextId: 1,
-    rng: { combat: new Rng(o.seed, 'combat'), ai: new Rng(o.seed, 'ai'), spawn: new Rng(o.seed, 'spawn') },
+    rng: { combat: new Rng(o.seed, 'combat'), ai: new Rng(o.seed, 'ai'), spawn: new Rng(o.seed, 'spawn'), password: new Rng(o.seed, 'password') },
     solids: new SolidGrid(o.arena?.solids), arena: o.arena ?? null,
     actors: [], player: null, fight: null, sprint: null, shots: [], zones: [], marks: [], timers: [], queue: [], timeScale: 1, gravity: 1, events: [], answers: 0, muted: 0, peak: 0,
   };

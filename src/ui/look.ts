@@ -29,7 +29,9 @@ export const CREW: Record<CrewId, { name: string; element: Element }> = {
 export const RIP = '#ff1fc7';
 export const PAPER = '#f7ebd0';
 export const CORAL = '#ff5147';
-const MINT = '#5fe0a4', GOLD = '#ffb63a';
+/** Elite titans. The same gold as their shoulders. */
+export const GOLD = '#ffc21e';
+const MINT = '#5fe0a4';
 
 export const ACTION: Record<Action, { icon: IconName; when: string }> = {
   gun: { icon: 'gun', when: 'When you shoot on foot' },

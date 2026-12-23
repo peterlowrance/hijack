@@ -94,12 +94,12 @@ export interface Start {
 /** You go through a door by walking into it: this far to each side of its middle, and from this far in front. A titan breaks through a gate from further off. */
 const DOOR = { side: 2, front: 1.1, up: 3 }, GATE_REACH = 5;
 /** A boss's health, by how many places came before: whichever one you meet first has the least. Set so that it outlasts the build that meets it: about a minute for a bot, longer for a person. The Colossus has its hull on top. */
-const BOSS_HEALTH = [22400, 30600, 37000, 21000] as const;
+const BOSS_HEALTH = [22400, 30600, 37000, 18000] as const;
 /** The Stormcaller is in the air and hard to reach for much of its fight, so it has less to get through and lasts as long as the others. */
 const BOSS_SHARE: Partial<Record<BossId, number>> = { stormcaller: 0.75 };
 /** The Distiller hits hardest. As the first boss of a run it hurts you this much less, or a beginner would seldom get past it. */
 const FIRST_HURTS: Partial<Record<BossId, number>> = { distiller: 0.88 };
-/** At the gate, the last step is slow enough to take in: seconds until the boss's door shuts behind you. */
+/** At the gate, the last step is slow enough to take in: seconds, once the place that brought you has got there as well, until the boss's door shuts behind you. */
 const AT_THE_GATE = 1;
 /** The first fight of a run waits this long for the player to move or shoot, and then this long before anyone attacks. */
 const LOOK_ROUND = 20, HEAD_START = 1.5;
@@ -210,7 +210,7 @@ export class Session {
 
     if (this.phase !== 'down' && !w.player.pilot.alive) { this.before = this.phase; this.go('down'); }
     const waited = w.tick - this.since;
-    if (this.phase === 'sprint') { if (w.sprint.doneAt !== null && w.tick - w.sprint.doneAt >= ticks(AT_THE_GATE)) this.arrive(); }
+    if (this.phase === 'sprint') { const { doneAt, ride } = w.sprint; if (doneAt !== null && w.tick - Math.max(doneAt, ride?.hitsAt ?? 0) >= ticks(AT_THE_GATE)) this.arrive(); }
     else if (this.phase === 'fight') { if (w.fight.stage === 'clear') this.win(); }
     else if (this.phase === 'won') { if (waited >= ticks(WON_SECONDS)) this.pay(); }
     else if (this.phase === 'wreck') this.watchRip(events);

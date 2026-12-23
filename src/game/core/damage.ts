@@ -48,6 +48,7 @@ function land(w: World, { from, target: t, amount, o }: Extract<Queued, { k: 'bl
   if (t.size === 'titan') dealt /= stat(t.holder, 'titan.armour');
   if (t.titan?.braced) dealt *= TUNING.braced;
   if (t.kind === 'pilot') dealt *= stat(t.holder, 'pilot.taken');
+  if (w.sprint && t.kind === 'pilot') dealt = Math.max(0, Math.min(dealt, t.hp - TUNING.leaves));
   const softened = t.size === 'infantry' && t.kind !== 'swarm' && from.isPlayer && from.body.kind === 'pilot' && (action === 'gun' || action === 'move');
   if (softened && spared(w, t, o)) dealt = Math.min(dealt, Math.max(0, t.hp - 1));
 

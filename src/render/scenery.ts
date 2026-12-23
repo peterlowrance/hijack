@@ -73,7 +73,7 @@ export class SceneryView implements ViewPart {
   sync(f: Frame): void {
     this.arena?.update(f.gameDt);
     this.horizon?.update(f.time);
-    const ride = f.w.sprint?.ride, open = this.doorsOpen || (ride?.hitsAt != null && f.w.tick >= ride.hitsAt) ? ease(this.open, 1, 3.5, f.dt) : 0;
+    const s = f.w.sprint, opensAt = s && (s.ride ? s.ride.hitsAt : s.doneAt), open = this.doorsOpen || (opensAt != null && f.w.tick >= opensAt) ? ease(this.open, 1, 3.5, f.dt) : 0;
     if (Math.abs(open - this.open) > 0.0005) this.arena?.setDoors((this.open = open));
     // The shadow box sits ahead of the player, on whole texels so edges do not crawl.
     const { position, rotation } = f.camera, texel = SHADOW / TEXELS, { target } = this.sun;

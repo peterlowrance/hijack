@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import type { SimEvent } from '../game/core/events';
 import { BOSSES, type BossId } from '../game/core/vocab';
 import type { WorldView } from '../game/core/world';
+import { timeLeft } from '../game/player/lock';
 import { LooseParts } from './loose';
 import { bolt, Looks, prepareModels, type PartModel } from './models';
 import { Theft } from './theft';
 import { between, clamp01, ease, findBody, floorUnder, inside, LedgeEase, shotReach, wrap, type Body, type Frame, type ViewPart } from './part';
-import { blueprintFor, sculpt, Titan, TITAN_RECIPES, titanMaterials, type MaterialFactory, type SurfaceRole, type TitanAction, type TitanRecipe, Wear } from './titan';
+import { blueprintFor, EliteGear, Titan, TITAN_RECIPES, titanMaterials, type MaterialFactory, type SurfaceRole, type TitanAction, type TitanRecipe, Wear } from './titan';
 
 /** Weapons that keep going while the trigger is down, and the kick or swing of the others. */
 const SUSTAINED = new Set(['minigun', 'furnace', 'tesla', 'stormcaller']);
@@ -31,12 +32,13 @@ interface Entry {
   /** Tick the ult it is winding up goes off. */
   ultAt: number | null;
   wear: Wear;
+  /** What an elite wears. Null on everybody else. */
+  gold: EliteGear | null;
   /** Drawn only as a shadow: the player is inside. */
   mine: boolean;
   aim: THREE.Vector3;
   /** Boss parts bolted on: a boss's own, or the player's on a titan they drive. */
   parts: ReadonlyMap<string, PartModel>;
-  crest: THREE.Group | null;
   /** Seconds since a boss died: it topples onto its back. */
   down: number;
   ledge: LedgeEase;
@@ -49,21 +51,6 @@ export interface TitanSteps {
 
 const eye = new THREE.Vector3(), centre = new THREE.Vector3();
 
-/** The mast that marks an elite titan from far away: a rod through ever smaller discs. */
-function eliteCrest(): THREE.Group {
-  const g = sculpt(titanMaterials(Looks.bosses.get('stormcaller').recipe, 'hero'), (p) => {
-    p.box('armourDark', 0.4, 0.36, 0.4);
-    p.cyl('frame', 0.1, 0, 1.5, 8);
-    for (let i = 0; i < 4; i++) p.cyl('armour', 0.36 - i * 0.06, 0.4 + i * 0.26, 0.5 + i * 0.26, 14);
-    p.at([0, 1.6, 0], [0, 0, 0], () => p.ball('glow', 0.18, 10));
-  });
-  return g;
-}
-function dropCrest(g: THREE.Group): void {
-  g.removeFromParent();
-  for (const c of g.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) { c.geometry.dispose(); c.material.dispose(); }
-}
-
 /** Titans and bosses, their armour coming off, and the loose pieces. */
 export class TitansView implements ViewPart {
   readonly group = new THREE.Group();
@@ -75,6 +62,8 @@ export class TitansView implements ViewPart {
   /** Same shaders as the real thing, but they leave no ink: only a shadow. */
   private readonly unseen = new Map<string, MaterialFactory>();
   private w: WorldView | null = null;
+  /** 0..1, how much of itself a titan throws into shaking you off. Follows the shake setting: you hang on to it. */
+  vigour = 1;
 
   constructor() {
     this.group.add(this.loose.group);
@@ -91,6 +80,7 @@ export class TitansView implements ViewPart {
     const row = new THREE.Group();
     for (const r of everyBody()) {
       const t = new Titan(r, titanMaterials(r));
+      if (r.id in TITAN_RECIPES) new EliteGear(t);
       t.root.traverse((o) => { o.frustumCulled = false; });
       row.add(t.root);
     }
@@ -105,10 +95,9 @@ export class TitansView implements ViewPart {
     const elite = !a.boss && a.fitted.some(({ def }) => def.kind === 'elite');
     const e: Entry = {
       id: a.id, model, skins, body: a, firedAt: -1e9, flash: 0, actAt: a.act.at, ultAt: null, wear: new Wear(model, a.id), mine: false,
-      aim: new THREE.Vector3(), parts: a.boss ? bolt(model, a.boss.parts.map((p) => p.id), 'live') : new Map(), crest: elite ? eliteCrest() : null,
+      aim: new THREE.Vector3(), parts: a.boss ? bolt(model, a.boss.parts.map((p) => p.id), 'live') : new Map(), gold: elite ? new EliteGear(model) : null,
       down: 0, ledge: new LedgeEase(),
     };
-    if (e.crest) model.attach('back', e.crest);
     model.anim.ground = (x, z) => floorUnder(this.w, x, e.body.pos.y + 1.6, z, e.body.pos.y);
     model.anim.aim = e.aim;
     model.anim.onEvent = (ev) => {
@@ -143,6 +132,14 @@ export class TitansView implements ViewPart {
       }
       case 'kneel': this.push(ev.titan, 0.8); break;
       case 'stomp': this.entries.get(ev.who)?.model.anim.stomp(); break;
+      case 'password': {
+        const e = this.entries.get(ev.titan);
+        if (!e) break;
+        if (ev.stage === 'key') e.model.anim.jerk();
+        else if (ev.stage === 'late') e.model.anim.buck();
+        else if (ev.stage === 'open') { e.flash = 1; e.model.anim.jerk(1.6); this.theft.unlocked(e.gold?.unlock() ?? null); }
+        break;
+      }
       case 'hatch': {
         const e = this.entries.get(ev.titan);
         if (e && ev.stage === 'open') this.theft.tear(e.model);
@@ -184,13 +181,13 @@ export class TitansView implements ViewPart {
     e.model.dispose();
     // Its materials are not disposed: plates still in the air are drawn with them.
     for (const p of e.parts.values()) p.dispose();
-    if (e.crest) dropCrest(e.crest);
+    e.gold?.remove();
   }
 
   private skin(e: Entry, skins: MaterialFactory): void {
     for (const [role, mesh] of e.model.meshes) mesh.material = skins(role as SurfaceRole);
     for (const p of e.parts.values()) p.visible = !e.mine;
-    if (e.crest) e.crest.visible = !e.mine;
+    e.gold?.show(!e.mine);
   }
 
   private reveal(e: Entry): void {
@@ -220,6 +217,12 @@ export class TitansView implements ViewPart {
     return !!e;
   }
 
+  /** How far the titan you hang on to leans to the side, in radians. */
+  tilt(w: WorldView): number {
+    const { mode } = w.player, e = mode.k === 'latched' ? this.entries.get(mode.titan.id) : null;
+    return e?.model.anim.lean ?? 0;
+  }
+
   /** Everybody's pose. Comes before the camera, which may be hanging on to one of them; `rob` comes after it. */
   sync(f: Frame): void {
     const { w } = f, seat = inside(w) ? w.player.pilot.seat : null;
@@ -238,7 +241,8 @@ export class TitansView implements ViewPart {
   rob(f: Frame): void {
     const { w } = f, { mode, pilot } = w.player, robbed = mode.k === 'latched' || mode.k === 'boarding' ? (mode.titan as Body) : null;
     const seat = inside(w) ? this.entries.get(pilot.seat.id) : null;
-    this.theft.sync(f, robbed && (this.entries.get(robbed.id)?.model ?? null), robbed, !!seat);
+    const entry = robbed && this.entries.get(robbed.id);
+    this.theft.sync(f, entry?.model ?? null, robbed, !!seat, entry?.gold ?? null);
     // Only now: what was taken off the titan had to be in the picture still.
     if (seat && !seat.mine) this.hide(seat, w);
     this.loose.sync(f);
@@ -303,8 +307,12 @@ export class TitansView implements ViewPart {
       }
     }
     if (a.boss) Looks.bosses.get(a.def).move?.((name) => e.model.node(name), f.time);
+    // Somebody types its password: the less time they have left, the harder it fights.
+    const lock = mode.k === 'latched' && mode.titan === a ? mode.lock : null;
+    anim.vigour = this.vigour;
+    anim.struggle = lock && lock.openAt === null ? 1 - timeLeft(lock, w.tick, f.alpha) : null;
     // Frozen solid: hold the pose. The feet still follow if something drags it.
-    if (!frozen) anim.update(gameDt);
+    if (!frozen || lock) anim.update(gameDt);
   }
 
   /** The end of a titan's barrel in the world, taking turns between two. False if it is not drawn. */

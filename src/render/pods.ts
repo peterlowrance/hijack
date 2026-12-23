@@ -1,11 +1,12 @@
 // Drop pods, from a light in the sky to four doors lying in the dirt. A red beam
 // marks the spot, the pod comes down on its own fire, stands there for a breath,
-// and blows open. Who is inside is up to director/arrivals.ts.
+// and blows open. For an elite titan the beam and the pod are gold. Who is inside is up to director/arrivals.ts.
 import * as THREE from 'three';
 import type { SimEvent } from '../game/core/events';
 import type { WorldView } from '../game/core/world';
 import { FX_COLORS, type Fx } from './fx';
-import { inkMaterial } from './ink';
+import { inkMaterial, type InkRampColors } from './ink';
+import { GOLD, GOLD_LIGHT } from './titan';
 import { clamp01, floorUnder, type Frame, type ViewPart } from './part';
 
 const MOST = 12, SIDES = 4;
@@ -19,7 +20,7 @@ const SIZE = { squad: { wide: 2.2, high: 3.4 }, titan: { wide: 3.1, high: 7 } } 
 /** The last this many seconds it brakes on its engines. */
 const BRAKES = 0.7;
 
-interface Pod { x: number; y: number; z: number; from: number; lands: number; wide: number; high: number; turn: number; was: number; landed: boolean; open: boolean }
+interface Pod { x: number; y: number; z: number; from: number; lands: number; wide: number; high: number; turn: number; was: number; landed: boolean; open: boolean; elite: boolean }
 
 /** Metres above the ground with this many seconds to go: fast far up, slower at the end, so that you see it come. */
 const height = (left: number): number => 11 * left + 25 * left * left;
@@ -35,27 +36,34 @@ function side(): THREE.BufferGeometry {
 export class PodsView implements ViewPart {
   readonly group = new THREE.Group();
   private readonly pods: Pod[] = [];
+  /** The ordinary ones, and those with an elite titan inside. */
   private readonly sides: THREE.InstancedMesh;
+  private readonly gold: THREE.InstancedMesh;
 
   constructor(private readonly fx: Fx) {
-    this.sides = new THREE.InstancedMesh(side(), inkMaterial('armour', { ramp: 'enemy', flat: true, side: THREE.DoubleSide }), MOST * SIDES);
-    this.sides.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.sides.frustumCulled = false;
-    this.sides.castShadow = true;
-    this.sides.count = 0;
-    this.group.add(this.sides);
+    const shape = side(), make = (many: number, colors?: InkRampColors): THREE.InstancedMesh => {
+      const mesh = new THREE.InstancedMesh(shape, inkMaterial('armour', { ramp: 'enemy', colors, flat: true, side: THREE.DoubleSide }), many * SIDES);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.castShadow = true;
+      mesh.count = 0;
+      this.group.add(mesh);
+      return mesh;
+    };
+    this.sides = make(MOST);
+    this.gold = make(MOST, GOLD);
   }
 
   event(ev: SimEvent, w: WorldView): void {
     if (ev.t !== 'pod') return;
     if (this.pods.length >= MOST) this.pods.shift();
     const { wide, high } = ev.titan ? SIZE.titan : SIZE.squad, lands = w.tick + ev.seconds * 60;
-    this.pods.push({ x: ev.at.x, y: floorUnder(w, ev.at.x, ev.at.y, ev.at.z), z: ev.at.z, from: w.tick, lands, wide, high, turn: ev.id * 0.7, was: 0, landed: false, open: false });
+    this.pods.push({ x: ev.at.x, y: floorUnder(w, ev.at.x, ev.at.y, ev.at.z), z: ev.at.z, from: w.tick, lands, wide, high, turn: ev.id * 0.7, was: 0, landed: false, open: false, elite: ev.elite });
   }
 
   sync(f: Frame): void {
-    const { sides } = this, now = f.w.tick + f.alpha;
-    let n = 0;
+    const { sides, gold } = this, now = f.w.tick + f.alpha;
+    sides.count = gold.count = 0;
     for (let i = this.pods.length - 1; i >= 0; i--) {
       const it = this.pods[i], left = (it.lands - now) / 60, since = -left;
       if (since > LIES + SINKS) { this.pods.splice(i, 1); continue; }
@@ -65,26 +73,27 @@ export class PodsView implements ViewPart {
       if (since >= DOORS && !it.open) this.blow(it);
       // They fall like doors: slowly at first, then with a bang and a small bounce.
       const u = clamp01((since - DOORS) / FALLS), angle = FLAT * (u < 1 ? u * u : 1) - (u >= 1 ? Math.max(0, 0.1 - (since - DOORS - FALLS) * 0.5) * Math.abs(Math.sin((since - DOORS) * 26)) : 0);
-      const sunk = clamp01((since - LIES) / SINKS) * it.wide * 0.5;
+      const mesh = it.elite ? gold : sides, sunk = clamp01((since - LIES) / SINKS) * it.wide * 0.5;
       for (let k = 0; k < SIDES; k++) {
         m.makeTranslation(it.x, it.y + high - sunk, it.z)
           .multiply(step.makeRotationY(it.turn + (k * Math.PI) / 2))
           .multiply(step.makeTranslation(0, 0, -it.wide))
           .multiply(step.makeRotationX(-angle))
           .multiply(step.makeScale(it.wide, it.high, it.wide));
-        sides.setMatrixAt(n++, m);
+        mesh.setMatrixAt(mesh.count++, m);
       }
     }
-    sides.count = n;
-    sides.visible = n > 0;
-    if (n) sides.instanceMatrix.needsUpdate = true;
+    for (const mesh of [sides, gold]) {
+      mesh.visible = mesh.count > 0;
+      if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   private fall(it: Pod, left: number, high: number, gameDt: number): void {
-    const { fx } = this, t = clamp01(1 - left / ((it.lands - it.from) / 60));
+    const { fx } = this, beam = it.elite ? GOLD_LIGHT : BEAM, t = clamp01(1 - left / ((it.lands - it.from) / 60));
     // Two of them, a thin bright one in a wide faint one that beats faster and faster.
-    fx.laser(p.set(it.x, it.y, it.z), r.set(it.x, it.y + SKY, it.z), 1.6, BEAM);
-    fx.exhaust(p, r, it.wide * (0.16 + 0.07 * Math.sin((it.lands - it.from) / 60 * t * t * 40)), BEAM);
+    fx.laser(p.set(it.x, it.y, it.z), r.set(it.x, it.y + SKY, it.z), 1.6, beam);
+    fx.exhaust(p, r, it.wide * (0.16 + 0.07 * Math.sin((it.lands - it.from) / 60 * t * t * 40)), beam);
     // The fire it falls in, streaming up past it.
     fx.exhaust(p.set(it.x, it.y + high + it.high * 0.5, it.z), r.set(it.x, it.y + high + it.high + 12 + left * 14, it.z), it.wide * 0.75);
     if (left < BRAKES) fx.exhaust(p.set(it.x, it.y + high + 0.3, it.z), r.set(it.x, Math.max(it.y, it.y + high - it.wide * 3), it.z), it.wide * 0.55, FX_COLORS.gun);
@@ -118,11 +127,13 @@ export class PodsView implements ViewPart {
     fx.muzzleFlash(p.set(it.x, it.y + it.high * 0.7, it.z), UP, it.wide * 0.9, FX_COLORS.explosion);
   }
 
-  clear(): void { this.pods.length = 0; this.sides.count = 0; this.sides.visible = false; }
+  clear(): void {
+    this.pods.length = 0;
+    for (const mesh of [this.sides, this.gold]) { mesh.count = 0; mesh.visible = false; }
+  }
   dispose(): void {
     this.sides.geometry.dispose();
-    (this.sides.material as THREE.Material).dispose();
-    this.sides.dispose();
+    for (const mesh of [this.sides, this.gold]) { (mesh.material as THREE.Material).dispose(); mesh.dispose(); }
     this.group.removeFromParent();
   }
 }

@@ -4,6 +4,7 @@
 import type { PlayerMode } from '../player/state';
 import type { WeakPoint } from '../boss/rig';
 import type { How, Kind, PartSlot } from './types';
+import type { CodeKey } from '../input';
 import type { Vec } from './vec';
 import type { BlowAction, Element, Finisher, StatusId } from './vocab';
 
@@ -60,6 +61,8 @@ export type SimEvent =
   | { t: 'dazed'; who: number; seconds: number }
   /** You grabbed a titan that is still up, and it threw you off. */
   | { t: 'shrugged'; titan: number }
+  /** The password on an elite's hatch: it asks, takes a key, or starts over; it is in, or time was up and it throws you off. `typed` keys are right so far. */
+  | { t: 'password'; titan: number; stage: 'asks' | 'key' | 'wrong' | 'open' | 'late'; typed: number; key: CodeKey | null }
   | { t: 'swap'; weapon: string }
   /** Nothing in reach. `at` is where the hook gave up. */
   | { t: 'grappleMiss'; at: Vec }
@@ -89,10 +92,12 @@ export type SimEvent =
   | { t: 'way'; n: number; of: number; at: Vec }
   /** One of its big pieces begins to move, or comes to rest. */
   | { t: 'piece'; id: string; look: string; stage: 'moves' | 'rests'; at: Vec }
-  /** The boss shows itself, raises its fists over the player, brings them down, swings at them as they fly past, and goes. */
-  | { t: 'cameo'; who: number; stage: 'enters' | 'aims' | 'slams' | 'swings' | 'leaves'; at: Vec }
-  /** The place begins to come apart behind the player; something blows up beside them, for show; it has caught up with them. */
-  | { t: 'chase'; stage: 'starts' | 'blasts' | 'bites'; at: Vec }
+  /** The boss shows itself, raises its fists (or a foot) and brings them down, swings at the player as they fly past, and goes. `scene`: which of its scenes. */
+  | { t: 'cameo'; who: number; scene: number; stage: 'enters' | 'aims' | 'slams' | 'swings' | 'leaves'; at: Vec }
+  /** What drives the player on sets off; something blows up beside them, for show; it has caught up with them; it has swallowed them. */
+  | { t: 'chase'; stage: 'starts' | 'blasts' | 'surges' | 'bites' | 'swallows'; at: Vec }
+  /** Lightning, a shell or a burst pipe: the circle is there, and `seconds` later it hits. */
+  | { t: 'strike'; look: string; stage: 'marks' | 'hits'; at: Vec; radius: number; seconds: number }
   | { t: 'pickup'; at: Vec; amount: number }
   /** Fell, and is back at the last way point, or `over` on the far side after too many tries. */
   | { t: 'fell'; at: Vec; over: boolean }

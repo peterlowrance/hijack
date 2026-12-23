@@ -6,6 +6,7 @@ const LIT = 3;
 export default elite({
   name: 'Storm Crown',
   text: 'While it moves or fights, this titan zaps the nearest enemy within {radius} metres every second. The bolt jumps to {jumps} more.',
+  trick: 'It zaps you when you come close',
   values: { radius: per(12, 2, 16), jumps: per(3, 1, 5), damage: per(14, 4) },
   gives: ['shocked', 'arc'],
   /** Lit until then. */

@@ -1,7 +1,7 @@
 // The parts of the look that have to be calculated: colours shared with
 // look.ts, and the halftone ramp every printed edge uses.
 import './ui.css';
-import { CORAL, ELEMENT, PAPER, RIP } from './look';
+import { CORAL, ELEMENT, GOLD, PAPER, RIP } from './look';
 
 /** Rows of dots that shrink to nothing, used as a mask, so any colour can fade out like print. */
 function ramp(): string {
@@ -24,5 +24,6 @@ export function mountTheme(): void {
   style.setProperty('--rip', RIP);
   style.setProperty('--paper', PAPER);
   style.setProperty('--coral', CORAL);
+  style.setProperty('--gold', GOLD);
   style.setProperty('--ramp', ramp());
 }

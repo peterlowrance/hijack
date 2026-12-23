@@ -5,12 +5,15 @@ import { icon } from '../icons';
 import { goalWords } from './goal';
 import type { Widget } from './pilot';
 
+/** What marks an elite: a gold star with a lock in it. */
+const star = (): HTMLElement => h('span.tag-star', icon('elite'), icon('lock'));
+
 interface Tag { root: Live; name: Live; stun: Live; stunWord: Live; hull: Live; doom: Live; was: string }
 
 function makeTag(): Tag {
   const name = live(h('b.tag-name')), stunWord = live(h('span')), doom = live(h('div.tag-doom'));
   const stun = live(h('div.tag-row.tag-stun', stunWord.el, h('div.bar', h('i')))), hull = live(h('div.tag-row.tag-hull', h('span', 'Hull'), h('div.bar', h('i'))));
-  const root = live(h('div.tag', h('div.tag-in', name.el, doom.el, stun.el, hull.el)));
+  const root = live(h('div.tag', h('div.tag-in', star(), name.el, doom.el, stun.el, hull.el)));
   return { root, name, stun, stunWord, hull, doom, was: '' };
 }
 
@@ -26,7 +29,8 @@ export function titanWidget(): Widget {
         if (!t) return;
         const down = t.kneel !== null, going = t.doom !== null, state = `${t.id}${down}`;
         // On the roof the style sheet has its place.
-        p.root.at(t.roof ? 0.5 : t.x, t.roof ? 0 : t.y).flag('faced', t.faced).flag('roof', t.roof).flag('down', down).flag('clear', t.clear);
+        p.root.at(t.roof ? 0.5 : t.x, t.roof ? 0 : t.y).flag('faced', t.faced).flag('roof', t.roof).flag('down', down).flag('clear', t.clear).flag('elite', t.elite).flag('star', t.star);
+        if (t.star) return;
         p.name.text(t.name);
         p.doom.show(going);
         if (going) p.doom.text(`Explodes in ${Math.ceil(t.doom)}`);

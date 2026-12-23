@@ -199,7 +199,7 @@ export const TALKS: readonly Talk[] = [
     id: 'private-static-2', kind: 'private', of: 'static', when: 'doors',
     lines: [
       { speaker: 'static', text: 'Nine years on air, every single night! And I have one listener! One!' },
-      { speaker: 'lodestone', text: 'Could you sell her something?' },
+      { speaker: 'lodestone', text: 'One customer is a start. Could you sell her something?' },
       { speaker: 'static', text: "I tried! She says she's happy with what she's got!" },
     ],
   },
@@ -207,7 +207,7 @@ export const TALKS: readonly Talk[] = [
     id: 'private-static-3', kind: 'private', of: 'static', when: 'start',
     lines: [
       { speaker: 'static', text: 'My one listener wrote to me! She said, turn it down, I live upstairs!' },
-      { speaker: 'static', text: 'I framed it!' },
+      { speaker: 'static', text: 'I framed the letter! It hangs right over my desk!' },
     ],
   },
   {
@@ -268,7 +268,7 @@ export const TALKS: readonly Talk[] = [
     lines: [
       { speaker: 'whiteout', text: 'I have fired nine hundred shots in my life. I missed one.' },
       { speaker: 'redline', text: 'Which one? What happened? Tell me!' },
-      { speaker: 'whiteout', text: 'No.' },
+      { speaker: 'whiteout', text: 'No. It is still too soon.' },
     ],
   },
   {
@@ -282,7 +282,7 @@ export const TALKS: readonly Talk[] = [
     lines: [
       { speaker: 'whiteout', text: 'The only shot I ever missed was at a seagull. It had my sandwich.' },
       { speaker: 'cinder', text: 'Oh, you poor thing. What was in it?' },
-      { speaker: 'whiteout', text: 'Cheese.' },
+      { speaker: 'whiteout', text: 'Cheese. It was very good cheese.' },
     ],
   },
   {
@@ -311,7 +311,7 @@ export const TALKS: readonly Talk[] = [
     id: 'private-lodestone-2', kind: 'private', of: 'lodestone', when: 'doors',
     lines: [
       { speaker: 'lodestone', text: 'People ask why I wear a diving helmet. It was half price.' },
-      { speaker: 'whiteout', text: 'He lives in a desert.' },
+      { speaker: 'whiteout', text: 'He lives in a desert. There is no water.' },
     ],
   },
   {
@@ -325,7 +325,7 @@ export const TALKS: readonly Talk[] = [
     lines: [
       { speaker: 'lodestone', text: 'Very well. The small medal I never sell is for swimming. I came third.' },
       { speaker: 'redline', text: 'Third is great! How many were swimming?' },
-      { speaker: 'lodestone', text: 'Three.' },
+      { speaker: 'lodestone', text: 'Three. I did tell you that I came third.' },
     ],
   },
   {

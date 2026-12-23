@@ -267,6 +267,8 @@ export interface UpgradeDef<V extends Values = any, S = any> {
   name: string;
   /** Card text. {name} prints a value at the offered level, {name%} as a percentage. */
   text: string;
+  /** Elites only: what to look out for while it is still an enemy, as one short sentence. Shouted when it lands. */
+  trick?: string;
   action: Action | null;
   elements: Element[];
   values: V;
@@ -442,7 +444,7 @@ export interface ArenaBuilder {
   door(at: Vec, yaw: number): void;
 }
 /** How you get from one way point to the next. */
-export type Way = 'run' | 'jump' | 'slide' | 'wallrun' | 'grapple';
+export type Way = 'run' | 'jump' | 'slide' | 'under' | 'wallrun' | 'grapple';
 export interface SprintBuilder extends ArenaBuilder {
   /**
    * The next point of the way, in order from the start to the gate. `how` you get there from the one before.
@@ -455,13 +457,15 @@ export interface SprintBuilder extends ArenaBuilder {
   guard(id: EnemyId, at: Vec): void;
   /** Something to pick up on the way: gives back this much health. */
   health(at: Vec, amount: number): void;
-  /** Something big that moves once: `on` is the way point that sets it off. */
+  /** Something big that moves once: `on` is the way point that sets it off. Ready-made ones: src/game/sprint/build.ts. */
   piece(p: WayPiece): void;
-  /** The boss shows itself. It hurts nobody and nothing hurts it. */
+  /** The boss shows itself. It hurts nobody much and nothing hurts it. Several of these are scenes for the same body, in this order. */
   cameo(c: CameoDef): void;
+  /** Something hits the way again and again, with a circle on the floor first. */
+  strikes(s: StrikeDef): void;
   /** The whole place is travelling. */
   ride(r: RideDef): void;
-  /** The place comes apart behind the player. */
+  /** What drives the player on. */
   chase(c: ChaseDef): void;
 }
 export interface Pose { at: Vec; yaw: number; pitch: number; roll: number }
@@ -475,44 +479,85 @@ export interface PieceDef {
   from: Pose; to: Pose;
   /** Seconds from whatever sets it off until it moves, and how long that takes. */
   wait: number; seconds: number;
-  /** 'fall' speeds up, 'slide' eases in and out, 'burst' is thrown: up first, then down to `to`. 'stamp' comes down on `to`, stands there a moment and goes back up to `from`. */
-  curve: 'fall' | 'slide' | 'burst' | 'stamp';
+  /**
+   * 'fall' speeds up, 'slide' eases in and out, 'burst' is thrown: up first, then down to `to`. 'stamp' comes down on `to`, stands there a moment and goes back up to `from`.
+   * 'tip' falls as well, but it is a floor: whoever stands on it goes down with it.
+   */
+  curve: 'fall' | 'slide' | 'burst' | 'stamp' | 'tip';
   /** When it is something to stand on or run into. */
   solid: 'before' | 'after' | 'both' | 'never';
 }
 /** One of a sprint: the player sets it off by reaching this way point. */
-export interface WayPiece extends PieceDef { on: number }
+export interface WayPiece extends PieceDef {
+  on: number;
+  /** It goes again once the player has got to this way point: a road that nobody needs any more. */
+  until?: number;
+}
 /**
- * The boss comes up from `from` to `to` in `rises` seconds and stays until the player has got past it, to way point
- * `past`. Whoever stands about between `edge` and `edge` + `reach` metres short of it has its fists come down on them,
- * with a circle first, and whoever flies by has it swing at them: that one always misses.
+ * The boss comes from `from` to `to` in `rises` seconds (0: it has been there all along), does what it `does`, and goes back once the player has got to
+ * way point `past`. Between two scenes it waits, unseen, at the next `from`. Keep that within 12 m under the lowest floor.
  */
 export interface CameoDef {
   on: number; wait: number; rises: number;
   from: Vec; to: Vec; yaw: number;
-  past: number; edge: number; reach: number;
+  past: number;
+  /** Printed under its name when it appears: what to do about it, in a few plain words. Null: nothing is printed. */
+  advice: string | null;
+  does: CameoAct;
+}
+export type CameoAct =
+  /** Stands in the way. Whoever stands about between `edge` and `edge` + `reach` metres short of it along x has its fists come down on them, with a circle first, and whoever flies by has it swing at them: that one always misses. */
+  | { k: 'blocks'; edge: number; reach: number }
+  /** Has eyes only for `at`, and brings both fists down on it: each blow lands `wait` seconds after way point `on` was reached, 0.6 at least. Give a piece the same `on` and `wait`, and it breaks with the blow. After the last one it goes for whoever is still about. */
+  | { k: 'works'; at: Vec; blows: { on: number; wait: number }[] }
+  /** Keeps level with the player, `ahead` metres further along x, with y and z from `to`. It throws whatever `strikes` there are while it is there. */
+  | { k: 'beside'; ahead: number }
+  /** Its foot comes down on `at` once it is there, with a circle `radius` metres wide first. Pieces with the same `on` and a `wait` of `wait` + `rises` break with it. */
+  | { k: 'steps'; at: Vec; radius: number };
+/**
+ * Lightning, shells, bursting pipes: a circle on the floor for `warn` seconds, then it hits. From way point `on` until `until` is reached, one every `every` seconds.
+ * It stings whoever stands in the circle, by 10 at most, and never comes down where the player is put back after a fall. Whoever stands about has one of those `ahead` come down on them.
+ */
+export interface StrikeDef {
+  /** What it is, for the view and the sound: 'pipe', 'bolt', 'shell'. */
+  look: string;
+  on: number; until: number; wait: number; every: number;
+  warn: number; radius: number; hurts: number;
+  /** Where, one after the other and then from the first again. Or somewhere on the floor of the way ahead of the player: this many metres on, at most `aside` to either side of it. */
+  spots: readonly Vec[] | { ahead: [number, number]; aside: number };
 }
 /**
- * What drives the player on: everything with a floor's look (`FALLS` in src/game/sprint/chase.ts) goes, box by box,
- * from the start towards +x as far as `to`. It keeps close behind whoever runs, never passes the last way point they
- * reached, and stings whoever lets it catch up. So build floors in short sections.
- * `half`: half the width of the place, for what blows up along its sides.
+ * What drives the player on: all floors (`FALLS` in src/game/sprint/chase.ts) go, box by box. So build them in short sections.
+ * It keeps close behind whoever runs, never passes the last way point they reached, and stings whoever lets it catch up.
+ * 'along': the place comes apart from `from` towards +x as far as `to`. 'below': something rises from the height `from` to `to`, and whoever falls into it has fallen.
  */
-export interface ChaseDef { on: number; wait: number; from: number; to: number; speed: number; half: number }
+export interface ChaseDef {
+  way: 'along' | 'below';
+  on: number; wait: number; from: number; to: number;
+  /** Metres a second, faster if the player gets far ahead. */
+  speed: number;
+  /** Half the width of the way, for what blows up along its sides. */
+  half: number;
+  /** The floor stays, and so does everything on it: gunfire comes after the player, not the end of the place. It hurts nobody by itself; give it `strikes` that do. */
+  holds?: boolean;
+  /** It goes no further than `at` until `wait` seconds after way point `until`, and stings nobody meanwhile: for when there is something to look at. In order. */
+  stops?: readonly { at: number; until: number; wait: number }[];
+  /** Printed big when it starts, and what to do about it, printed below: a few plain words each. Null: the boss says it. */
+  shout: string | null; advice: string | null;
+}
 /**
  * The place itself is on the move, straight towards +x. In the simulation it stands still: the view moves
  * the rest of the world past it. `rideAt` in src/game/sprint/ride.ts says where it is on any tick.
  */
 export interface RideDef {
-  /** Way point that sets it off, and seconds from there. */
+  /** Way point that sets it off, and seconds from there. 0 and 0: it has been going all along. */
   on: number; wait: number;
-  /** Down the slope, faster all the way. After that it goes on at `cruise` metres a second, for as long as the player takes. */
-  slide: { seconds: number; metres: number };
+  /** Down a slope first, faster all the way, and into the water. Null: it goes at `cruise` from the start, as steady as a train. */
+  slide: { seconds: number; metres: number } | null;
+  /** Metres a second, for as long as the player takes. */
   cruise: number;
-  /** From where it starts to what it runs into in the end. */
-  metres: number;
-  /** Way point that begins the last stretch, how long that is, and seconds until it hits. */
-  last: { on: number; metres: number; seconds: number };
+  /** What it runs into: metres from where it starts, and the last stretch before that, with the way point that begins it and seconds until it hits. Null: it never ends. */
+  end: { metres: number; last: { on: number; metres: number; seconds: number } } | null;
 }
 /**
  * An arena that changes once, in the pause before its last wave. The file is called after the arena.

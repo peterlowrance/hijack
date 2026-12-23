@@ -4,6 +4,7 @@ import { add, turn, vec, type Vec } from '../../core/vec';
 export default elite({
   name: 'Cluster Bombs',
   text: 'Every bomb it throws comes with {bomblets} bomblets that explode where they land. Its ult rings the blast with twice as many.',
+  trick: 'Its bombs scatter smaller bombs',
   values: { bomblets: per(2, 1, 4), radius: per(3, 0.5, 4), damage: per(50, 10) },
   state: () => ({ ready: 0 }),
   on: {

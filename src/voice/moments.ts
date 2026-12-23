@@ -35,7 +35,9 @@ const SPECIAL: Record<string, Special> = {
   steal: ['chat', 18, 'steal'],
   ult: ['chat', 25, 'leave'], eject: ['chat', 25, 'leave'],
   'close-kill-save': ['chat', 60],
-  'elite-titan': ['news', 60],
+  'elite-titan': ['news', 60, 'elite'], 'elite-first': ['news', 60, 'elite'],
+  // Said while you fly through the air, so nothing else may be in the way.
+  'password-late': ['warning', 12], 'password-open': ['news', 12],
   jetpack: ['news', 90],
   'sprint-fell': ['news', 20],
 };
@@ -71,7 +73,7 @@ export const MOMENTS: readonly string[] = [
   // The fight.
   'first-steal', 'steal', 'steal-second', 'steal-chain', ...TITANS.map((t) => `steal-${t}`),
   'titan-low', 'titan-doomed', 'ult-first', 'ult', 'eject', 'thrown-out', 'foot-low', 'close-kill-save',
-  'elite-titan', 'climbers', 'rocket-troopers', 'sniper-aim', 'harpooned', 'jetpack', 'rip-arm', 'rip-core', 'rip-legs',
+  'elite-first', 'elite-titan', 'password-late', 'password-open', 'climbers', 'rocket-troopers', 'sniper-aim', 'harpooned', 'jetpack', 'rip-arm', 'rip-core', 'rip-legs',
   ...Content.changes.all.map((c) => `change-${c.id}`),
   // The run.
   ...ELEMENTS.flatMap((e) => ACTIONS.map((a) => `mod-${e}-${a}`)), ...pairs, 'gamble', 'revive', 'win', 'death',
