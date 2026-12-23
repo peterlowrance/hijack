@@ -6,6 +6,8 @@ type Died = Extract<SimEvent, { t: 'died' }>;
 
 /** The player's own doing: from foot, from the seat, or from the titan they just left. */
 const byMe = (by: number, w: WorldView): boolean => by === w.player.holder.body.id || by === w.player.pilot.id;
+/** Their boss is dead and everybody else drops with it: nobody's deed, and no reason to stop the picture. */
+const over = (w: WorldView): boolean => w.actors.some((a) => a.boss && !a.alive);
 const small = (ev: Died): boolean => ev.kind === 'trooper' || ev.kind === 'swarm' || ev.kind === 'drone';
 
 /** From so many killed at one blow, the picture stops for so long. */
@@ -17,7 +19,9 @@ const CROWD = [[10, 0.1], [6, 0.08], [3, 0.055]] as const;
  */
 export function freezeFor(events: readonly SimEvent[], w: WorldView): number {
   let most = 0, killed = 0;
+  const swept = over(w);
   for (const ev of events) {
+    if (swept && ev.t === 'died' && ev.kind !== 'boss') continue;
     most = Math.max(most, freezeOf(ev, w));
     if (ev.t === 'died' && small(ev) && byMe(ev.by, w)) killed++;
   }
@@ -106,7 +110,7 @@ export class FeatReader {
     const { calls, gifts } = this.seen;
     calls.length = gifts.length = 0;
     if (w !== this.world) { this.world = w; this.runs.clear(); this.mine.clear(); }
-    const grown = new Set<WayId>();
+    const grown = new Set<WayId>(), swept = over(w);
     for (const ev of events) {
       if (ev.t === 'stolen') this.mine.add(ev.titan);
       else if (ev.t === 'hatch' && ev.stage === 'thrown') calls.push({ id: 'thrown', word: 'Pilot thrown out', count: null, size: 2, rip: true });
@@ -115,7 +119,7 @@ export class FeatReader {
       else if (ev.t === 'mode' && ev.to === 'latched' && w.player.holder.chain > 0) calls.push({ id: 'catch', word: 'Mid-air catch', count: null, size: 3, rip: true });
       else if (ev.t === 'heal') { if (ev.source === 'glory') gifts.push({ at: w.player.glory?.target.pos ?? w.player.pilot.pos, amount: ev.amount }); }
       else if (ev.t === 'pickup') gifts.push({ at: ev.at, amount: ev.amount });
-      else if (ev.t === 'died' && ev.kind !== 'boss' && ev.kind !== 'pilot' && byMe(ev.by, w) && !this.mine.has(ev.target)) {
+      else if (ev.t === 'died' && !swept && ev.kind !== 'boss' && ev.kind !== 'pilot' && byMe(ev.by, w) && !this.mine.has(ev.target)) {
         const way = wayOf(ev), run = this.runs.get(way);
         if (run && w.tick - run.at <= WAYS[way].gap * 60) { run.count++; run.at = w.tick; } else this.runs.set(way, { count: 1, at: w.tick });
         grown.add(way);

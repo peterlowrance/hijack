@@ -4,6 +4,7 @@
 //   down    On its belly for a while. Climb the ramps to the deck and destroy the two open batteries.
 //   rise    It shakes you off and walks on, on what is left. Do it again.
 //   heart   All four batteries gone: it never gets up. The reactor is open and every gun fires.
+//   ruin    Killed. It comes apart piece by piece (boss/ruin.ts), and what is left is there to climb.
 //
 // It moves itself. Setting `tow` on itself each tick is how it tells the titan
 // module to leave its body alone; that module still fires its weapons.
@@ -18,8 +19,10 @@ import { out, type World } from '../core/world';
 import type { Solid, SolidDef } from '../collision/solids';
 import { teleport } from '../collision/capsule';
 import { addTrooper } from '../director/arrivals';
+import { slowDown } from '../player/mode';
 import { idle, interrupt, setAct, stepAttacks, warn, wrap } from './brain';
 import type { Arrival, Fortress, WeakPoint } from './rig';
+import { PIVOT, RUIN, RUIN_SLOW, SUNK, TOPPLED } from './ruin';
 import { DECK, DROP, styleOf } from './style';
 import { dress, isUp, mend, stepWeak, worldOf } from './weak';
 
@@ -310,16 +313,22 @@ function vents(w: World, a: Actor, f: Fortress): void {
 const LOOKOUT = 29;
 const VENTS = [vec(-3.6, DECK, -6), vec(3.6, DECK, -6), vec(-3.8, DECK, 0), vec(3.8, DECK, 0), vec(-3.6, DECK, 6), vec(3.6, DECK, 6), vec(0, DECK, -8.5), vec(0, DECK, 8.5)];
 
-function standUp(w: World, a: Actor, f: Fortress): void {
+function clearHull(w: World, f: Fortress): void {
   for (const id of f.hull) w.solids.remove(id);
   f.hull = [];
+}
+/** Whoever is on it goes off to the nearer side, high enough to pick where they come down. */
+function shakeOff(w: World, a: Actor, f: Fortress): void {
   for (const t of w.actors) {
     const on = turn(sub(t.pos, a.pos), -f.yaw);
     if (t === a || !t.alive || t.seat || Math.abs(on.x) > LYING.x + 1 || on.z < LYING.bow - 1 || on.z > LYING.stern + 1 || on.y < 2) continue;
-    // Off to the nearer side, high enough to pick where you come down.
-    const side = turn(vec(on.x < 0 ? -11 : 11, 14, 0), f.yaw);
-    t.vel = side; t.grounded = false;
+    t.vel = turn(vec(on.x < 0 ? -11 : 11, 14, 0), f.yaw); t.grounded = false;
   }
+}
+
+function standUp(w: World, a: Actor, f: Fortress): void {
+  clearHull(w, f);
+  shakeOff(w, a, f);
   pose(a, false);
   a.boss.phase = Math.min(a.boss.phase + 1, 1);
   open(a, (p) => p.kind === 'leg' || p.kind === 'part');
@@ -338,8 +347,9 @@ const SPLAY = Math.atan2(0.9, -0.43);
 /**
  * What it is made of while it lies there, in body space with the bow at -z: the block with its deck, two ramps
  * made of its own fallen legs, and the city on top. The model in render/models/bosses/colossus is drawn to these.
+ * This much of it outlasts its death.
  */
-const BOXES: readonly SolidDef[] = [
+const BODY: readonly SolidDef[] = [
   box(0, 0, 0, HULL.x * 2, DECK, HULL.z * 2),
   ...([[1, 5], [-1, -5]] as const).map(([side, z]): SolidDef =>
     ({ c: vec(side * (HULL.x + 6.5), DECK / 2 - 1.1, z), h: vec(2.4, 1.25, 7.9), yaw: (side * Math.PI) / 2, pitch: Math.atan2(DECK, 14), tag: 'wall' })),
@@ -349,28 +359,46 @@ const BOXES: readonly SolidDef[] = [
     return [low, high].map(([from, to]) => ({ c: vec(x, DECK + 1.2, (from + to) / 2), h: vec(0.25, 1.2, (to - from) / 2), tag: 'wall' }));
   }),
   ...[1, -1].map((end): SolidDef => ({ c: vec(0, DECK + 1.2, end * (HULL.z - 0.25)), h: vec(HULL.x - 0.5, 1.2, 0.25), tag: 'wall' })),
-  // The bridge to hide behind, and the keep that overhangs it: four posts around the reactor's top, then floor by floor.
+  // The bridge to hide behind.
   box(0, DECK, 0, 3.8, 3, 4.8),
-  ...[1, -1].flatMap((x) => [1, -1].map((z) => box(x * 2.1, 9.9, z * 2.55, 0.9, 3.6, 0.9))),
-  box(0, 13.45, 0, 6.2, 3, 7.8), box(0, 16.4, 0.9, 5.6, 2.95, 5.4), box(-0.2, 19.3, 1.3, 3.8, 2.7, 3.8), box(-0.1, 22, 1.5, 2, 2.4, 2.2),
-  box(0, 16.4, -2.7, 3.8, 2.3, 3),
   // Bow: a bastion either side of the reactor, each with a gun on top.
   ...[1, -1].flatMap((x) => [box(x * 4.95, 0, -12.5, 3.1, 7.55, 3.3), box(x * 4.8, 0, -14.1, 1.9, 2.4, 1.6), box(x * 4.9, 7.5, -12, 2.3, 1.7, 2.3)]),
-  // Stern: a block of its own, with the feet of the funnels.
+  // Stern: a block of its own.
   box(0, 0, 13.2, 11.6, 9.65, 4.4), box(-0.6, 9.5, 13.5, 7.5, 3.3, 3.4), box(-1.7, 12.7, 13.6, 4.2, 2.75, 2.8), box(-2.4, 15.4, 13.6, 2.1, 1.85, 1.7),
   box(-2.6, 1.6, 16, 4.7, 3.2, 1.7), box(-6.4, 2.9, 13.4, 1.8, 5.35, 2.8), box(6.4, 4.5, 13.2, 1.8, 3.75, 3),
-  box(4.2, 9.5, 13.3, 2.5, 2.6, 2.5), box(1.7, 12.7, 13.9, 2.1, 2.6, 2.1), box(-4.7, 9.5, 12.95, 1.8, 6.9, 2.1),
-  // On each flank a tower beside the ramp, and a balcony with a gun.
-  ...[1, -1].flatMap((x) => [box(x * 7.2, 3.2, x * -5, 2.9, 0.4, 3.4), box(x * 7.4, 0, 0, 2.9, 9.25, 4.6), box(x * 8.3, 9.2, -1.4, 1.3, 1.8, 1.4)]),
-  box(7.3, 9.2, 0.4, 2.3, 2.5, 3.1), box(-7.3, 9.2, 0.4, 2.3, 4.2, 3.1), box(-7.2, 13.3, 0.7, 1.6, 2.75, 2),
+  // On each flank a balcony with a gun.
+  ...[1, -1].map((x) => box(x * 7.2, 3.2, x * -5, 2.9, 0.4, 3.4)),
   // The two legs that are no ramp, folded: foot, shin, the slab up past the knee, and the thigh back to the hull.
   ...[0, Math.PI].flatMap((by) => [
     box(11.5, 0, -10.4, 3.4, 1.2, 3.4, SPLAY), box(10.8, 0, -10.7, 3.3, 7, 2.6, SPLAY, -0.2), box(9.8, 4.8, -11.4, 3.6, 4.4, 3, SPLAY), box(10.6, 9, -12.3, 3.6, 3.2, 2.4, SPLAY),
     box(7.5, 4.7, -9.85, 2.6, 3.2, 6.2, Math.atan2(3.69, -2.89), -0.71),
   ].map((b): SolidDef => ({ ...b, c: turn(b.c, by), yaw: b.yaw + by }))),
 ];
+/** The feet of the funnels. */
+const FUNNELS: readonly SolidDef[] = [box(4.2, 9.5, 13.3, 2.5, 2.6, 2.5), box(1.7, 12.7, 13.9, 2.1, 2.6, 2.1), box(-4.7, 9.5, 12.95, 1.8, 6.9, 2.1)];
+/** On each flank a tower beside the ramp, `sunk` metres into the sand. */
+const towers = (sunk: number): SolidDef[] => [
+  ...[1, -1].flatMap((x) => [box(x * 7.4, 0, 0, 2.9, 9.25 - sunk, 4.6), box(x * 8.3, 9.2 - sunk, -1.4, 1.3, 1.8, 1.4)]),
+  box(7.3, 9.2 - sunk, 0.4, 2.3, 2.5, 3.1), box(-7.3, 9.2 - sunk, 0.4, 2.3, 4.2, 3.1), box(-7.2, 13.3 - sunk, 0.7, 1.6, 2.75, 2),
+];
+/** The keep that overhangs the bridge, floor by floor. */
+const KEEP: readonly SolidDef[] = [
+  box(0, 13.45, 0, 6.2, 3, 7.8), box(0, 16.4, 0.9, 5.6, 2.95, 5.4), box(-0.2, 19.3, 1.3, 3.8, 2.7, 3.8), box(-0.1, 22, 1.5, 2, 2.4, 2.2), box(0, 16.4, -2.7, 3.8, 2.3, 3),
+];
+/** Its four posts around the reactor's top. */
+const POSTS: readonly SolidDef[] = [1, -1].flatMap((x) => [1, -1].map((z) => box(x * 2.1, 9.9, z * 2.55, 0.9, 3.6, 0.9)));
 /** The keep's lowest floor while its shutters are down. They open with the reactor. */
 const SHUTTERS = box(0, 9.95, 0, 4.8, 3.5, 5.9);
+const ALIVE: readonly SolidDef[] = [...BODY, ...FUNNELS, ...towers(0), ...KEEP, ...POSTS, SHUTTERS];
+/** What still stands while the keep is on its way down, and the keep once it lies over the bow. */
+const STUMP: readonly SolidDef[] = [...BODY, ...towers(SUNK)];
+const FALLEN: readonly SolidDef[] = KEEP.map((b) => {
+  const c = Math.cos(TOPPLED), s = Math.sin(TOPPLED), y = b.c.y - PIVOT;
+  return { ...b, c: vec(b.c.x, PIVOT + y * c + b.c.z * s, b.c.z * c - y * s), pitch: -TOPPLED };
+});
+
+const lay = (w: World, a: Actor, f: Fortress, boxes: readonly SolidDef[]): number[] =>
+  w.solids.add(boxes.map((b) => ({ ...b, c: worldOf(a, b.c), yaw: f.yaw + (b.yaw ?? 0) })));
 
 function layHull(w: World, a: Actor, f: Fortress): void {
   for (const t of w.actors) {
@@ -381,7 +409,7 @@ function layHull(w: World, a: Actor, f: Fortress): void {
     if (x - Math.abs(on.x) < Math.min(on.z - bow, stern - on.z)) on.x = on.x < 0 ? -x : x; else on.z = on.z - bow < stern - on.z ? bow : stern;
     teleport(t, worldOf(a, on));
   }
-  f.hull = w.solids.add([...BOXES, SHUTTERS].map((b) => ({ ...b, c: worldOf(a, b.c), yaw: f.yaw + (b.yaw ?? 0) })));
+  f.hull = lay(w, a, f, ALIVE);
 }
 
 // ---------- heart ----------
@@ -426,13 +454,39 @@ function heart(w: World, a: Actor, f: Fortress): void {
   });
 }
 
-/** Killed: it stays where it lies. Killed on its feet, it comes down first. */
+// ---------- ruin ----------
+
+/** Where its parts wait: at the top of each ramp, on the bridge where the keep stood, and aft on the deck. High enough to be seen over the rail from the sand, and more than 3 m apart (`PILOT.partReach`). */
+const LOOT = [vec(5.9, 9.2, 5), vec(-5.9, 9.2, -5), vec(0, 12.2, 1.6), vec(0, 10, 8.5)];
+
+/** Every tick after its death. Killed on its legs or on its belly, it ends as the same wreck. Nothing that falls hurts anybody. */
 export function endFortress(w: World, a: Actor): void {
   const f = a.boss.fortress;
+  if (f.stage !== 'ruin') giveWay(w, a, f);
   holdStill(w, a, f);
   a.tow = null;
-  if (a.boss.wreck) return;
-  if (!f.hull.length) { layHull(w, a, f); pose(a, true); }
+  const age = w.tick - f.since;
+  if (age === ticks(RUIN.crash)) {
+    out(w, { t: 'stomp', who: a.id, at: copy(a.pos), radius: COLOSSUS.crash });
+    flatten(w, a.pos, HULL.z);
+    if (!f.hull.length) { layHull(w, a, f); pose(a, true); }
+  } else if (age === ticks(RUIN.leans)) {
+    clearHull(w, f);
+    f.hull = lay(w, a, f, STUMP);
+  } else if (age === ticks(RUIN.keep)) {
+    // Whoever has climbed back up already is thrown clear of it.
+    shakeOff(w, a, f);
+    f.hull.push(...lay(w, a, f, FALLEN));
+  } else if (age === ticks(RUIN.still)) a.boss.wreck = a.boss.parts.map(({ id, slot }, i) => ({ part: id, slot, at: worldOf(a, LOOT[i % LOOT.length]) }));
+}
+
+function giveWay(w: World, a: Actor, f: Fortress): void {
+  // Won by a scenario while it was still on its way: it dies where it was going.
+  if (a.boss.arrival) { teleport(a, a.boss.arrival.to); a.boss.arrival = null; }
+  f.stage = 'ruin'; f.since = w.tick; f.until = w.tick + ticks(RUIN.still);
+  f.rings = [];
   open(a, () => false);
-  a.boss.wreck = [];
+  for (const b of [w.player.pilot, w.player.holder.body]) b.safeUntil = Math.max(b.safeUntil, f.until);
+  if (f.hull.length) shakeOff(w, a, f);
+  slowDown(w, RUIN_SLOW);
 }

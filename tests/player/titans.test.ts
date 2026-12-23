@@ -286,6 +286,18 @@ describe('getting out', () => {
     expect(heard[1][0].struck).toContain(foe);
     expect(t.alive).toBe(false);
   });
+  it('a grapple to the wrong thing between two titans is ready again at once, but on the ground it rests', () => {
+    const wall = { c: vec(0, 20, -45), h: vec(20, 20, 1), tag: 'wall' as const }, rest = (p: Pad): number => {
+      p.look(vec(p.me.pos.x, p.me.pos.y + 4, -44)).tap('alt').until(() => p.p.mode.k === 'hooked', 1);
+      p.until(() => p.p.mode.k === 'foot', 3);
+      return p.p.hookReadyAt - p.w.tick;
+    };
+    const p = play([wall]);
+    steal(p, titan(p, vec(0, 0, -15))).down('code');
+    type(p, 'WWSD', 1); p.up('code').until(() => p.p.mode.k === 'foot', 8);
+    expect(rest(p.tick(20))).toBeLessThanOrEqual(PILOT.hookRestMiss);
+    expect(rest(play([wall], vec(0, 0, -20)))).toBeGreaterThan(PILOT.hookRestMiss * 2);
+  });
   it('Big Air goes higher and slows time until you act', () => {
     const p = play(), t = titan(p, vec(0, 0, -15));
     give(p.p.holder, Content.upgrades.get('eject.overdrive'));
@@ -336,6 +348,16 @@ describe('a boss wreck', () => {
     expect(p.p.holder.owned.map((o) => o.def.id)).toEqual(['icebreaker.harpoon']);
     expect(p.saw('partRipped')).toMatchObject([{ part: 'icebreaker.harpoon', slot: 'arm' }]);
     expect(boss.boss.wreck).toEqual([]);
+  });
+  it('gives the part you look at, when two are in reach', () => {
+    for (const [i, x] of [-1.2, 1.2].entries()) {
+      const p = play([], vec(0, 0, -7)), boss = spawn(p.w, { kind: 'boss', def: 'icebreaker', team: 'enemy', at: vec(0, 0, -12), hp: 10 });
+      boss.alive = false; boss.hp = 0;
+      boss.boss.wreck = [{ part: 'icebreaker.harpoon', slot: 'arm', at: vec(-1.2, 1.5, -9) }, { part: 'icebreaker.encore', slot: 'core', at: vec(1.2, 1.5, -9) }];
+      const [a, b] = boss.boss.wreck;
+      p.look(vec(x, 1.5, -9)).tap('use').tick(2);
+      expect(p.p.mode).toMatchObject({ k: 'ripPart', part: [a, b][i].part });
+    }
   });
   it('the grapple hangs you on a part high up', () => {
     const p = play(), at: Vec = vec(0, 9, -15);

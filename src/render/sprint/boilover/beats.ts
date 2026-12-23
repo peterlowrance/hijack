@@ -7,8 +7,9 @@ import { newPose, poseOf, type Sprint } from '../../../game/sprint';
 import { clamp01, smooth, type Frame } from '../../part';
 import type { Beats, Props } from '../set';
 import { LOOSE } from './loose';
-import { AREA } from './pit';
+import { AREA, STACKS, VATS } from './pit';
 import { tankAt, WOUND } from './tank';
+import { LEAK, LEAKS } from './tower';
 
 const ACID = 0xc8ff2e, FIRE = 0xffa63a, SOOT = 0x15201a, STEAM = 0xf4ffe0, CABLE = 0x04120d;
 const UP = { x: 0, y: 1, z: 0 };
@@ -31,6 +32,12 @@ const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0
 const TOP = DECK.top + TOWER.foot, TIP = 11.5 + Math.sqrt(HEAD.tall ** 2 - HEAD.drop ** 2);
 
 type At = { x: number; y: number; z: number };
+/** Acid that runs down something: its lip, which way it faces, how deep it falls and how wide it is. On the tower, and down the near side of each open tank. */
+interface Run { x: number; y: number; z: number; turn: number; low: number; w: number }
+const RUNS: readonly Run[] = [
+  ...LEAKS.map(({ face, along, y, w }) => ({ x: face ? -11.5 : along, y, z: face ? along : 11.5, turn: face ? -Math.PI / 2 : 0, low: y - LEAK * 0.7, w })),
+  ...VATS.slice(0, 4).map(({ x, z: zz, r, y, runs: [turn] }) => ({ x: x + Math.sin(turn) * (r + 0.5), y, z: zz + Math.cos(turn) * (r + 0.5), turn, low: 12, w: 3 })),
+];
 /** `size` 0: there is none. */
 interface Bubble { x: number; z: number; size: number; from: number; seconds: number }
 
@@ -38,29 +45,35 @@ export class BoiloverBeats implements Beats {
   /** +1, or -1 mirrored: which side of the tower the first ramp is on. The Distiller and its tank are on the other. */
   private readonly side: number;
   private readonly head: Sprint['pieces'][number];
+  /** The scene in which the Distiller climbs the chimney, and how high it was the last time. */
+  private readonly climb: number; private was = -99;
+  private readonly runs: Run[];
   /** Tick at which the player jumped off its tip. */
   private leftAt: number | null = null;
   private readonly bubbles: Bubble[] = Array.from({ length: LOOSE.bubbles.n }, () => ({ x: 0, z: 0, size: 0, from: 0, seconds: 1 }));
   /** Whether each tank has hit the acid, and each stay has parted. */
   private readonly sunk = DRUMS.map(() => false);
   private readonly parted = STAYS.map(() => -1);
-  private boilAt = 0; private swellAt = 0; private puffAt = 0; private jetAt = 0; private rainAt = 0;
-  private n = 0; private jets = 0; private swells = 0; private blows = 0;
+  private boilAt = 0; private swellAt = 0; private puffAt = 0; private jetAt = 0; private rainAt = 0; private burnAt = 0; private dripAt = 0; private wakeAt = 0;
+  private n = 0; private burns = 0; private jets = 0; private swells = 0; private blows = 0;
   /** Blows to the head so far, and when the last one landed. */
   private knocks = 0; private knockedAt = -9;
   private time = 0;
 
   constructor(private readonly on: Props) {
     const { s, loose } = on;
-    this.side = -Math.sign(s.cameos[1].def.to.z);
+    this.climb = s.cameos.findIndex((c) => c.def.quiet);
+    this.side = -Math.sign(s.cameos[this.climb + 1].def.to.z);
     this.head = s.pieces.find((x) => x.def.id === 'head');
     for (let i = 0; i < WOUND.count; i++) loose.put(i, tankAt(this.side));
     loose.show(LOOSE.head, true);
     for (let i = 0; i < LOOSE.birds.n; i++) loose.show(LOOSE.birds.at + i, true);
+    for (let i = 0; i < LOOSE.streaks.n; i++) loose.show(LOOSE.streaks.at + i, true);
+    this.runs = RUNS.map(({ x, y, z: zz, turn, low, w }) => ({ x, y, z: zz * this.side, turn: this.side > 0 ? turn : Math.PI - turn, low, w }));
   }
 
   event(ev: SimEvent): void {
-    if (ev.t === 'cameo') { if (ev.stage === 'slams') { if (ev.scene) this.knock(ev.at, this.head.movesAt !== null); else this.crack(ev.at); } else if (ev.stage === 'enters') this.climbs(ev.at); }
+    if (ev.t === 'cameo') { if (ev.stage === 'slams') { if (ev.scene === this.climb) this.claws(ev.at); else if (ev.scene) this.knock(ev.at, this.head.movesAt !== null); else this.crack(ev.at); } else if (ev.stage === 'enters') this.climbs(ev.at); }
     else if (ev.t === 'chase') { if (ev.stage === 'blasts') this.geyser(ev.at, 1); else if (ev.stage === 'surges') this.surges(ev.at); else if (ev.stage === 'bites') { this.splash(ev.at); this.on.quake(ev.at, 0.7, 30); } else if (ev.stage === 'swallows') this.geyser(ev.at, 1.6); }
     else if (ev.t === 'grapple') { if (Math.hypot(ev.at.x, ev.at.z) < 9) this.shaft(); }
     else if (ev.t === 'gone' && (ev.look === 'walkway' || ev.look === 'ramp')) this.sizzle(ev.at);
@@ -79,6 +92,9 @@ export class BoiloverBeats implements Beats {
     this.leave(f, now);
     this.topple(f, now);
     this.stays(now);
+    this.dives(f);
+    this.pours(f);
+    this.stacks(f);
     this.drums(f, restsAt === null ? -9 : (now - restsAt) / 60);
     this.birds(f);
     this.rain(f, now);
@@ -228,6 +244,66 @@ export class BoiloverBeats implements Beats {
     fx.spray(p, UP, 0.8, 4, 5, 0.5, ACID);
     fx.vent(p, UP, 0.9, 2, 5, STEAM);
     quake(p, 0.4, 26);
+  }
+
+  // ---------- the Distiller on the chimney ----------
+
+  /** Its fists go into the chimney ahead: that comes apart under them, and acid runs out. */
+  private claws(at: At): void {
+    const { fx } = this.on;
+    p.set(at.x + 4, at.y + 3, at.z);
+    fx.sparks(p, d.set(1, 0.5, 0).normalize(), 18, FIRE, 15);
+    fx.debris(p, d, 10, 0.8, 13, this.on.s.chase.at - 2);
+    for (const w of [-1, 1]) fx.spray(p.set(at.x + 3, at.y + 2, at.z + w * 3), d.set(0.7, 0.4, w * 0.6).normalize(), 1.6, 3, 11, 0.25, ACID);
+  }
+
+  /** It comes out of the acid, and goes back into it; from there a boiling wake runs under the walkway to the tower, where it comes up again. */
+  private dives(f: Frame): void {
+    const { s, fx, pool, quake } = this.on, c = s.cameos[this.climb], next = s.cameos[this.climb + 1];
+    if (c.from === null || next.from !== null && f.w.tick > next.from) return;
+    const y = f.w.actors.find((x) => x.id === c.who)?.pos.y ?? -99, level = pool.mesh.position.y - 5, { x, z: zz } = c.def.to;
+    if ((y - level) * (this.was - level) < 0 && c.from <= f.w.tick) {
+      const out = y > this.was;
+      for (let i = 0; i < 6; i++) { p.set(x + Math.cos(i * 1.05) * 5, level + 5, zz + Math.sin(i * 1.05) * 5); fx.spray(p, UP, out ? 2 : 3, 4, (out ? 14 : 22) + (i % 3) * 3, 0.16, ACID); }
+      pool.ring(x, zz, 12, f.time);
+      quake(p, 0.6, 90);
+    }
+    this.was = y;
+    if (c.until === null || y > level || f.time < this.wakeAt) return;
+    this.wakeAt = f.time + 0.06;
+    const t = clamp01(((f.w.tick - c.until) / 60 - 0.8) / 2.2), to = next.def.from;
+    p.set(x + (to.x - x) * t, pool.mesh.position.y, zz + (to.z - zz) * t);
+    fx.spray(p, UP, 2, 3, 9, 0.3, ACID); pool.ring(p.x, p.z, 7, f.time);
+  }
+
+  // ---------- what runs and burns beside the way ----------
+
+  /** Folds slide down every run of acid, faster and faster, and now and then it spatters where it comes over the edge. */
+  private pours(f: Frame): void {
+    const { loose, fx } = this.on, { at, n } = LOOSE.streaks, gone = this.head.movesAt !== null && f.w.tick >= this.head.movesAt;
+    for (let i = 0; i < n; i++) {
+      const r = this.runs[i % this.runs.length], beat = f.time * 0.62 + i * 0.37, t = beat - Math.floor(beat), k = t * t * 0.7 + t * 0.3, aside = (((Math.floor(beat) * 3 + i * 5) % 7) / 7 - 0.43) * r.w * 0.7;
+      if (gone) { loose.show(at + i, false); continue; }
+      // Just off the sheet that is drawn there
+      p.set(r.x + Math.sin(r.turn) * 0.28 + Math.cos(r.turn) * aside, TOWER.foot + r.y - 1.4 - (r.y - r.low) * k, r.z + Math.cos(r.turn) * 0.28 - Math.sin(r.turn) * aside);
+      loose.put(at + i, m.compose(p, q.setFromEuler(e.set(0, r.turn, 0)), k3.set(1, 0.8 + t, 1)));
+    }
+    if (gone || f.time < this.dripAt || f.camera.position.y < DECK.door + TOWER.foot) return;
+    this.dripAt = f.time + 0.14;
+    const r = this.runs[this.n % this.runs.length];
+    fx.spray(p.set(r.x, TOWER.foot + r.y, r.z), d.set(Math.sin(r.turn), 0.5, Math.cos(r.turn)).normalize(), 0.9, 1, 4, 0.3, ACID);
+  }
+
+  /** What burns on the thin chimneys. */
+  private stacks(f: Frame): void {
+    if (f.time < this.burnAt || f.camera.position.y < DECK.door + TOWER.foot) return;
+    this.burnAt = f.time + 0.055;
+    const { x, y, z: zz } = STACKS[this.burns % STACKS.length], n = this.burns++;
+    // They lean with everything out there: about the player, as `Outside` does it.
+    const { lean } = this.on, { position } = f.camera;
+    p.set(x, y + TOWER.foot + 1.5, zz * this.side).sub(position).applyEuler(e.set(-0.6 * lean.roll, 0, -0.6 * lean.pitch)).add(position);
+    this.on.fx.spray(p, d.set(0.35, 1, 0).normalize(), 2.1, 1, 10, 0.12, FIRE);
+    if (n % 11 === 0) this.on.fx.smoke(p.setY(p.y + 7), 3, 1, 2.6, SOOT);
   }
 
   // ---------- the head of the tower ----------

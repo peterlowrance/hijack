@@ -131,7 +131,6 @@ export function deal(run: RunState, career: Career, reward: Reward, rng: Rng, sh
     return rng.sample(newGuns(run, career), CARDS, (id) => (shown.includes(id) ? 0.01 : 1)).map((id) => gunCard(run, id));
   }
   if (reward.kind === 'gamble') return [toCard(run, Content.upgrades.get(reward.id))];
-  if (reward.kind === 'part') return reward.parts.map((id) => toCard(run, Content.upgrades.get(id)));
   return [];
 }
 
@@ -228,13 +227,6 @@ export function doorText(run: RunState, door: Door): { title: string; text: stri
   const boss = Content.bosses.has(r.boss) ? Content.bosses.get(r.boss).name : biomeOf(run, run.room + 1);
   if (r.boss === 'colossus') return { title: `Last boss: ${boss}`, text: 'Destroy it to win the run. The part you tear off it comes with you into the next one.' };
   return { title: `Boss: ${boss}`, text: `Kill it, then tear off one of its parts to keep: ${r.parts.map((id) => Content.upgrades.get(id).name).join(', ')}.` };
-}
-
-/** Heading for a set of cards. */
-export function offerText(run: RunState, r: Reward): string {
-  if (r.kind === 'part') return 'Take one piece of it. It will be bolted on at the start of your next run.';
-  if (r.kind === 'gun') return run.guns.length > 1 ? 'Pick a gun to replace the one in your hand.' : 'Pick a second gun. Press 1 or 2 to switch.';
-  return r.kind === 'glue' ? 'Pick a passive upgrade.' : 'Pick an upgrade.';
 }
 
 /** What a healing door gives back. */

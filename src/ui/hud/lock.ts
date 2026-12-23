@@ -1,10 +1,12 @@
-// The password of an elite titan, while you hang on its hatch: arrows to type
-// from left to right, the key under each, and the time that is left. Whatever
-// the titan and the camera do, this stands still.
+// Arrows to type from left to right, with the key under each: the password of an
+// elite titan while you hang on its hatch, and the eject code over the dash of
+// your own. Whatever the titan and the camera do, this stands still.
+import './lock.css';
 import { h, live, type Live } from '../dom';
-import { icon } from '../icons';
+import { icon, setIcon } from '../icons';
 import { keyCap } from '../keycap';
 import type { KeyAction } from '../settings';
+import type { HudData } from './data';
 import type { Widget } from './pilot';
 
 export interface LockData {
@@ -17,7 +19,7 @@ export interface LockData {
   open: boolean;
 }
 
-const LONGEST = 5;
+const LONGEST = 6;
 /** Which key it is, and how far the arrow is turned. */
 const WAY: Record<string, [key: KeyAction, turn: number]> = { W: ['forward', 0], D: ['right', 90], S: ['back', 180], A: ['left', -90] };
 
@@ -26,14 +28,24 @@ export function lockWidget(): Widget {
     const arrow = icon('arrow'), key = h('span.lock-key');
     return { root: live(h('div.lock-cell', h('span.lock-arrow', arrow), key)), arrow, key, shown: '' };
   });
-  const words = live(h('b')), time = live(h('div.bar.lock-time', h('i')));
-  const el = h('div.lock.slab.cut-a', h('div.lock-head', icon('lock'), words.el), h('div.lock-row', ...cells.map((c) => c.root.el)), time.el), root = live(el);
-  const say = (l: LockData): string => (l.open ? 'Unlocked' : l.wrong ? 'Wrong key. Start again' : 'Type its password');
+  const sign = icon('lock'), words = live(h('b')), time = live(h('div.bar.lock-time', h('i')));
+  const el = h('div.lock.slab.cut-a', h('div.lock-head', sign, words.el), h('div.lock-row', ...cells.map((c) => c.root.el)), time.el), root = live(el);
+  let shown: LockData | null = null;
+  const eject: LockData = { code: '', typed: 0, left: 1, wrong: false, open: false };
+  /** The pad while its key is down, and all of it lit from the last arrow until you are out. */
+  const pad = (t: HudData['titan']): LockData | null => {
+    if (!t || !(t.pad || t.typed === t.code.length)) return null;
+    eject.code = t.code; eject.typed = t.typed; eject.wrong = t.locked; eject.open = t.typed === t.code.length;
+    return eject;
+  };
+  const say = (l: LockData): string => (l.wrong ? 'Wrong key. Start again' : l === eject ? (l.open ? 'Eject!' : 'Type the eject code') : l.open ? 'Unlocked' : 'Type its password');
   return {
     el,
-    update({ lock: l }, keys) {
+    update(d, keys) {
+      const l = d.lock ?? pad(d.titan);
       root.show(!!l);
       if (!l) return;
+      if (shown !== l) { shown = l; root.flag('eject', l === eject); setIcon(sign, l === eject ? 'eject' : 'lock'); }
       words.text(say(l));
       root.flag('wrong', l.wrong).flag('open', l.open);
       time.amount('--v', l.open ? 1 : l.left).flag('late', !l.open && l.left < 0.35);

@@ -23,7 +23,6 @@ const SIGN = 5.2;
 
 /** What the cards on the table are for. */
 function offerWords(r: Reward): { title: string; line: string } {
-  if (r.kind === 'part') return { title: 'Keep one piece', line: 'It is bolted on from the start of your next run.' };
   if (r.kind === 'gun') return { title: 'Pick a gun', line: 'For when you are on foot. Press 1 or 2 to switch between two.' };
   if (r.kind === 'glue') return { title: 'Pick a passive upgrade', line: 'Always on. These help the upgrades you already have.' };
   return { title: 'Pick an upgrade', line: 'You keep it for the whole run, on foot and in every titan you hack.' };
@@ -39,6 +38,8 @@ export class Shell {
   private readonly loader = loadingScreen('Warming up the printing press', 'Hack a titan by grappling to it and ripping off its glowing hatch.');
   /** The world of the last frame: a new one that is a sprint says its name. */
   private announced: World | null = null;
+  /** The world whose boss lies still, and has been announced as down. */
+  private felled: World | null = null;
   private readonly look: Look = { yaw: 0, pitch: 0, view: [], aspect: 1, alpha: 0, doorsOpen: false, gate: false };
 
   constructor(root: HTMLElement, private readonly app: App) {
@@ -117,8 +118,8 @@ export class Shell {
     this.hud.show(false);
     this.screens.show(cardScreen({
       ...offerWords(game.offer),
-      cards: game.cards.map((c) => ({ ...c, slot: c.kind === 'part' ? (Content.upgrades.get(c.id) as PartDef).slot : undefined })),
-      rerolls: game.offer.kind === 'part' ? null : game.run.rerolls, onPick: (i) => this.app.choose(i), onReroll: () => this.app.reroll(),
+      cards: game.cards,
+      rerolls: game.run.rerolls, onPick: (i) => this.app.choose(i), onReroll: () => this.app.reroll(),
     }));
   }
   results(): void {
@@ -157,8 +158,7 @@ export class Shell {
         const { doors } = game.world.arena;
         this.hud.signs(game.doors.slice(0, doors.length).map((d, i) => doorSign(d, game.doorText(i), i, add(doors[i].at, vec(0, SIGN)))));
         this.hud.shout('Clear');
-      } else if (n.t === 'wreck') this.hud.shout('It is down');
-      else if (n.t === 'revived') this.hud.shout('Back on your feet', n.left ? `You can do that ${n.left} more ${n.left === 1 ? 'time' : 'times'}` : 'That was the last time');
+      } else if (n.t === 'revived') this.hud.shout('Back on your feet', n.left ? `You can do that ${n.left} more ${n.left === 1 ? 'time' : 'times'}` : 'That was the last time');
     }
   }
 
@@ -171,6 +171,7 @@ export class Shell {
     if (events.length) this.reader.hear(w, events);
     const { change } = w.fight ?? {};
     for (const ev of events) this.elite(ev, w);
+    if (game.phase === 'wreck' && w !== this.felled) this.down(w);
     for (const ev of events) if (ev.t === 'change' && ev.stage === 'warn') this.hud.shout(change.def.shout, change.def.advice, ev.seconds + 0.5);
       else if (ev.t === 'chase' && ev.stage === 'starts' && w.sprint.chase.def.shout) this.hud.shout(w.sprint.chase.def.shout, w.sprint.chase.def.advice, 2.6);
       else if (ev.t === 'cameo' && ev.stage === 'enters' && w.sprint.cameos[ev.scene].def.advice) this.hud.shout(Content.bosses.get(w.sprint.boss).name, w.sprint.cameos[ev.scene].def.advice, 1.9);
@@ -181,6 +182,15 @@ export class Shell {
     if (game.phase === 'wreck') this.hud.signs(w.player.mode.k === 'ripPart' ? [] : wreckLabels(w).map((l) => partSign(l.id, l.at)));
     this.hud.update(this.reader.read(w, look), look);
     if (feats.calls.length || feats.gifts.length) this.hud.cheer(feats.calls, feats.gifts, look);
+  }
+
+  /** The boss lies still and its parts glow: which one it was, and what to do now. */
+  private down(w: World): void {
+    const boss = w.actors.find((a) => a.boss);
+    if (!boss?.boss.wreck?.length) return;
+    this.felled = w;
+    const { name } = Content.bosses.get(boss.def);
+    this.hud.shout(`${name.startsWith('The ') ? name : `The ${name}`} is down`, boss.boss.fortress ? 'Tear off one piece. It starts your next run' : 'Tear off one piece. You keep it', 3);
   }
 
   /** An elite titan has landed: its name and its trick. Its lock is open: what that is worth. */

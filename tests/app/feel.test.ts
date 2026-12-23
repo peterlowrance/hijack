@@ -1,6 +1,7 @@
 // What the player is told about their own deeds, and where the ones they killed fly.
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { newBossRig } from '../../src/game/boss/rig';
 import { FeatReader, freezeFor } from '../../src/app/feel';
 import type { SimEvent } from '../../src/game/core/events';
 import { takeTitan } from '../../src/game/core/holder';
@@ -68,6 +69,14 @@ describe('call-outs', () => {
     const died = (target: number): SimEvent => ({ t: 'died', target, kind: 'titan', def: 'minigun', at: vec(), vel: vec(), frozen: false, action: 'eject', how: 'blast', by: own.id, source: 'crash', element: null });
     expect(reader.read([died(own.id)], w).calls).toEqual([]);
     expect(reader.read([died(999)], w).calls).toEqual([expect.objectContaining({ word: 'Titan destroyed', size: 4 })]);
+  });
+
+  it('praises nobody for those who drop dead with their boss, and does not stop the picture for them', () => {
+    const { w } = scene(), reader = new FeatReader(), boss = add(w, 'boss', vec(0, 0, -30), 100);
+    boss.boss = newBossRig(); boss.alive = false;
+    const died: SimEvent = { t: 'died', target: 999, kind: 'titan', def: 'minigun', at: vec(), vel: vec(), frozen: false, action: null, how: 'blast', by: w.player.pilot.id, source: null, element: null };
+    expect(reader.read([died], w).calls).toEqual([]);
+    expect(freezeFor([died], w)).toBe(0);
   });
 });
 

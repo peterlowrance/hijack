@@ -1,16 +1,19 @@
 import * as THREE from 'three';
+import { PIVOT, RUIN, SUNK, TOPPLED } from '../../../../game/boss/ruin';
 import { between, clamp01, ease, smooth, wrap, type Body, type Frame } from '../../../part';
 import { setInkColor } from '../../../ink';
 import { Titan, titanMaterials } from '../../../titan';
 import { bolt } from '../../boss';
 import { Looks } from '../../index';
 import type { PartModel } from '../../part';
-import { ANKLE, BATTERIES, CORNERS, CROUCH, FACE, FOOT, HIP, isRamp, KNEE, LAID, LIFT, RAMP, S, SHIN, STACKS, THIGH, TWIN, U, X } from './layout';
+import { ANKLE, BATTERIES, chance, CORNERS, CROUCH, FACE, FOOT, HIP, isRamp, KNEE, LAID, LIFT, RAMP, S, SHIN, STACKS, THIGH, TWIN, U, X } from './layout';
 
 /** Metres a foot is lifted when it steps. */
 const STEP = 2;
-/** Seconds the wreck takes to come down. */
-const RUIN = 2.2;
+/** How high it throws itself up on its legs one last time, metres, and how far over each funnel falls: about x and z, in radians. */
+const HEAVE = 3.6, FELLED = { stackA: [-2.1, 0.5], stackB: [-1.95, -0.35], stackC: [-0.7, 1.75] } as const;
+/** Seconds a funnel and a tower take to come down, and between one and the next. */
+const TOPPLE = 0.75, SINK = 1.1, APART = 0.22;
 /** Every window once the power is gone. */
 const DARK = 0x0c1b22;
 const SIDES = ['front', 'back', 'left', 'right'] as const;
@@ -57,7 +60,10 @@ export class ColossusModel {
   private sway = { roll: 0, pitch: 0, drop: 0 };
   private readonly up = BATTERIES.map(() => 0);
   private heart = 0;
+  /** Seconds since it was killed, or -1; how far it is through its last fall, 0..1; and how high it was then. */
+  private age = -1;
   private ruin = 0;
+  private from = 0;
   private barrage = 0;
   private loss = 0;
   private kick = [0, 0];
@@ -96,41 +102,72 @@ export class ColossusModel {
     return this.bones(this.turn ? 'twinR' : 'twinL').localToWorld(to.set(0, 0, 5.2 * U));
   }
 
+  /** Where a knee is drawn, for what bursts out of it. */
+  knee(i: number, to: THREE.Vector3): THREE.Vector3 {
+    return this.legs[i].shin.getWorldPosition(to);
+  }
+  /** A place on its hull, in metres from the middle of its foot with the bow at +z, wherever the hull is now. */
+  onHull(x: number, y: number, z: number, to: THREE.Vector3): THREE.Vector3 {
+    return this.bones('hips').localToWorld(to.set(x * U, y * U, z * U));
+  }
+  /** The same on the keep, `up` metres from its foot. */
+  onKeep(up: number, to: THREE.Vector3): THREE.Vector3 {
+    return this.bones('keep').localToWorld(to.set(0, up * U, 0));
+  }
+
   /** The mouth of a funnel, for smoke. Null once it has fallen over. */
   funnel(i: number, to: THREE.Vector3): THREE.Vector3 | null {
     const s = STACKS[i];
     return s && this.stands(i) ? this.bones(s.name).localToWorld(to.set(0, s.tall * U, 0)) : null;
   }
-  private stands = (i: number): boolean => this.ruin === 0 && (i > 1 || this.loss < 1 + i * 2);
+  private stands = (i: number): boolean => this.age < RUIN.funnels && (i > 1 || this.loss < 1 + i * 2);
 
   sync(a: Body, f: Frame): void {
     const fort = a.boss.fortress, dt = f.gameDt, now = f.w.tick + f.alpha;
     if (this.body !== a.id) this.meet(a);
     if (!fort) return;
-    const { stage } = fort, low = fort.hull.length > 0 || !a.alive, along = clamp01((now - fort.since) / Math.max(1, fort.until - fort.since));
+    const { stage } = fort;
+    if (a.alive) this.age = -1;
+    else { if (this.age < 0) this.from = this.lift; this.age = stage === 'ruin' ? Math.max(0, now - fort.since) / 60 : 0; }
+    const low = fort.hull.length > 0 || !a.alive, along = clamp01((now - fort.since) / Math.max(1, fort.until - fort.since));
     between(a, f.alpha, this.root.position);
     this.root.rotation.y = fort.yaw + Math.PI;
 
     // Down hard, up slowly
     const height = stage === 'march' ? LIFT : stage === 'fall' ? LIFT * (1 - along ** 3) : stage === 'rise' ? LIFT * smooth(along) : 0;
     this.lift = ease(this.lift, low && stage !== 'rise' ? 0 : height, low && stage !== 'rise' ? 30 : 20, dt);
-    this.crouch = 1 - this.lift / LIFT;
+    if (this.age >= 0) this.lift = this.sink();
+    this.crouch = Math.max(0, 1 - this.lift / LIFT);
     // The last of the fall, the ramps slam down; getting up, they are the first thing to move
     const laid = stage === 'rise' ? 1 - smooth(clamp01(along * 2.4)) : low ? 1 : stage === 'fall' ? smooth(clamp01((along - 0.55) / 0.45)) : 0;
-    this.ramp = ease(this.ramp, laid, 24, dt);
-    this.ruin = a.alive ? 0 : Math.min(1, this.ruin + dt / RUIN);
+    this.ramp = ease(this.ramp, this.age < 0 ? laid : this.from < 1 ? 1 : smooth(clamp01((this.age - RUIN.crash + 0.5) / 0.5)), 24, dt);
+    this.ruin = clamp01(this.age / RUIN.crash);
     this.weak(a.boss.weak, f.w.tick, dt);
     this.guns(a, fort.yaw, dt);
     this.fall();
-    // The city flickers and goes dark
-    this.light(this.ruin === 0 || (this.ruin < 0.8 && Math.floor(this.ruin * 23) % 3 === 0));
-    this.carry(fort.feet as Foot[], now, stage === 'march', dt);
+    // The city flickers, longer and longer, and goes dark
+    this.light(this.age < 0 || (this.age < RUIN.dark && chance(Math.floor(this.age * 8)) > (this.age / RUIN.dark) * 0.75));
+    this.carry(fort.feet as Foot[], now, stage === 'march' && a.alive, dt);
     fort.feet.forEach((foot, i) => this.step(i, foot as Foot, a, fort.yaw, stage, now, dt));
 
     this.flash = ease(this.flash, 0, 11, dt);
     const white = Math.max(this.flash, a.status.has('frozen') ? 0.5 : 0);
     this.titan.flash(white < 0.01 ? 0 : white);
-    for (const p of this.parts.values()) { p.flash(white < 0.01 ? 0 : white); p.update(dt); }
+    // Once it lies still they glow where they can be reached, and no longer hang on its hull. See render/bosses.ts.
+    for (const p of this.parts.values()) { p.visible = a.boss.wreck === null; p.flash(white < 0.01 ? 0 : white); p.update(dt); }
+  }
+
+  /** How wildly it moves on its way down, 0..1. Before and after that it lies as the boxes of the simulation do. */
+  private get throes(): number { return Math.sin(Math.PI * this.ruin); }
+
+  /** Height of the hull after the killing blow: it rears up, its legs go, it hits the sand and bounces, and jumps once more under the keep. */
+  private sink(): number {
+    const { age, from } = this, k = clamp01((age - 0.35) / (RUIN.crash - 0.35)), jolt = (at: number, high: number): number => {
+      const t = age - at;
+      return t < 0 ? 0 : high * Math.abs(Math.sin(t * 10)) * Math.exp(-t * 6);
+    };
+    if (age < RUIN.crash) return from * (1 - k ** 2.2) + HEAVE * (1 - from / LIFT) * Math.sin(Math.PI * (age / RUIN.crash) ** 0.8);
+    return jolt(RUIN.crash, 1.5) + jolt(RUIN.towers + 0.5, 0.35) + jolt(RUIN.keep, 0.9);
   }
 
   /** A new fight: another body, with other guns. */
@@ -141,7 +178,7 @@ export class ColossusModel {
     this.parts = bolt(this.titan, a.boss.parts.filter((p) => p.slot === 'arm' && Looks.parts.has(p.id)).map((p) => p.id), 'live');
     for (const p of this.parts.values()) for (const mesh of p.meshes) mesh.frustumCulled = false;
     this.bones('gun2').scale.setScalar(this.parts.size > 2 ? 1 : 0);
-    this.lift = LIFT; this.ramp = this.heart = this.ruin = this.loss = this.barrage = this.flash = 0;
+    this.age = -1; this.lift = LIFT; this.ramp = this.heart = this.ruin = this.loss = this.barrage = this.flash = 0;
     this.up.fill(0);
     this.sway = { roll: 0, pitch: 0, drop: 0 };
     this.legs.forEach((l, i) => { l.at.set(CORNERS[i][0] * FOOT.x, 0, CORNERS[i][1] * FOOT.z); l.limp = 0; });
@@ -208,19 +245,28 @@ export class ColossusModel {
     this.bones('big').rotation.x = -0.32 - this.barrage * 0.6 + dead * 0.75;
   }
 
-  /** What each lost battery takes with it, and the end of the city. */
+  /** What each lost battery takes with it, and the end of the city: funnels, towers, and last of all the keep. */
   private fall(): void {
     const gone = (n: number): number => { const k = clamp01(this.loss - n + 1); return k * k; };
-    const r = this.ruin, drop = Math.min(1, r * 1.35) ** 3;
-    this.bones('stackA').rotation.set(-0.1 - gone(1) * 0.75, 0, gone(1) * 0.5);
-    this.bones('towerR').rotation.set(0.06 * gone(2), 0, gone(2) * 0.2 + drop * 0.12);
-    this.bones('stackB').rotation.set(-0.1 - gone(3) * 1.0, 0, -gone(3) * 0.4);
-    this.bones('towerL').rotation.set(gone(4) * 0.1 - drop * 0.1, 0, -gone(4) * 0.12 - drop * 0.14);
-    this.bones('stackC').rotation.set(-0.1 - drop * 1.1, 0, -drop * 0.5);
-    // The keep leans over the bow and stops there, broken
-    const keep = this.bones('keep');
-    keep.rotation.set(gone(4) * 0.05 + drop * 0.3, drop * 0.16, gone(3) * 0.05 + drop * 0.36);
-    keep.position.set(-drop * 1.2 * U, (10 - drop * 0.6) * U, drop * 0.5 * U);
+    // Slowly over, then all at once
+    const over = (at: number, seconds: number, how = 2.6): number => clamp01((this.age - at) / seconds) ** how, mix = (x: number, y: number, k: number): number => x + (y - x) * k;
+    const { funnels, towers, leans, keep: lands } = RUIN, tip = (name: keyof typeof FELLED, x: number, z: number, n: number): void => {
+      const k = over(funnels + n * APART, TOPPLE);
+      this.bones(name).rotation.set(mix(x, FELLED[name][0], k), 0, mix(z, FELLED[name][1], k));
+    };
+    tip('stackA', -0.1 - gone(1) * 0.75, gone(1) * 0.5, 0);
+    tip('stackC', -0.1, 0, 1);
+    tip('stackB', -0.1 - gone(3), -gone(3) * 0.4, 2);
+    // Straight down into the sand, as a tower block does
+    for (const [name, side, n] of [['towerR', 1, 0], ['towerL', -1, 1]] as const) {
+      const k = over(towers + n * APART, SINK, 1.8), bone = this.bones(name), lean = gone(side > 0 ? 2 : 4);
+      bone.position.y = (0.6 - SUNK * k) * U;
+      bone.rotation.set(side * lean * 0.06 + Math.sin(k * 9) * 0.05 * (1 - k), 0, side * (lean * 0.16 + Math.sin(k * Math.PI) * 0.12));
+    }
+    // The keep goes over the bow in one piece, as the boxes of the simulation do, and bounces once
+    const k = over(leans, lands - leans), t = Math.max(0, this.age - lands), keep = this.bones('keep');
+    keep.rotation.set(mix(gone(4) * 0.05, TOPPLED, k) - Math.abs(Math.sin(t * 8)) * Math.exp(-t * 6) * 0.14, 0, gone(3) * 0.05 * (1 - k));
+    keep.position.y = PIVOT * U;
   }
 
   /** The hull leans away from the leg it lifts and sags over one that is broken. */
@@ -233,6 +279,8 @@ export class ColossusModel {
       const up = Math.sin(Math.PI * clamp01((now - foot.lifts) / Math.max(1, foot.lands - foot.lifts)));
       roll += x * up * 0.016; pitch -= z * up * 0.01; drop += up * 0.16;
     });
+    // Rearing up it throws its bow into the air and rolls over the first leg to go
+    pitch -= this.throes * 0.17; roll += this.throes * 0.11 * Math.sin(this.ruin * 5);
     const s = this.sway;
     s.roll = ease(s.roll, roll, 6, dt); s.pitch = ease(s.pitch, pitch, 6, dt); s.drop = ease(s.drop, drop, 7, dt);
     const hips = this.bones('hips');
@@ -244,7 +292,7 @@ export class ColossusModel {
   /** One leg, worked out in metres from the body and then turned into the hull's own space. */
   private step(i: number, foot: Foot, a: Body, yaw: number, stage: string, now: number, dt: number): void {
     const leg = this.legs[i], [sx, sz] = CORNERS[i], ramp = isRamp(i) ? this.ramp : 0, low = this.crouch;
-    if (stage === 'march' && !this.ruin) {
+    if (stage === 'march') {
       goal.set(foot.at.x, foot.at.y, foot.at.z);
       let up = 0;
       if (foot.lands && !foot.dead) {
@@ -256,8 +304,8 @@ export class ColossusModel {
       goal.y += up;
       leg.at.lerp(goal, 1 - Math.exp(-40 * dt));
     } else {
-      // Off its feet: they slide out as it comes down, and further when it dies
-      const wide = low * (3 + this.ruin * 3.5);
+      // Off its feet: they slide out as it comes down, and shoot from under it when it dies
+      const wide = low * 3 + this.throes * 5;
       goal.set(sx * (FOOT.x + wide), 0, sz * (FOOT.z + low * 2.4));
       leg.at.lerp(goal, 1 - Math.exp(-7 * dt));
     }
@@ -267,7 +315,7 @@ export class ColossusModel {
     hip.set(sx * HIP.x, HIP.y, sz * HIP.z);
     // The knee keeps to the volume that can be hit; what is left of a step goes into the sliding shin
     knee.set(sx * KNEE.x + (leg.at.x - sx * FOOT.x) * 0.05, KNEE.y, sz * KNEE.z + (leg.at.z - sz * FOOT.z) * 0.05);
-    knee.lerp(goal.set(sx * CROUCH.x, CROUCH.y - this.ruin * 5.2, sz * CROUCH.z), low);
+    knee.lerp(goal.set(sx * CROUCH.x, CROUCH.y - this.throes * 3, sz * CROUCH.z), low);
     knee.x += sx * leg.limp * 1.3 * (1 - low); knee.y -= leg.limp * 1.5 * (1 - low);
     // A foot too far behind for the shin scrapes along at the end of it, or it would pull the light in the knee off its volume
     ankle.copy(leg.at).setY(leg.at.y + ANKLE);

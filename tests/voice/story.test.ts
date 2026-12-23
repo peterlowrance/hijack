@@ -246,7 +246,7 @@ describe('every moment there is can come up', () => {
     how[`${id}-appears`] = boss(id, 100); how[`${id}-half`] = boss(id, 40);
     how[`again-${id}-lost`] = boss(id, 100, { ...newMemory(), lost: [id] }, { bossKills: { [id]: 1 } }); how[`again-${id}-won`] = boss(id, 100, undefined, { bossKills: { [id]: 1 } });
     how[`back-boss-${id}`] = back({ room: 3 }, id);
-    how[`${id}-beaten`] = news(id === 'colossus' ? { t: 'cards', reward: { kind: 'part', boss: id, parts: [] } } : { t: 'wreck', boss: id });
+    how[`${id}-beaten`] = news({ t: 'wreck', boss: id });
   });
 
   it('and nothing else is asked for here', () => expect(Object.keys(how).sort()).toEqual([...MOMENTS].sort()));

@@ -83,7 +83,7 @@
 
 /* Upgrades that fill up, above the dashes. */
 .meters { left: 1.7rem; bottom: 12.6rem; display: grid; gap: 0.3rem; }
-.in-titan .meters { left: 1.2rem; bottom: auto; top: 8.5rem; }
+.in-titan .meters { left: 1.2rem; bottom: auto; top: 9.9rem; }
 .meter { position: relative; min-width: 9.5rem; padding: 0.35rem 0.8rem 0.5rem; background: var(--ink); color: #9d92c8; clip-path: polygon(0.3rem 0, 100% 0.1rem, calc(100% - 0.3rem) 100%, 0 calc(100% - 0.1rem)); font: 400 1rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
 .meter > i { position: absolute; inset: auto 0 0; height: 0.26rem; background: var(--dusk); transform-origin: 0 50%; transform: scaleX(var(--v)); }
 .meter.full { color: var(--paper); } .meter.full > i { background: var(--mint); }
@@ -135,14 +135,15 @@
 
 /* The chain is the loudest thing on screen. */
 .chain { right: 2rem; top: 1.6rem; text-align: right; rotate: -5deg; }
-.chain-main { display: grid; justify-items: end; transform: scale(var(--size, 1)); transform-origin: 100% 0; }
-.chain-count { font-size: 9rem; color: var(--paper); text-shadow: 0.04em 0.035em 0 var(--coral), 0.075em 0.07em 0 var(--ink), -0.02em 0.02em 0 var(--ink), 0.02em -0.02em 0 var(--ink); transform-origin: 70% 50%; }
-.chain-words { display: grid; justify-items: end; margin-top: -0.5rem; background: var(--ink); padding: 0.55rem 1rem 0.55rem 1.3rem; gap: 0.25rem; clip-path: var(--cut-c); font: 400 1.35rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
-.chain-bonus { color: var(--coral); font-size: 1.6rem; }
-.chain-until { font: 700 1.3rem/1 'HIJACK Body'; letter-spacing: 0; }
+.chain-main { display: grid; justify-items: end; }
+.chain-count { font-size: calc(9rem * var(--size, 1)); color: var(--paper); text-shadow: 0.04em 0.035em 0 var(--coral), 0.075em 0.07em 0 var(--ink), -0.02em 0.02em 0 var(--ink), 0.02em -0.02em 0 var(--ink); transform-origin: 70% 50%; }
+.chain-words { display: grid; justify-items: end; width: 15.5rem; margin-top: -0.5rem; background: var(--ink); padding: 0.55rem 1rem 0.55rem 1.3rem; gap: 0.25rem; clip-path: var(--cut-c); font: 400 1.35rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
+.chain-bonus { color: var(--coral); font-size: 1.9rem; }
+.chain-until { font: 700 1.2rem/1.15 'HIJACK Body'; letter-spacing: 0; }
+.chain-next { color: var(--mint); font-size: 1.25rem; }
 /* The right pillar is shared with what is ready. */
-.in-titan .chain { right: 1.4rem; top: 0.8rem; } .in-titan .chain-main { transform: scale(min(0.66, var(--size, 1))); }
-.chain-lost { position: absolute; right: 0; top: 1rem; white-space: nowrap; }
+.in-titan .chain { right: 1rem; top: 0.6rem; rotate: 0deg; } .in-titan .chain-count { font-size: 4.6rem; } .in-titan .chain-words { width: 13rem; margin-top: 0; padding: 0.5rem 0.9rem 0.6rem; } .in-titan .chain-bonus { font-size: 1.6rem; }
+.chain-lost { position: absolute; right: 0; top: 1rem; width: 15rem; }
 .chain-main.hot .chain-count { color: var(--coral); text-shadow: 0.04em 0.035em 0 var(--paper), 0.075em 0.07em 0 var(--ink), -0.02em 0.02em 0 var(--ink), 0.02em -0.02em 0 var(--ink); }
 .chain-lost { opacity: 0; padding: 0.6rem 1.2rem; background: var(--ink); color: #cfc4e8; font: 400 1.4rem/1 'HIJACK Cut'; clip-path: var(--cut-a); }
 
@@ -187,11 +188,16 @@
 .marker.way .marker-word { font-size: 1.45rem; color: var(--mint); } .marker.way:not(.edge) .marker-word { top: -4rem; }
 .marker.way.edge .marker-face { display: none; } .marker.way.edge .marker-arrow .icon { font-size: 3.2rem; }
 
+/* An elite is being announced: its plate would only say the same thing again, under it. */
+.heralded .tag.elite { display: none; }
+/* The last boss comes down: everything else can wait. */
+.falling > :not(.look, .shout, .sub) { display: none; }
+
 /* The arena is changing: one arrow you cannot miss, until you have seen it. */
 .look { inset: 0; left: 0; top: 0; width: 0; height: 0; z-index: 2; will-change: translate; }
 .look-in { position: absolute; display: grid; place-items: center; width: 9rem; height: 9rem; left: -4.5rem; top: -4.5rem; animation: look 0.55s infinite; }
 .look-arrow { position: absolute; inset: 0; }
-.look-arrow .icon { position: absolute; left: 50%; top: -1.1rem; translate: -50% 0; font-size: 3.6rem; color: var(--coral); stroke: var(--ink); stroke-width: 7; paint-order: stroke; }
+.look-arrow .icon { position: absolute; left: 50%; top: calc(-1.1rem - var(--out, 0rem)); translate: -50% 0; font-size: 3.6rem; color: var(--coral); stroke: var(--ink); stroke-width: 7; paint-order: stroke; }
 .look b { padding: 0.15rem 0.7rem 0.1rem; background: var(--coral); color: var(--ink); outline: 0.25rem solid var(--ink); font: 400 2.5rem/1 'HIJACK Cut'; letter-spacing: 0.03em; rotate: -3deg; }
 @keyframes look { 0%, 100% { scale: 1; } 35% { scale: 1.2; } }
 
@@ -238,6 +244,8 @@
 .goal { top: 1rem; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 0.9rem; padding: 0.6rem 1.6rem 0.7rem 1.2rem; --plate: var(--rip); white-space: nowrap; }
 .goal > div { display: grid; gap: 0.25rem; } .goal strong { font-size: 1.5rem; } .goal span { font-size: 1.15rem; font-weight: 700; }
 .goal-icon { font-size: 2.3rem; color: var(--rip); }
+/* One thing to read at a time. */
+.shouting .goal { display: none; }
 
 .hurts { inset: 0; }
 .hurt { position: absolute; left: 0; top: 0; width: 0; height: 0; }
@@ -248,7 +256,7 @@
 .hurt-edge::before, .hurt-edge::after { content: ''; position: absolute; left: 0; right: 0; height: 4.8rem; background: var(--coral); -webkit-mask: var(--ramp) 0 0 / 0.5rem 5rem repeat-x; mask: var(--ramp) 0 0 / 0.5rem 5rem repeat-x; }
 .hurt-edge::before { top: 0; } .hurt-edge::after { bottom: 0; transform: scaleY(-1); }
 
-.prompt { left: 50%; top: 61%; translate: -50% 0; display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 1.5rem 0.7rem 1.1rem; font-size: 1.3rem; font-weight: 700; white-space: nowrap; --plate: var(--paper); }
+.prompt { left: 50%; top: 63%; translate: -50% 0; display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 1.5rem 0.7rem 1.1rem; font-size: 1.3rem; font-weight: 700; white-space: nowrap; --plate: var(--paper); }
 .prompt-lead { font-size: 1.3rem; color: var(--coral); } .prompt.rip .prompt-lead { color: var(--rip); }
 .prompt-hold { font: 400 1.2rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
 .prompt-keys { display: flex; gap: 0.35rem; font-size: 1.15rem; }
@@ -258,8 +266,8 @@
 .prompt > i { display: none; position: absolute; left: 0.6rem; right: 0.8rem; bottom: 0; height: 0.45rem; background: var(--rip); transform-origin: 0 50%; transform: scaleX(var(--v)); }
 .prompt.holding > i { display: block; } .prompt.holding { padding-bottom: 1.1rem; }
 .in-titan .prompt { top: auto; bottom: 0.2rem; padding: 0.35rem 1.2rem 0.45rem 0.9rem; font-size: 1.15rem; }
-/* A warning cannot wait until you look down at the dash: it goes on the sill, between the glass and the pad. */
-.in-titan .prompt.danger { bottom: auto; top: 71%; }
+/* What cannot wait until you look down at the dash goes on the lower edge of the glass. Any lower, and it covers the arrows on the pad in some of the cockpits, and in all of them while they shake. */
+.hud.in-titan .prompt:is(.danger, .rip) { bottom: auto; top: 64%; }
 .in-titan .prompt-keys.four { display: flex; } .in-titan .prompt.holding { padding-bottom: 0.9rem; }
 
 .sub { left: 50%; bottom: 1.3rem; translate: -50% 0; display: flex; align-items: flex-end; max-width: 46rem; }
@@ -286,24 +294,26 @@
 
 /* What you just did. On foot beside the fight, from the seat over the window: never on the aim point. */
 .callouts { inset: 0; }
-.callout { position: absolute; top: 34%; left: 2.6rem; height: 0; display: grid; place-items: center start; }
-.in-titan .callout { top: 4.7rem; left: 0; right: 0; place-items: center; } .in-titan .callout-in { font-size: calc(3.5rem * var(--size, 1)); }
+.callout { position: absolute; top: var(--at, 34%); left: 2.6rem; height: 0; display: grid; place-items: center start; }
+.in-titan .callout { top: 5rem; left: 0; right: 0; place-items: center; } .in-titan .callout-in { font-size: calc(3.5rem * var(--size, 1)); }
 .callout-in { display: flex; align-items: baseline; gap: 0.25em; font-size: calc(4.9rem * var(--size, 1)); white-space: nowrap; opacity: 0; will-change: transform; transform-origin: 20% 50%; color: var(--paper); --shade: var(--coral); -webkit-text-stroke: 0.13em var(--ink); paint-order: stroke fill; text-shadow: 0.06em 0.06em 0 var(--shade), 0.11em 0.11em 0 var(--ink), 0.14em 0.08em 0 var(--ink); }
 .callout-count { font-style: normal; font-size: 1.45em; color: var(--coral); --shade: var(--paper); text-shadow: 0.05em 0.05em 0 var(--shade), 0.09em 0.09em 0 var(--ink); }
 .callout.rip .callout-in { --shade: var(--rip); }
-/* The boss or the countdown has that place: small, under the goal. */
-.has-boss.in-titan .callout, .doomed .callout, .in-titan:has(.shout:is(.long, .gold):not(.off)) .callout { top: 6rem; left: 1.4rem; right: auto; place-items: center start; } .has-boss.in-titan .callout-in, .doomed .callout-in, .in-titan:has(.shout:is(.long, .gold):not(.off)) .callout-in { font-size: calc(1.4rem + 1rem * var(--size, 1)); }
+/* On foot two big lines at once would only get in each other's way. */
+.shouting:not(.in-titan) .callout { visibility: hidden; }
+/* The boss, the countdown or a shout has that place: small, under the goal. */
+.has-boss.in-titan .callout, .doomed .callout, .in-titan.shouting .callout { top: 7.9rem; left: 1.4rem; right: auto; place-items: center start; } .has-boss.in-titan .callout-in, .doomed .callout-in, .in-titan.shouting .callout-in { font-size: calc(1.4rem + 1rem * var(--size, 1)); }
 .gift { position: absolute; left: -1rem; top: -1rem; font-size: 2rem; color: var(--mint); opacity: 0; will-change: transform; filter: drop-shadow(0 0 0.1rem var(--ink)) drop-shadow(0.1rem 0.1rem 0 var(--ink)); }
 .gift-sum { position: absolute; left: 13.5rem; bottom: 6.3rem; font-size: 2.6rem; color: var(--mint); opacity: 0; text-shadow: 0.06em 0.06em 0 var(--ink), -0.04em 0.04em 0 var(--ink), 0.04em -0.04em 0 var(--ink), -0.04em -0.04em 0 var(--ink); }
 
 .signs { inset: 0; position: absolute; }
 .sign { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: translate; }
 .sign-icon { position: absolute; left: -1.6rem; top: -1.6rem; width: 3.2rem; height: 3.2rem; display: grid; place-items: center; font-size: 2.1rem; color: var(--ink); background: var(--tint); outline: 0.28rem solid var(--ink); rotate: -3deg; }
-.sign-card { position: absolute; top: 2.1rem; translate: -50% 0; width: max-content; padding: 0.4rem 0.8rem; background: var(--ink); font-size: 1.2rem; text-align: center; }
+.sign-card { position: absolute; top: calc(2.1rem + var(--line, 0) * 2.4rem); translate: -50% 0; width: max-content; padding: 0.4rem 0.8rem; background: var(--ink); font-size: 1.2rem; text-align: center; }
 .sign.small .sign-card { display: none; }
 .sign-more { display: none; width: 25rem; }
-.sign.near { z-index: 1; } .sign.near .sign-icon { outline-color: var(--paper); }
-.sign.near .sign-card { padding: 0.55rem 1.1rem 0.7rem; border-top: 0.25rem solid var(--tint); } .sign.near .sign-card > strong { font-size: 1.5rem; color: var(--tint); }
+.sign.near .sign-icon { outline-color: var(--paper); }
+.sign.near .sign-card { top: auto; bottom: 2.1rem; translate: calc(-50% + var(--aside, 0rem)) 0; padding: 0.55rem 1.1rem 0.7rem; border-top: 0.25rem solid var(--tint); } .sign.near .sign-card > strong { font-size: 1.5rem; color: var(--tint); }
 .sign.near .sign-more { display: block; }
 .sign-more p { margin: 0.3rem 0 0; font-size: 1.2rem; line-height: 1.28; text-wrap: balance; } .sign-more em { display: inline-block; margin-top: 0.35rem; padding: 0.2rem 0.6rem; background: #ffb63a; color: var(--ink); font-size: 1rem; }
 

@@ -39,6 +39,15 @@ describe('keys', () => {
     expect(f.moveZ).toBe(1);
   });
 
+  it('types a code with the arrow keys too, without walking, unless they do something else', () => {
+    const c = hands();
+    for (const k of ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']) c.press(k);
+    expect(c.sample()).toMatchObject({ keys: ['W', 'A', 'S', 'D'], moveX: 0, moveZ: 0, held: 0, pressed: 0 });
+    const own = hands({ keys: { ...DEFAULT_KEYS, dash: 'ArrowUp' } });
+    own.press('ArrowUp');
+    expect(own.sample()).toMatchObject({ keys: [], pressed: Btn.dash });
+  });
+
   it('is no faster diagonally', () => {
     const c = hands();
     c.press('KeyW'); c.press('KeyD');

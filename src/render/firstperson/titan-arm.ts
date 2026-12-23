@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { inkMaterial, type SurfaceRole } from '../ink';
+import { inkMaterial, setInkColor, type SurfaceRole } from '../ink';
 import { blueprintFor, titanMaterials, TITAN_RECIPES, type TitanBlueprint } from '../titan';
 import { COCKPITS, type ArmPlacement, type CockpitId } from './cockpit-styles';
+import { BLAZE, Tint, type Edge } from './dress';
 import { Rig, Sketch, Spring, UNITS_PER_METRE } from './rig';
+import type { Worn } from './worn';
 
 /** Copies `top` and everything below it out of a titan's shared geometry, in `top`'s own space. */
 function cut(bp: TitanBlueprint, top: string, spin: string | null): Map<SurfaceRole, THREE.BufferGeometry> {
@@ -83,6 +85,15 @@ const SWING = 0.2;
 const STROKES = [[49, 37, 0.13], [35, 30, 0.1], [28.5, 26, 0.07]] as const;
 const SMEAR = 0.13, STEPS = 16;
 
+/** Decimetres of each weapon that upgrades grow on, from the muzzle back, and half its thickness. A rack is all of it. */
+const BARREL: Record<CockpitId, readonly [number, number]> = {
+  minigun: [15, 5], railgun: [26, 4.2], furnace: [12, 4.2], artillery: [26, 6], duelist: [34, 3.4], bulwark: [16, 4.4], tesla: [12, 2.8], bomber: [15, 5.5],
+};
+/** Where the end of the blade is. */
+const POINT = -48;
+/** Steel in the air. */
+const STEEL = 0xfff2dc;
+
 /** One of the player's own titan's weapons, seen through the glass. */
 export class TitanArm {
   readonly root = new THREE.Group();
@@ -96,6 +107,12 @@ export class TitanArm {
   private rate = 0;
   /** Only a blade has one: the trail it leaves in the air. */
   private readonly trail: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
+  /** What shows through its gaps. */
+  private readonly tints: Tint[] = [];
+  /** The part upgrades grow on, in `root` space. Null for a shield. */
+  private readonly grip = new THREE.Vector3();
+  private readonly tip = new THREE.Vector3();
+  private readonly edge: Edge | null = null;
   private guard = 0;
   private guardFor = 0;
   private cut = 1;
@@ -118,10 +135,10 @@ export class TitanArm {
       const skeleton = new THREE.Skeleton(bones, [new THREE.Matrix4(), new THREE.Matrix4()]);
       this.owned.push(skeleton);
       inner.add(...bones);
-      const made = new Set<THREE.Material>();
+      const made = new Set<THREE.ShaderMaterial>();
       for (const [role, g] of cut(bp, rack ? rack.name : arm.fore, rack ? null : arm.spin)) {
         // A white-hot blade this close would be a shapeless glare, so it prints as steel
-        const material = materials(role === 'glow' && arm?.kind === 'blade' ? 'armour' : role), mesh = new THREE.SkinnedMesh(g, material);
+        const material = materials(role === 'glow' && arm?.kind === 'blade' ? 'armour' : role) as THREE.ShaderMaterial, mesh = new THREE.SkinnedMesh(g, material);
         made.add(material);
         mesh.frustumCulled = false;
         mesh.bind(skeleton, new THREE.Matrix4());
@@ -129,6 +146,7 @@ export class TitanArm {
         this.owned.push(g);
       }
       made.forEach((m) => this.owned.push(m));
+      for (const m of made) if (m.name === 'ink-frame') this.tints.push(new Tint(m));
       this.spin = bones[1];
       // A titan's arm hangs down -Y with its front at +Z; here it reaches down -Z.
       inner.rotation.set(rack ? 0 : -Math.PI / 2, Math.PI, 0, 'YXZ');
@@ -142,6 +160,7 @@ export class TitanArm {
       rig.root.rotation.x = -Math.PI / 2;
       inner.add(rig.root);
       this.owned.push(rig);
+      this.tints.push(new Tint(rig.materials.get('frame')));
       this.muzzle.set(0, 0, -2);
     }
     if (arm?.kind === 'blade' && !rack) {
@@ -155,10 +174,16 @@ export class TitanArm {
       const g = new THREE.BufferGeometry().setIndex(index)
         .setAttribute('position', new THREE.BufferAttribute(new Float32Array(n), 3).setUsage(THREE.DynamicDrawUsage))
         .setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-      this.trail = new THREE.Mesh(g, inkMaterial('glow', { color: 0xfff2dc, core: 1, side: THREE.DoubleSide }));
+      this.trail = new THREE.Mesh(g, inkMaterial('glow', { color: STEEL, core: 1, side: THREE.DoubleSide }));
       this.trail.frustumCulled = this.trail.visible = false;
       this.owned.push(g, this.trail.material);
       this.loose.add(this.trail);
+    }
+    if (id !== 'bulwark' || side === 'R') {
+      const [back, thick] = BARREL[id];
+      if (rack) { this.tip.set(0, -thick, -back / 2); this.grip.set(0, -thick, back / 2); }
+      else { this.tip.copy(this.muzzle); if (this.trail) this.tip.set(0, 0, POINT); this.grip.copy(this.tip).z += back; }
+      this.edge = { from: new THREE.Vector3(), to: new THREE.Vector3(), thick: thick * scale, hangs: !!rack };
     }
     this.home.set(k * at.at[0], at.at[1], at.at[2]);
     this.tilt.set(at.up ?? 0, k * at.inward, 0);
@@ -174,6 +199,22 @@ export class TitanArm {
   /** True for a weapon that cuts instead of shooting: no muzzle flash. */
   get blade(): boolean {
     return this.trail !== null;
+  }
+
+  /** What your upgrades for titan weapons do to it. */
+  wear(first: Worn | undefined): void {
+    for (const t of this.tints) t.set(first);
+    if (this.trail) setInkColor(this.trail.material, first ? BLAZE[first.element] : STEEL);
+  }
+
+  /** Where upgrades grow, moved by `offset` into view space, or null. */
+  barrel(offset: THREE.Vector3): Edge | null {
+    const { root, edge } = this;
+    if (!edge) return null;
+    root.updateMatrix();
+    edge.from.copy(this.grip).applyMatrix4(root.matrix).add(offset);
+    edge.to.copy(this.tip).applyMatrix4(root.matrix).add(offset);
+    return edge;
   }
 
   fire(): void {

@@ -46,8 +46,8 @@ export function movesWidget(): Widget {
       if (dash !== keys.dash) { dash = keys.dash; dashKey.replaceChildren(keyCap(dash)); }
       if (alt !== keys.alt) { alt = keys.alt; hookKey.replaceChildren(keyCap(alt)); }
       pips.forEach((p, i) => p.show(i < d.maxDashes).flag('full', i < d.dashes));
-      hook.flag('out', d.hook === 'out').flag('reach', d.hook === 'reach');
-      word.text(d.hook === 'out' ? 'Reeling in' : d.hook === 'reach' ? 'In reach' : 'Grapple');
+      hook.flag('out', d.hook === 'rest').flag('reach', d.hook === 'reach' || d.hook === 'pull');
+      word.text(d.hook === 'pull' ? 'Reeling in' : d.hook === 'rest' ? 'Not ready yet' : d.hook === 'reach' ? 'In reach' : 'Grapple');
     },
   };
 }

@@ -4,6 +4,8 @@ import { newCareer } from '../../src/game/run/state';
 import { newlyOpen } from '../../src/game/run/unlocks';
 import { ELEMENT_COLORS, SIGNAL_COLOR } from '../../src/render/ink/palettes';
 import { changes, CREW, ELEMENT, RIP, upgradeFace } from '../../src/ui/look';
+import { art } from '../../src/ui/art';
+import { sceneOf } from '../../src/ui/screens/card-art';
 import { mapSteps } from '../../src/ui/screens/doors';
 import { story } from '../../src/ui/screens/results';
 import { neighbour } from '../../src/ui/screens/stack';
@@ -37,8 +39,28 @@ describe('repeat cards', () => {
   it('leaves the comma out of the number', () => {
     expect(changes({ now: 'Up to 1, then stop.', text: 'Up to 2, then stop.' })[1]).toEqual({ text: '2', was: '1', tail: ',' });
   });
+  it('does not mark a word that only follows its number', () => {
+    expect(changes({ now: 'For 1 second.', text: 'For 1.4 seconds.' }).filter((p) => p.was !== null)).toEqual([{ text: '1.4', was: '1', tail: '' }]);
+  });
   it('prints a new card plainly', () => {
     expect(changes({ now: null, text: 'Your ults strike twice.' })).toEqual([{ text: 'Your ults strike twice.', was: null, tail: '' }]);
+  });
+});
+
+describe('pictures', () => {
+  const printed = Content.upgrades.all.filter((u) => u.kind !== 'part' && u.kind !== 'elite');
+  it('exist for every gun, boss part and upgrade that can be on a card', () => {
+    for (const c of [...Content.weapons.all, ...Content.parts.all]) expect(art(c.id), c.id).not.toBeNull();
+    for (const { id, plate } of printed.map((u) => ({ id: u.id, ...sceneOf(u) }))) expect(plate === 'move' || art(`plate-${plate}`), id).toBeTruthy();
+  });
+  it('are never the same for two cards of one deal', () => {
+    // Kinds come mixed: a passive and a duo can be dealt with boons.
+    const seen = new Map<string, string>();
+    for (const u of printed) {
+      const look = JSON.stringify(sceneOf(u));
+      expect(seen.get(look), u.id).toBeUndefined();
+      seen.set(look, u.id);
+    }
   });
 });
 

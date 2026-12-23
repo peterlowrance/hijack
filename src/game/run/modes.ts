@@ -52,7 +52,7 @@ export const BOOSTS: readonly Boost[] = [
   { id: 'loaded-dice', name: 'Loaded Dice', text: 'Swap the upgrades you are offered for new ones, two more times per run.', how: 'Finish two runs', when: (c) => c.runs >= 2, rerolls: 2 },
   { id: 'spare-gun', name: 'Spare Gun', text: 'Start with a second weapon instead of having to find one.', how: 'Reach the first boss', when: (c) => c.deepest >= 3, secondGun: true },
   { id: 'field-kit', name: 'Field Kit', text: 'Start with 125 health instead of 100.', how: 'Hack 25 titans', when: (c) => hacked(c) >= 25, worn: worn('field-kit', { stats: () => ({ 'health.most': { add: 25 } }) }) },
-  { id: 'leech', name: 'Leech', text: 'Every kill gives you back 2 health, on foot or in a titan.', how: 'Kill 500 enemies, over any number of runs', when: (c) => c.kills >= 500, worn: worn('leech', { on: { kill(c) { c.do.heal(2); } } }) },
+  { id: 'leech', name: 'Leech', text: 'Every kill gives you back 2 health, on foot or in a titan.', how: 'Kill 500 enemies', when: (c) => c.kills >= 500, worn: worn('leech', { on: { kill(c) { c.do.heal(2); } } }) },
   { id: 'thick-plating', name: 'Thick Plating', text: 'Titans you hack take a fifth less damage.', how: 'Hack three titans in a row without touching the ground', when: (c) => c.bestChain >= 3, worn: worn('thick-plating', { stats: () => ({ 'titan.armour': { mul: 1.25 } }) }) },
   { id: 'head-start', name: 'Head Start', text: 'Start with a passive upgrade. Which one is a surprise.', how: 'Beat a boss', when: (c) => Object.keys(c.bossKills).length > 0, passive: true },
 ];

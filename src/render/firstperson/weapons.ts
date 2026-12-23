@@ -29,6 +29,8 @@ export interface GunDef {
   /** Resting place in view space: position, and pitch, yaw, roll. */
   hold: { at: V3; turn: V3 };
   muzzle: V3;
+  /** What upgrades grow on: from the grip to the end the shots leave by, and half its thickness. A bow has no barrel, so it is its upper limb. */
+  barrel: { from: V3; to: V3; thick: number };
   /** Size of the flash star, 0 for none. */
   flash: number;
   /** Shove back, muzzle climb and twist per shot. */
@@ -87,7 +89,7 @@ const AWAY = -4.6; // below the screen, where fresh ammunition comes from
 
 export const GUNS: Record<GunId, GunDef> = {
   shotgun: {
-    hold: { at: [2.15, -1.5, -5.6], turn: [0.03, 0.17, 0.06] }, muzzle: [0, 0.5, 6.2], flash: 1.25,
+    hold: { at: [2.15, -1.5, -5.6], turn: [0.03, 0.17, 0.06] }, muzzle: [0, 0.5, 6.2], barrel: { from: [0, 0.5, 0.6], to: [0, 0.5, 6.0], thick: 0.64 }, flash: 1.25,
     kick: { back: 1.1, climb: 0.2, roll: 0.05 }, right: TRIGGER_HAND,
     left: { at: [0.82, -1.35, 3.0], ...OVER, curl: 'cradle' },
     sketch(s) {
@@ -155,7 +157,7 @@ export const GUNS: Record<GunId, GunDef> = {
   },
 
   burst: {
-    hold: { at: [2.15, -1.45, -5.7], turn: [0.03, 0.18, 0.07] }, muzzle: [0, 0.3, 4.6], flash: 0.75,
+    hold: { at: [2.15, -1.45, -5.7], turn: [0.03, 0.18, 0.07] }, muzzle: [0, 0.3, 4.6], barrel: { from: [0, 0.3, -0.8], to: [0, 0.3, 4.3], thick: 0.76 }, flash: 0.75,
     kick: { back: 0.4, climb: 0.05, roll: 0.02 }, right: TRIGGER_HAND,
     left: { at: [0.78, -1.45, 2.3], ...OVER, curl: 'cradle' },
     sketch(s) {
@@ -210,7 +212,7 @@ export const GUNS: Record<GunId, GunDef> = {
   },
 
   handcannon: {
-    hold: { at: [1.7, -1.3, -5.8], turn: [0.05, 0.24, 0.05] }, muzzle: [0, 0.78, 4.35], flash: 1.05,
+    hold: { at: [1.7, -1.3, -5.8], turn: [0.05, 0.24, 0.05] }, muzzle: [0, 0.78, 4.35], barrel: { from: [0, 0.78, 0], to: [0, 0.78, 4.2], thick: 0.62 }, flash: 1.05,
     kick: { back: 0.75, climb: 0.42, roll: 0.1 }, right: { ...TRIGGER_HAND, at: [-0.5, -1.1, -1.35] },
     left: { at: [0.78, -1.5, -0.35], fingers: [-0.75, 0.35, 0.45], palm: [-0.55, 0.5, 0.35], curl: 'grip' },
     sketch(s) {
@@ -275,7 +277,7 @@ export const GUNS: Record<GunId, GunDef> = {
   },
 
   nailgun: {
-    hold: { at: [2.2, -1.35, -5.8], turn: [0.03, 0.18, 0.05] }, muzzle: [0, 0.45, 4.3], flash: 0.6,
+    hold: { at: [2.2, -1.35, -5.8], turn: [0.03, 0.18, 0.05] }, muzzle: [0, 0.45, 4.3], barrel: { from: [0, 0.45, -0.9], to: [0, 0.45, 4.0], thick: 0.68 }, flash: 0.6,
     kick: { back: 0.22, climb: 0.022, roll: 0.012 }, right: TRIGGER_HAND,
     left: { at: [0.95, -1.75, 1.1], fingers: [-0.6, 0.5, 0.6], palm: [-0.5, 0.85, 0.1], curl: 'cradle' },
     sketch(s) {
@@ -338,7 +340,7 @@ export const GUNS: Record<GunId, GunDef> = {
   },
 
   grenade: {
-    hold: { at: [2.0, -1.6, -5.7], turn: [0.05, 0.2, 0.05] }, muzzle: [0, 0.62, 4.0], flash: 0.95,
+    hold: { at: [2.0, -1.6, -5.7], turn: [0.05, 0.2, 0.05] }, muzzle: [0, 0.62, 4.0], barrel: { from: [0, 0.62, -0.4], to: [0, 0.62, 3.7], thick: 0.78 }, flash: 0.95,
     kick: { back: 0.85, climb: 0.26, roll: 0.06 }, right: TRIGGER_HAND,
     left: { at: [0.98, -0.95, 2.35], ...OVER, curl: 'cradle' },
     sketch(s) {
@@ -401,7 +403,7 @@ export const GUNS: Record<GunId, GunDef> = {
   },
 
   bow: {
-    hold: { at: [2.0, -1.25, -7.0], turn: [0.04, -0.62, -0.14] }, muzzle: [0.24, 0.42, 3.2], flash: 0,
+    hold: { at: [2.0, -1.25, -7.0], turn: [0.04, -0.62, -0.14] }, muzzle: [0.24, 0.42, 3.2], barrel: { from: [0, 0.6, 0.3], to: [0, 4.6, -0.3], thick: 0.58 }, flash: 0,
     kick: { back: 0.3, climb: 0.05, roll: -0.12 },
     right: { at: [-0.5, -0.62, -1.0], fingers: [0.15, 0.25, 1], palm: [1, 0, 0], curl: 'fist' },
     elbow: [-7.5, -4.4, -2.4],

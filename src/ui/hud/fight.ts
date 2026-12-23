@@ -28,7 +28,8 @@ export function crosshair(): Widget {
       if (fist !== keys.melee) { fist = keys.melee; gloryKey.replaceChildren(keyCap(fist)); }
       steal.show(d.steal && !d.glory);
       if (use !== keys.use) { use = keys.use; stealKey.replaceChildren(keyCap(use)); }
-      reload.show(!d.glory && !d.steal && d.place === 'foot' && !!d.gun && d.gun.mag > 0 && d.gun.ammo <= 0 && d.gun.reload === null);
+      // Not while something waits to be hacked: its mark hangs in the same place.
+      reload.show(!d.glory && !d.steal && !d.lesson?.rip && d.place === 'foot' && !!d.gun && d.gun.mag > 0 && d.gun.ammo <= 0 && d.gun.reload === null);
       if (key !== keys.reload) { key = keys.reload; reloadKey.replaceChildren(keyCap(key)); }
       ring.show(wind > 0).amount('--v', wind);
       if (d.beat.kill !== kills) { kills = d.beat.kill; play(kill, HIT, 420, 'ease-out'); }
@@ -38,10 +39,13 @@ export function crosshair(): Widget {
   };
 }
 
+/** What so many titans in a row are worth. */
+const percent = (chain: number): string => `+${Math.round(chain * TUNING.chainBonus * 100)}%`;
+
 export function chainWidget(): Widget {
-  const count = live(h('b.chain-count')), what = live(h('span.chain-what')), bonus = live(h('span.chain-bonus')), until = h('span.chain-until', 'until you land');
+  const count = live(h('b.chain-count')), bonus = live(h('span.chain-bonus')), until = live(h('span.chain-until', 'Lost when your feet touch the ground')), next = live(h('span.chain-next'));
   const lost = live(h('div.chain-lost'));
-  const main = live(h('div.chain-main', count.el, h('div.chain-words', what.el, bonus.el, until)));
+  const main = live(h('div.chain-main', count.el, h('div.chain-words', bonus.el, until.el, next.el)));
   const el = h('div.chain', main.el, lost.el);
   let shown = 0, losses = 0;
   return {
@@ -50,15 +54,16 @@ export function chainWidget(): Widget {
       main.show(d.chain > 0);
       if (d.chain > 0) {
         count.text(`×${d.chain}`);
-        what.text(d.chain === 1 ? 'Titan hacked' : 'Titans in a row');
-        bonus.text(`+${Math.round(d.bonus * 100)}% damage`);
+        bonus.text(`${percent(d.chain)} damage`);
+        until.show(!d.won);
+        next.show(!d.won).text(`Next titan: ×${d.chain + 1}, ${percent(d.chain + 1)}`);
         main.set('--size', Math.min(1, 0.55 + d.chain * 0.09)).flag('hot', d.chain >= 5);
         if (d.chain > shown) play(count.el, [{ transform: 'scale(2.2) rotate(-14deg)', opacity: 0.3 }, { transform: 'scale(.92) rotate(2deg)', opacity: 1, offset: 0.6 }, { transform: 'none' }], 380, 'ease-out');
       }
       shown = d.chain;
       if (d.beat.lost !== losses) {
         losses = d.beat.lost;
-        lost.text(`You landed: +${Math.round(d.lostChain * TUNING.chainBonus * 100)}% damage lost`);
+        lost.text(`You landed: ${percent(d.lostChain)} damage lost`);
         lost.el.animate([{ opacity: 1, transform: 'translateY(-1rem)' }, { opacity: 1, transform: 'none', offset: 0.15 }, { opacity: 1, offset: 0.8 }, { opacity: 0, transform: 'translateY(2rem)' }], { duration: 1900 });
       }
     },
@@ -173,7 +178,8 @@ export function lookWidget(): Widget {
       if (!s) return;
       root.at(s.x, s.y);
       const angle = Math.round((s.angle * 180) / Math.PI / 3) * 3;
-      if (turned !== angle) { turned = angle; arrow.style.rotate = `${angle}deg`; }
+      // Further out at the sides, because the word is wider than it is high.
+      if (turned !== angle) { turned = angle; arrow.style.rotate = `${angle}deg`; root.set('--out', `${Math.round(Math.abs(Math.sin(s.angle)) * 20) / 10}rem`); }
     },
   };
 }

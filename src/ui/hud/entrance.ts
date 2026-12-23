@@ -62,7 +62,7 @@ function tags(boss: Actor, lit: number, look: Look): PartTag[] {
   });
   const sorted = [...all].sort((a, b) => a.x - b.x), left = sorted.filter((t, i) => i === 0 || (i === 1 && t.x < middle - 0.01)), right = sorted.filter((t) => !left.includes(t));
   for (const [side, x] of [[left, middle - 0.27], [right, middle + 0.27]] as const) {
-    side.sort((a, b) => a.y - b.y).forEach((t, i) => { t.tagX = clamp(x, 0.14, 0.86); t.tagY = clamp(t.y, 0.12 + i * 0.13, 0.5 - (side.length - 1 - i) * 0.13); });
+    side.sort((a, b) => a.y - b.y).forEach((t, i) => { t.tagX = clamp(x, 0.14, 0.86); t.tagY = clamp(t.y, 0.1 + i * 0.13, 0.44 - (side.length - 1 - i) * 0.13); });
   }
   return all.slice(0, lit);
 }

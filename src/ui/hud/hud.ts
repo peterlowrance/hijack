@@ -48,8 +48,9 @@ export function createHud(parent: HTMLElement, settings: Settings): Hud {
     el,
     update(d, look) {
       for (const w of widgets) w.update(d, set.keys);
-      root.flag('in-titan', d.place === 'titan').flag('has-boss', !!d.boss).flag('locked', !!d.lock).flag('busy', !!d.titan && (d.titan.pad || d.titan.doom !== null)).flag('doomed', !!d.titan && d.titan.doom !== null);
-      hung.place(look.view, d.place === 'titan');
+      root.flag('in-titan', d.place === 'titan').flag('has-boss', !!d.boss).flag('locked', !!d.lock).flag('falling', d.fall).flag('heralded', loud.gold).flag('shouting', loud.big).flag('busy', !!d.titan && (d.titan.pad || d.titan.doom !== null)).flag('doomed', !!d.titan && d.titan.doom !== null);
+      hung.place(look, d, loud.big);
+      cheers.update(d);
     },
     say: (line) => { if (set.subtitles) sub.say(line); },
     hush: sub.hush,

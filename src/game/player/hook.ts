@@ -112,10 +112,10 @@ function arrive(w: World, body: Actor | null): void {
   letGo(w, body ? P.hookRestBody : P.hookRestPoint);
 }
 
-/** Back to moving freely with most of the speed. */
+/** Back to moving freely with most of the speed. Between two titans it is ready again at once: one wrong wall must not cost the jump. */
 function letGo(w: World, rest: number): void {
   const { player: p } = w, { vel } = p.pilot, fast = Math.hypot(vel.x, vel.z);
   if (fast > P.hookKeep) { vel.x *= P.hookKeep / fast; vel.z *= P.hookKeep / fast; }
-  p.hookReadyAt = w.tick + rest;
+  p.hookReadyAt = w.tick + (p.holder.chain ? Math.min(rest, P.hookRestMiss) : rest);
   toFoot(w);
 }

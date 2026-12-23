@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import type { SimEvent } from '../game/core/events';
-import type { Element, StatusId } from '../game/core/vocab';
+import type { Action, Element, StatusId } from '../game/core/vocab';
 import type { WorldView } from '../game/core/world';
 import { createSeededRandom } from '../game/random';
 import { FX_COLORS, type Fx } from './fx';
 import { ELEMENT_COLORS } from './ink';
+import { inTurn, wornOn } from './firstperson/worn';
 import { ROAR, sincePower } from './front';
 import { lookOut } from './throws';
 import { GOLD_LIGHT, WEAR } from './titan';
@@ -29,6 +30,8 @@ const RUSH = 17;
 const THRUST = 30;
 /** Height of the tesla's pylon in metres: the simulation's lightning starts there. */
 const PYLON = 3;
+/** Ticks between two of those marks. */
+const MARKED = 8;
 const STEAM = 0xe8eef4;
 
 /** The refinery's own lamp colour. */
@@ -51,10 +54,14 @@ export class EffectsView implements ViewPart {
   /** Where every body was last seen, because an event may name one that is already gone. */
   private readonly sizes = new Map<number, Body['size']>();
   private marksAt = 0;
+  /** Tick of the next mark an element of yours may leave where it hits. */
+  private nextMark = 0;
   private fumeAt = 0;
   /** When the player's titan next blows off steam, or shows how fast it is. */
   private ventAt = 0;
   private raisedAt = -1;
+  /** The titan the player last sent off: when it goes up, their upgrade for ejecting shows. */
+  private wreck = -1;
   /** Boxes of acid in this arena. */
   private pools: { solid: number; x: number; y: number; z: number; w: number; d: number }[] = [];
   private poolsOf: WorldView['arena'] = null;
@@ -86,19 +93,27 @@ export class EffectsView implements ViewPart {
         if (!this.barrel(ev.by, p, ev.source)) p.set(ev.from.x, ev.from.y, ev.from.z);
         const heavy = this.sizes.get(ev.by) === 'titan' || this.sizes.get(ev.by) === 'boss';
         const color = ev.element ? ELEMENT_COLORS[ev.element] : mine ? FX_COLORS.gun : FX_COLORS.enemyGun;
-        if (BEAMS.has(ev.source)) fx.beam(p, ev.to, 0.55, color);
+        const worn = mine && !ev.element ? this.worn(w) : null;
+        if (BEAMS.has(ev.source)) { fx.beam(p, ev.to, 0.55, worn ? ELEMENT_COLORS[worn] : color); if (worn) fx.elementTrail(worn, p, ev.to); }
+        else if (worn) fx.charged(worn, p, ev.to, heavy || me.titan !== null);
         else fx.tracer(p, ev.to, color, heavy ? 0.1 : 0.035);
         d.subVectors(p, r.set(ev.to.x, ev.to.y, ev.to.z)).normalize();
-        fx.impact(ev.to, d, heavy ? 0.7 : 0.35, color);
+        fx.impact(ev.to, d, heavy ? 0.7 : 0.35, worn ? ELEMENT_COLORS[worn] : color);
         break;
       }
       case 'burst': this.burst(ev, w); break;
       case 'cone':
         d.set(ev.aim.x, ev.aim.y, ev.aim.z).normalize();
         if (!this.barrel(ev.by, p, ev.source)) p.set(ev.at.x, ev.at.y, ev.at.z);
-        if (BLADES.has(ev.source)) this.slash(p, d, ev.range, ev.angle);
-        else if (ev.element && ev.element !== 'fire') fx.elementTrail(ev.element, p, r.copy(p).addScaledVector(d, ev.range));
-        else fx.flamethrower(p, d, ev.range, mine);
+        {
+          const worn = mine && !ev.element ? this.worn(w) : null;
+          if (BLADES.has(ev.source)) this.slash(p, d, ev.range, ev.angle, worn);
+          else if (ev.element && ev.element !== 'fire') fx.elementTrail(ev.element, p, r.copy(p).addScaledVector(d, ev.range));
+          else {
+            fx.flamethrower(p, d, ev.range, mine, worn ? ELEMENT_COLORS[worn] : mine ? undefined : FX_COLORS.enemyFire);
+            if (worn) for (let i = 0; i < 2; i++) fx.mark(worn, r.copy(p).addScaledVector(d, ev.range * (0.45 + 0.5 * this.random())), 0.8);
+          }
+        }
         break;
       case 'arc': fx.lightning(ev.from, ev.to, ev.element ? ELEMENT_COLORS[ev.element] : undefined); break;
       case 'pull': fx.element('magnet', this.ground(ev.at, w), ev.radius); break;
@@ -108,8 +123,11 @@ export class EffectsView implements ViewPart {
         if (ev.dot || ev.target === me.id) break;
         const size = this.sizes.get(ev.target);
         d.set(me.pos.x - ev.at.x, 0.4, me.pos.z - ev.at.z).normalize();
+        const worn = mine && (ev.action === 'gun' || ev.action === 'titan') ? ev.element ?? this.worn(w) : null;
         if (size === 'infantry') fx.sparks(ev.at, d, 3, 0x101014, 4);
-        else fx.impact(ev.at, d, ev.weak ? 0.9 : 0.35, ev.weak ? 0xff1fc7 : FX_COLORS.gun);
+        else fx.impact(ev.at, d, ev.weak ? 0.9 : 0.35, ev.weak ? 0xff1fc7 : worn ? ELEMENT_COLORS[worn] : FX_COLORS.gun);
+        // One at a time: a dozen a second would cover whoever you are shooting at.
+        if (worn && w.tick >= this.nextMark) { this.nextMark = w.tick + MARKED; fx.mark(worn, ev.at, size === 'infantry' ? 0.3 : me.titan ? 0.8 : 0.45); }
         break;
       }
       case 'guardBroken': {
@@ -155,6 +173,7 @@ export class EffectsView implements ViewPart {
         break;
       case 'partRipped': fx.screen.impact(0xff1fc7, 0.2); break;
       case 'ult': {
+        this.wreck = ev.titan;
         this.ground(ev.at, w);
         fx.shockwave(p, 22, undefined, 0.8);
         fx.groundCrack(p, 9);
@@ -162,12 +181,14 @@ export class EffectsView implements ViewPart {
         if (ev.titan === me.id || w.player.mode.k === 'ult') fx.screen.impact(0xffe21f, 0.24);
         break;
       }
-      case 'eject':
+      case 'eject': {
         // Under your boots, not in your face.
-        fx.explosion(p.set(ev.at.x, ev.at.y - 4, ev.at.z), 2.5, FX_COLORS.explosion, floorUnder(w, ev.at.x, ev.at.y, ev.at.z));
+        const worn = this.worn(w, 'eject');
+        fx.explosion(p.set(ev.at.x, ev.at.y - 4, ev.at.z), 2.5, worn ? ELEMENT_COLORS[worn] : FX_COLORS.explosion, floorUnder(w, ev.at.x, ev.at.y, ev.at.z));
         fx.floatingDebris(ev.at, 9, 16, 3);
         fx.screen.burst(1);
         break;
+      }
       case 'move': {
         const who = findBody(w, ev.who);
         if (!who) break;
@@ -188,6 +209,11 @@ export class EffectsView implements ViewPart {
     }
   }
 
+  /** The element on what the player is holding, on foot or in a titan, or on something else they do. Two take turns. */
+  private worn(w: WorldView, action: Action = w.player.pilot.seat ? 'titan' : 'gun'): Element | null {
+    return inTurn(wornOn(w.player.holder.owned, action), w.tick);
+  }
+
   private ground(at: { x: number; y: number; z: number }, w: WorldView): THREE.Vector3 {
     return p.set(at.x, floorUnder(w, at.x, at.y, at.z) + 0.02, at.z);
   }
@@ -201,20 +227,26 @@ export class EffectsView implements ViewPart {
       else fx.explosion(ev.at, ev.radius * 0.6, ELEMENT_COLORS[ev.element], floor);
       return;
     }
+    // What it hits wears your upgrade as well: a grenade, a shell, or the wreck you ejected from. An ult has none.
+    const me = playerBody(w), wreck = ev.source === 'crash';
+    const worn = ev.by !== me.id || ev.element || ev.radius >= 13 ? null : wreck ? this.worn(w, 'eject') : ev.source === me.def || ev.source === w.player.guns[w.player.hand]?.id ? this.worn(w) : null;
+    if (wreck && worn && low) fx.element(worn, r.set(ev.at.x, floor + 0.02, ev.at.z), ev.radius * 1.75);
     // Your own ult has a titan standing in it: the crash that follows is the big one.
     if (ev.radius >= 13) fx.titanExplosion(r.set(ev.at.x, Math.max(ev.at.y, floor + 1.5), ev.at.z), ev.radius / 13, FX_COLORS.explosion, floor);
-    else fx.explosion(r.set(ev.at.x, Math.max(ev.at.y, floor + 0.5), ev.at.z), ev.radius * 0.8, FX_COLORS.explosion, floor);
+    else fx.explosion(r.set(ev.at.x, Math.max(ev.at.y, floor + 0.5), ev.at.z), ev.radius * 0.8, worn ? ELEMENT_COLORS[worn] : FX_COLORS.explosion, floor);
     if (ev.element === 'fire' && low) fx.element('fire', r.set(ev.at.x, floor + 0.02, ev.at.z), ev.radius);
   }
 
   /** A blade's path: a fan of streaks across the arc. */
-  private slash(at: THREE.Vector3, dir: THREE.Vector3, range: number, angle: number): void {
+  private slash(at: THREE.Vector3, dir: THREE.Vector3, range: number, angle: number, worn: Element | null): void {
     const yaw = Math.atan2(dir.x, dir.z), wide = Math.min(angle, 1.3);
     for (let i = 0; i < 6; i++) {
       const a = yaw - wide + (i / 5) * wide * 2, b = a + wide * 0.4;
       r.set(at.x + Math.sin(a) * range * 0.75, at.y - 0.6 + i * 0.25, at.z + Math.cos(a) * range * 0.75);
       d.set(at.x + Math.sin(b) * range, at.y - 0.4 + i * 0.25, at.z + Math.cos(b) * range);
-      this.fx.beam(r, d, 0.22, 0xfff2dc, 0.2);
+      this.fx.beam(r, d, 0.22, worn ? ELEMENT_COLORS[worn] : 0xfff2dc, 0.2);
+      // Not in the middle, where whoever you are cutting stands.
+      if (worn && (i < 2 || i > 3)) this.fx.mark(worn, d, 0.7);
     }
   }
 
@@ -224,9 +256,11 @@ export class EffectsView implements ViewPart {
    */
   private quake(me: Body, w: WorldView): void {
     const { fx } = this, free = lookOut(w, 26), near = Math.max(5, Math.min(10, free - 4)), far = Math.max(near + 1, Math.min(20, free - 1));
-    fx.shockwave(p, 30, undefined, 0.6);
+    const worn = this.worn(w, 'stomp');
+    fx.shockwave(p, 30, worn ? ELEMENT_COLORS[worn] : undefined, 0.6);
     fx.groundCrack(p, 26, 6, 17);
-    fx.heave(p, me.yaw, near, far, 1.5);
+    if (worn) fx.wave(worn, p, me.yaw, near, far, 1.2);
+    fx.heave(p, me.yaw, near, far, worn ? 1 : 1.5);
     fx.dustWall(p, near + 2, far + 3, 1.2, 7, me.yaw, 0.9);
     const sx = -Math.sin(me.yaw), sz = -Math.cos(me.yaw);
     for (const at of [-1, 1]) {
@@ -287,7 +321,8 @@ export class EffectsView implements ViewPart {
     }
     if (me.def === 'furnace' && since < ROAR && this.barrel(me.id, p)) {
       this.outside(me, 0, -me.eye, 13, r);
-      fx.flamethrower(p, d.subVectors(r, p).normalize(), 12, true);
+      const worn = this.worn(w);
+      fx.flamethrower(p, d.subVectors(r, p).normalize(), 12, true, worn ? ELEMENT_COLORS[worn] : undefined);
     }
     if (me.def === 'bomber' && since < THRUST) for (const x of [-1, 1]) fx.exhaust(this.outside(me, x * 4.1, 1.9, 6, p), this.outside(me, x * 4.5, -4.5, 6, r), 0.55);
     if (time < this.ventAt) return;
@@ -325,7 +360,8 @@ export class EffectsView implements ViewPart {
     if ((ev.by === me.id || ev.by === w.player.pilot.id) && (ev.kind === 'trooper' || ev.kind === 'swarm' || ev.kind === 'drone')) this.kill(ev, me, w);
     if (ev.kind === 'titan' || ev.kind === 'boss') {
       p.set(ev.at.x, ev.at.y + (ev.kind === 'boss' ? 6 : 3.4), ev.at.z);
-      fx.titanExplosion(p, ev.kind === 'boss' ? 1.6 : 1, FX_COLORS.explosion, floor);
+      const worn = ev.target === this.wreck ? this.worn(w, 'eject') : null;
+      fx.titanExplosion(p, ev.kind === 'boss' ? 1.6 : 1, worn ? ELEMENT_COLORS[worn] : FX_COLORS.explosion, floor);
       if (Math.hypot(me.pos.x - ev.at.x, me.pos.z - ev.at.z) < 22) fx.screen.impact(0xffb63a, 0.16);
     } else if (ev.kind === 'drone') fx.explosion(ev.at, 0.9, FX_COLORS.explosion, floor);
     else if (ev.kind !== 'pilot') {
@@ -407,11 +443,11 @@ export class EffectsView implements ViewPart {
       const left = Math.max(0.3, (z.until - w.tick) / 60);
       const at = z.follow ? between(z.follow as Body, alpha, r) : r.set(z.at.x, z.at.y, z.at.z);
       at.y = floorUnder(w, at.x, at.y, at.z) + 0.02;
-      const element = z.element ?? WORKS[z.look];
+      const element = z.element ?? WORKS[z.look], flame = z.owner.isPlayer ? undefined : FX_COLORS.enemyFire;
       if (z.drift) { fx.smoke(at.setY(at.y + 1), z.radius * 0.45, 3, 0.9, element === 'fire' ? 0xff8a2a : 0xb8c4d8); if (element) fx.element(element, at.setY(at.y - 1), z.radius, 0.3); n.nextAt = time + 0.12; }
-      else if (z.look === 'furnace.power') { fx.burningGround(at, z.radius, left, 2.8); n.nextAt = Infinity; }
+      else if (z.look === 'furnace.power') { fx.burningGround(at, z.radius, left, 2.8, flame); n.nextAt = Infinity; }
       else if (z.look === 'tesla.power') this.pylon(at, z.radius, left, n, time);
-      else if (element === 'fire' && !z.follow) { fx.burningGround(at, z.radius, left); n.nextAt = Infinity; }
+      else if (element === 'fire' && !z.follow) { fx.burningGround(at, z.radius, left, 1, flame); n.nextAt = Infinity; }
       else if (element) { fx.element(element, at, z.radius, 0.3); n.nextAt = time + (element === 'frost' ? 1.8 : 0.55); }
       else { fx.smoke(at, Math.min(2.4, z.radius * 0.5), 3, 1, 0x9ac42a); fx.shockwave(at, z.radius, 0x9ac42a, 0.7); n.nextAt = time + 0.6; }
     }
@@ -477,6 +513,8 @@ export class EffectsView implements ViewPart {
     this.sizes.clear();
     this.marksAt = this.fumeAt = this.ventAt = this.strainAt = 0;
     this.roped = false;
+    this.wreck = -1;
+    this.nextMark = 0;
     this.fx.clear();
   }
 

@@ -1,15 +1,17 @@
 // The last fight: legs, then batteries, twice, then the heart.
 import { describe, expect, it } from 'vitest';
 import type { Fortress } from '../../src/game/boss/rig';
+import { RUIN } from '../../src/game/boss/ruin';
 import { DECK } from '../../src/game/boss/style';
 import { centreOf, isUp } from '../../src/game/boss/weak';
 import { strike } from '../../src/game/core/damage';
 import { stepWorld } from '../../src/game/core/step';
 import type { Actor } from '../../src/game/core/types';
-import { sub, turn, vec } from '../../src/game/core/vec';
+import { add, len, sub, turn, vec, type Vec } from '../../src/game/core/vec';
 import { Verbs } from '../../src/game/core/verbs';
 import type { World } from '../../src/game/core/world';
 import { Btn, NO_INPUT } from '../../src/game/input';
+import { PILOT } from '../../src/game/player/tuning';
 import { duel, fight, player, step } from './fight';
 
 const start = (at = vec(0, 0, 45)) => {
@@ -139,7 +141,37 @@ describe('the Colossus', () => {
     strike(w, w.player.holder, boss, 1e6);
     step(w, 0.5);
     expect(boss.alive).toBe(false);
-    expect(boss.boss.wreck).toEqual([]);
+  });
+  it.each(['on its feet', 'on its belly'])('killed %s it goes down in slow motion, hurts nobody, and leaves its parts where they can be reached', (how) => {
+    const { w, boss, f, pilot } = start();
+    if (how === 'on its belly') for (let round = 0; round < 2; round++) {
+      breakOne(w, boss, 'leg'); breakOne(w, boss, 'leg');
+      until(w, f, 'down');
+      breakOne(w, boss, 'battery'); breakOne(w, boss, 'battery');
+      until(w, f, round ? 'heart' : 'march');
+    }
+    pilot.maxHp = pilot.hp = 100;
+    pilot.pos = { x: boss.pos.x, y: f.hull.length ? DECK + 4 : 0, z: boss.pos.z };
+    boss.hp = 1;
+    strike(w, w.player.holder, boss, 1e6);
+    step(w, 0.1);
+    expect(boss.alive).toBe(false);
+    expect(w.timeScale).toBeLessThan(0.5);
+    step(w, RUIN.still - 0.3);
+    expect(boss.boss.wreck, 'nothing to climb while it still falls').toBeNull();
+    step(w, 0.4);
+    expect(w.timeScale).toBe(1);
+    expect(pilot.hp).toBe(100);
+    expect(boss.boss.wreck.map((p) => p.part)).toEqual(boss.boss.parts.map((p) => p.id));
+    const inside = (at: Vec): boolean => w.solids.query({ x: at.x - 0.1, y: at.y - 0.1, z: at.z - 0.1 }, { x: at.x + 0.1, y: at.y + 0.1, z: at.z + 0.1 })
+      .some((s) => { const d = sub(at, s.c), on = (a: Vec): number => Math.abs(d.x * a.x + d.y * a.y + d.z * a.z); return on(s.ax) < s.h.x && on(s.ay) < s.h.y && on(s.az) < s.h.z; });
+    expect(inside(add(pilot.pos, vec(0, 0.9))), 'nobody is buried').toBe(false);
+    for (const { part, at } of boss.boss.wreck) {
+      expect(inside(at), part).toBe(false);
+      // Some spot on the sand from which the grapple sees it.
+      const seen = Array.from({ length: 64 }, (_, i) => vec(boss.pos.x + Math.cos(i) * (18 + (i % 4) * 2), 1.65, boss.pos.z + Math.sin(i) * (18 + (i % 4) * 2))).some((eye) => len(sub(at, eye)) < PILOT.hookRange && w.solids.clear(eye, at));
+      expect(seen, `${part} can be grappled from the ground`).toBe(true);
+    }
   });
   it('shockwaves from the heart catch you on the ground and pass under a jump', () => {
     for (const jumps of [false, true]) {

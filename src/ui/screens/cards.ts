@@ -1,11 +1,13 @@
-// Pick one of three. The symbol, the colour and when it happens come first;
-// the sentence says what it does.
+// Pick one of three. The picture says what sets it off and which element it is,
+// the sentence what it does.
+import './cards.css';
 import type { Card } from '../../game/run/offers';
 import type { PartSlot } from '../../game/core/types';
 import { art } from '../art';
 import { h } from '../dom';
 import { icon } from '../icons';
 import { changes, CREW, ELEMENT, upgradeFace } from '../look';
+import { cardArt } from './card-art';
 import { button, heading, type Screen } from './stack';
 
 export interface CardsData {
@@ -19,16 +21,16 @@ export interface CardsData {
 }
 
 export function cardView(c: Card & { slot?: PartSlot }, key: number): HTMLButtonElement {
-  const face = upgradeFace(c), [first, second = first] = face.colours, picture = c.kind === 'gun' ? art(c.id) : null;
+  const face = upgradeFace(c), photo = art(c.id);
   const words = h('p.card-text');
   for (const p of changes(c)) {
     if (words.childNodes.length) words.append(' ');
     if (p.was === null) words.append(p.text);
     else words.append(h('span.was', p.was), ' ', h('b', p.text), p.tail);
   }
-  const field = h('div.card-field', h('div.card-dots'),
-    ...(picture ? [] : face.icons.map((i) => icon(i, 'card-icon', true))), face.badge && h('span.card-badge', icon(face.badge)));
-  if (picture) field.style.backgroundImage = `url(${picture})`;
+  // Guns and boss parts have a picture file. The rest are printed here.
+  const field = h('div.card-field', !photo && cardArt(c), face.badge && h('span.card-badge', icon(face.badge)));
+  if (photo) field.style.backgroundImage = `url(${photo})`;
   const note = c.replaces ? `Replaces your ${c.replaces}` : c.worksWith.length ? `Works with ${c.worksWith.slice(0, 2).join(' and ')}` : '';
   const from = c.elements.map((e) => ELEMENT[e].crew);
   const el = h('button.go.card',
@@ -44,11 +46,8 @@ export function cardView(c: Card & { slot?: PartSlot }, key: number): HTMLButton
     h('kbd', key));
   el.type = 'button';
   el.dataset.key = String(key);
-  el.style.setProperty('--tint', first);
-  el.style.setProperty('--tint2', second);
+  el.style.setProperty('--tint', face.colours[0]);
   if (words.textContent.length > 135) el.classList.add('wordy');
-  if (picture) el.classList.add('pictured');
-  if (face.icons.length > 1) el.classList.add('double');
   return el;
 }
 

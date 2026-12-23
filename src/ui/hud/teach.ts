@@ -7,27 +7,29 @@ import type { Way } from '../../game/core/types';
 import type { OpeningStep } from '../../game/director/opening';
 import type { KeyAction } from '../settings';
 
+/** `by`: whose attack is announced, so that the warning ends with them. */
+interface Threat { keys: KeyAction[]; by?: 'titan' | 'soldier'; text(who: string): string }
 /** What is hurting the player, or is just about to. Most urgent first. */
 const THREATS = {
   circle: { keys: ['dash'], text: () => 'Get out of that circle! Something is about to hit it' },
   acid: { keys: [], text: () => 'Acid burns you. Get off it' },
-  slam: { keys: ['dash'], text: (who) => `${who} is about to slam the ground. Dash away` },
-  rocket: { keys: ['dash'], text: () => 'Rocket coming at you. Dash aside' },
+  slam: { keys: ['dash'], by: 'titan', text: (who) => `${who} is about to slam the ground. Dash away` },
+  rocket: { keys: ['dash'], by: 'soldier', text: () => 'Rocket coming at you. Dash aside' },
   engineer: { keys: ['fire'], text: () => 'An engineer is repairing that titan. Kill them first' },
   harpooned: { keys: ['fire'], text: () => 'Harpooned! You are slow. Shoot the man at the end of the cable' },
-  harpooner: { keys: ['dash'], text: () => 'A harpoon is about to fly at you. Dash aside' },
-  sniper: { keys: [], text: () => 'A sniper is aiming at you. Take cover' },
-  drone: { keys: ['dash'], text: () => 'A drone is diving at you. Dash aside' },
-  aim: { keys: ['dash'], text: (who) => `${who} is about to attack. Dash sideways` },
-  jetpack: { keys: ['fire'], text: () => 'Jetpack soldier! Shoot him while he is in the air' },
+  harpooner: { keys: ['dash'], by: 'soldier', text: () => 'A harpoon is about to fly at you. Dash aside' },
+  sniper: { keys: [], by: 'soldier', text: () => 'A sniper is aiming at you. Take cover' },
+  drone: { keys: ['dash'], by: 'soldier', text: () => 'A drone is diving at you. Dash aside' },
+  aim: { keys: ['dash'], by: 'titan', text: (who) => `${who} is about to attack. Dash sideways` },
+  jetpack: { keys: ['fire'], text: () => 'Jetpack soldier! Shoot him in the air, or when he lands to rest' },
   clung: { keys: ['jump'], text: () => 'Climbers are eating your titan. Stomp to shake them off' },
   rockets: { keys: ['fire'], text: () => 'Rockets are wrecking your titan. Shoot the rocket soldiers first' },
-  heavy: { keys: [], text: (who) => `${who} is hitting you. Take cover` },
-  shield: { keys: [], text: () => 'Shield trooper! Run round it and shoot its back' },
+  heavy: { keys: [], by: 'titan', text: (who) => `${who} is hitting you. Take cover` },
+  shield: { keys: ['fire'], text: () => 'Shield trooper! Shoot the shield aside, or get behind it' },
   bite: { keys: ['fire'], text: () => 'Climbers are biting you. Back away and shoot them' },
   swarm: { keys: ['fire'], text: () => 'Climbers! Back away and shoot them before they bite' },
   guns: { keys: ['dash'], text: () => 'Soldiers are hitting you. Dash, and keep moving' },
-} satisfies Record<string, { keys: KeyAction[]; text(who: string): string }>;
+} satisfies Record<string, Threat>;
 export type ThreatId = keyof typeof THREATS;
 
 /** What the HUD reader noticed about this moment. */
@@ -120,17 +122,23 @@ interface Rule {
   shows?: number;
   /** Wrong the moment it no longer applies, so it does not get its time to be read. */
   strict?: boolean;
+  /** What it warned of cannot happen any more. */
+  gone?(m: Moment): boolean;
   /** Only makes sense there, and goes the moment you are somewhere else. */
   where?: 'foot' | 'titan' | 'latched';
   when(m: Moment, done: Done): boolean;
 }
 
 const WASD: KeyAction[] = ['forward', 'left', 'back', 'right'];
-const threat = (id: ThreatId): Rule => ({
-  id, keys: THREATS[id].keys, danger: true, shows: 4, text: (m) => THREATS[id].text(m.threats[id] ?? ''), when: (m) => m.threats[id] !== undefined,
-});
-const LESSER: readonly ThreatId[] = ['engineer', 'shield', 'bite', 'swarm', 'guns'];
-const GRAVE = (Object.keys(THREATS) as ThreatId[]).filter((id) => !LESSER.includes(id));
+const GONE = { titan: (m: Moment) => m.stunnedAbout || !(m.titanAbout || m.boss), soldier: (m: Moment) => !m.soldiers };
+const threat = (id: ThreatId): Rule => {
+  const { keys, by, text }: Threat = THREATS[id];
+  return { id, keys, danger: true, shows: 4, text: (m) => text(m.threats[id] ?? ''), when: (m) => m.threats[id] !== undefined, gone: by && GONE[by] };
+};
+const LESSER: readonly ThreatId[] = ['engineer', 'shield', 'guns'];
+/** They never stagger, so there is no health to be had from them: said before anything about health. */
+const CLIMBERS: readonly ThreatId[] = ['bite', 'swarm'];
+const GRAVE = (Object.keys(THREATS) as ThreatId[]).filter((id) => !LESSER.includes(id) && !CLIMBERS.includes(id));
 
 /** What to do on the run up to a boss, for whoever does not see it at once. */
 const WAYS: Record<Way, Pick<Rule, 'keys' | 'text' | 'hold'>> = {
@@ -148,12 +156,17 @@ const KNOWS = 3;
 /** On the run only these: what to get out of the way of, and the way itself. */
 const ON_THE_RUN: ReadonlySet<LessonId> = new Set<LessonId>(['circle', 'acid', 'slam', 'rocket', 'drone', 'harpooner', 'aim', 'way.run', 'way.jump', 'way.slide', 'way.under', 'way.wallrun', 'way.grapple']);
 
+/** What the next titan in a row is worth. */
+const worth = (m: Moment): string => `x${m.chain + 1}, +${Math.round((m.chain + 1) * TUNING.chainBonus * 100)}% damage`;
 /** The two halves of the signature move. Each comes round only a few times in a fight and is over in seconds, so
  *  until it has been done once it goes before any danger. After that a danger is worth more than a reminder. */
 const EJECT = { id: 'code', keys: ['code'], hold: true, where: 'titan', lead: 'Titan nearly dead!', text: 'and type the arrows to eject', when: (m) => m.hullLow && m.fighting && !m.typing } satisfies Rule;
+/** Said while the titan is still fine, because nobody gives up a healthy one without a reason. */
+const JUMP_OVER = { id: 'prime', keys: ['code'], hold: true, rip: true, strict: true, where: 'titan', lead: (m) => `Blow this one up and jump to ${m.rival ? 'that one' : 'the next one'}: ${worth(m)}!`, text: 'and type the arrows', shows: 10,
+  when: (m, done) => !done.code && m.titanAbout && m.fighting && m.settled > 4 } satisfies Rule;
 const STEAL_NEXT = {
   id: 'stayup', keys: ['alt'], rip: true, strict: true, where: 'foot', lead: (m) => (m.titanAhead ? 'In reach!' : ''),
-  text: (m) => `${m.stunnedAbout ? 'Hack the stunned titan' : 'Stun the next titan and hack it'} before you land, or lose your +${Math.round(m.chain * TUNING.chainBonus * 100)}% damage`,
+  text: (m) => `${m.titanAhead ? 'Grapple to it' : m.stunnedAbout ? 'Look down and hack the stunned titan' : 'Stun the next titan and hack it'} before you land: ${worth(m)}`,
   when: (m) => m.place === 'air' && m.chain > 0 && m.titanAbout,
 } satisfies Rule;
 
@@ -164,9 +177,10 @@ const RULES: readonly Rule[] = [
   { id: 'shrugged', keys: ['fire'], where: 'foot', text: 'It threw you off! Shoot it until its STUN bar is full, then grapple on', shows: 4, when: (m) => m.shrugged && !m.late && !m.stunned },
   { id: 'late', keys: [], where: 'foot', lead: 'Too slow!', text: (m) => (m.stunnedAbout ? 'Grapple back on. Its password stays the same' : 'Stun it again. Its password stays the same'), shows: 5, when: (m) => m.late },
   { id: 'part', keys: ['use'], hold: true, rip: true, text: (m) => `Tear off ${m.partInReach}`, when: (m) => !!m.partInReach },
-  { id: 'type', keys: WASD, where: 'titan', text: 'Type the arrows above, from left to right', until: 3, when: (m) => m.typing },
+  { id: 'type', keys: ['code'], hold: true, strict: true, where: 'titan', text: 'and type from left to right', until: 3, when: (m) => m.typing },
   { id: 'code', keys: ['code'], hold: true, where: 'titan', danger: true, text: 'and type the arrows to eject before it blows up', until: 6, when: (m) => m.doomed && !m.typing },
   { ...EJECT, danger: true, until: 1 },
+  JUMP_OVER,
   { ...STEAL_NEXT, until: 1 },
   ...GRAVE.map(threat),
   ...(Object.keys(WAYS) as Way[]).map(onTheWay),
@@ -176,7 +190,8 @@ const RULES: readonly Rule[] = [
   { id: 'lock', keys: ['alt'], where: 'foot', text: (m) => (m.titanAhead ? 'Grapple on, then type its password' : 'Get closer and grapple on, then type its password'), until: 5, when: (m) => m.elite && m.stunned && !m.steal },
   { id: 'stunned', keys: ['alt'], rip: true, where: 'foot', text: (m) => (m.titanAhead ? 'It is stunned! Grapple to it now' : 'It is stunned! Get closer and grapple to it'), until: 4, when: (m) => m.stunned && !m.steal },
   { id: 'glory', keys: ['melee'], where: 'foot', lead: 'It is flashing!', text: 'Get close and finish it to heal', until: 4, when: (m) => m.dazed },
-  { id: 'glory', keys: [], danger: true, where: 'foot', text: (m) => (m.soldiers ? 'Health low! Shoot a soldier until it flashes, then finish it up close to heal' : 'Health low! Take cover until more soldiers come. Finishing them heals you'), until: 6, when: (m) => m.healthLow && m.fighting },
+  ...CLIMBERS.map((id): Rule => ({ ...threat(id), where: 'foot' })),
+  { id: 'glory', keys: [], danger: true, where: 'foot', text: (m) => (m.soldiers ? 'Health low! Shoot a soldier until it flashes, then finish it up close to heal' : 'Health low! Take cover until more soldiers come. Finishing them heals you'), until: 6, when: (m) => m.healthLow && m.fighting && CLIMBERS.every((id) => m.threats[id] === undefined) },
   ...LESSER.map(threat),
   { id: 'water', keys: ['jump'], where: 'foot', strict: true, lead: 'Water slows you!', text: 'Jump up on something', shows: 4, when: (m) => m.underfoot === 'water' },
   { id: 'newPart', keys: [], where: 'foot', strict: true, lead: (m) => `${m.newPart}!`, text: 'Follow the green arrow', shows: 6, when: (m) => m.newPart !== null },
@@ -185,14 +200,15 @@ const RULES: readonly Rule[] = [
 
   // The fight is won.
   { id: 'wreck', keys: ['alt'], rip: true, where: 'foot', text: 'Grapple to a glowing part and tear it off. You can keep one', when: (m) => m.parts },
+  { id: 'wreck', keys: ['use'], hold: true, rip: true, where: 'titan', text: 'Climb out, then tear a part off the boss. You can keep one', when: (m) => m.parts },
   { id: 'gate', keys: [], text: 'Go through the gate. A titan fits through this one', shows: 2, when: (m) => m.doorsOpen && m.gate },
   { id: 'climbout', keys: ['use'], hold: true, where: 'titan', text: 'Climb out. These doors are too small for a titan', until: 4, when: (m) => m.doorsOpen && !m.gate },
-  { id: 'doors', keys: [], text: 'Walk through a door. Its sign shows what you win in the next fight', shows: 3, when: (m) => m.doorsOpen && !m.gate },
+  { id: 'doors', keys: [], text: 'Walk through a door. Its sign says what is behind it', shows: 3, when: (m) => m.doorsOpen && !m.gate },
 
   // Titans, from outside.
   { id: 'crew', keys: [], strict: true, where: 'titan', text: 'The face on the screen to your left is your crew, on the radio', shows: 1, when: (m) => m.crew },
   { ...STEAL_NEXT, until: 4 },
-  { id: 'landed', keys: [], where: 'foot', text: 'You landed, so your bonus damage from hacking is gone', shows: 2, when: (m) => m.landed },
+  { id: 'landed', keys: [], where: 'foot', text: 'You landed, so your bonus damage from hacking is gone', shows: 2, when: (m) => m.landed && m.fighting },
   { id: 'hook', keys: ['alt'], where: 'foot', text: 'Aim at a wall, a ledge or a soldier: the grapple pulls you there', until: 1, when: (m) => m.opening === 'grapple' },
   { id: 'find', keys: [], rip: true, where: 'foot', text: 'There is a titan to hack. Follow the pink arrow', shows: 4, when: (m, done) => !done.rip && m.titanAbout && !m.titan && !m.stunned },
   { id: 'blocked', keys: [], text: 'Keep shooting the shield to knock it aside, or get behind it', shows: 2, when: (m) => m.blocked },
@@ -201,13 +217,11 @@ const RULES: readonly Rule[] = [
   { id: 'weakspot', keys: ['fire'], where: 'foot', text: 'Shoot it in the back for double damage', until: 2, shows: 3, when: (m, done) => m.titan && done.soften > 0 },
 
   // Titans, from inside.
-  { id: 'drive', keys: ['fire'], where: 'titan', text: 'This titan is yours now. Shoot everything', shows: 2, when: (m) => m.settled < 9 },
+  { id: 'drive', keys: ['fire'], where: 'titan', text: 'This titan is yours now. Shoot everything', shows: 2, when: (m) => m.settled < DRIVE },
   { ...EJECT, until: 4 },
-  { id: 'prime', keys: ['code'], hold: true, where: 'titan', text: 'and type the arrows to eject. The blast stuns that titan, so you can hack it next', shows: 3, when: (m) => m.rival && m.settled > 9 },
   { id: 'stomp', keys: ['jump'], where: 'titan', text: 'Stomp the soldiers around your feet', until: 3, shows: 4, when: (m) => m.soldiersUnderfoot },
   { id: 'arms', keys: ['melee'], where: 'titan', text: (m) => `Fire your boss arm: ${m.arms}`, until: 4, when: (m) => !!m.arms && m.fighting },
   { id: 'power', keys: ['alt'], where: 'titan', text: (m) => `This titan's power: ${m.power.toLowerCase()}`, until: 3, shows: 4, when: (m) => m.powerReady && m.fighting && m.settled > 5 },
-  { id: 'code', keys: ['code'], hold: true, where: 'titan', text: 'and type the eject code. It fires the ult, wrecks this titan and throws you out', until: 1, shows: 4, when: (m) => m.settled > 9 && m.fighting && !m.typing },
 
   // Your own two feet.
   { id: 'move', keys: WASD, where: 'foot', text: 'Run around', until: 1, when: (m) => m.settled < 30 },
@@ -219,6 +233,8 @@ const RULES: readonly Rule[] = [
   { id: 'slide', keys: ['slide'], hold: true, where: 'foot', text: 'Slide', until: 1, when: (m) => m.place === 'foot' && m.settled > 14 },
 ];
 
+/** Seconds in a new titan during which it can still be news that it is yours. Shorter than REST, so it is said once. */
+const DRIVE = 5;
 /** Seconds a prompt stays at least, so it can be read; and advice at most, before it makes room and rests. */
 const LEAST = 1.2, LEAST_ADVICE = 2.2, MOST_ADVICE = 5, REST = 6;
 
@@ -259,7 +275,7 @@ export class Teacher {
     if (best !== current) {
       const urgent = best && current && RULES.indexOf(best) < RULES.indexOf(current);
       // Finishing the thing being taught clears it at once; otherwise it gets its moment.
-      const finished = current && (this.over(current) || !fits(current, m) || (current.strict && !current.when(m, this.done)));
+      const finished = current && (this.over(current) || !fits(current, m) || ((current.strict || current.gone?.(m)) && !current.when(m, this.done)));
       if (!current || urgent || finished || age >= (current.shows && !current.danger ? LEAST_ADVICE : LEAST)) {
         this.drop(age, now);
         this.current = best;

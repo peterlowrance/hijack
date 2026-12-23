@@ -4,12 +4,12 @@ import type { SimEvent } from '../game/core/events';
 import { Content } from '../game/core/registry';
 import { stat } from '../game/core/stats';
 import type { Actor, Holder } from '../game/core/types';
-import { TITANS } from '../game/core/vocab';
+import { TITANS, type Element } from '../game/core/vocab';
 import type { WorldView } from '../game/core/world';
 import { harpoonedBy } from '../game/enemies/cable';
 import { PILOT } from '../game/player/tuning';
 import { codeOf } from '../game/titan';
-import { FirstPerson, GUN_IDS, type CockpitId, type CockpitInput, type GunId, type HandsInput } from './firstperson';
+import { BLAZE, FirstPerson, GUN_IDS, inTurn, wornOn, type CockpitId, type CockpitInput, type GunId, type HandsInput } from './firstperson';
 import { ELEMENT_COLORS } from './ink';
 import { PartModel } from './models';
 import type { Theft } from './theft';
@@ -43,7 +43,9 @@ export class FrontView {
   private arms: PartModel[] = [];
   /** The boss part in both hands while it is being torn off. */
   private torn: PartModel | null = null;
-  private accent: string | null = null;
+  /** What is on the gun and on the titans' arms now: two elements and the level of the first. And the element that has the flash. */
+  private readonly wearing = { gun: { a: null as Element | null, b: null as Element | null, level: 0 }, titan: { a: null as Element | null, b: null as Element | null, level: 0 } };
+  private flashes: Element | null = null;
   /** 0..1, how much of every jolt reaches the cab. A setting. */
   private heft = 1;
   /** Tick the last foot was raised for a stomp, and which one, -1 or 1. */
@@ -52,7 +54,7 @@ export class FrontView {
 
   apply(shake: number, calm: boolean): void {
     this.heft = 0.3 + 0.7 * shake;
-    this.first.cockpit.flash.calm = this.first.hands.flash.calm = calm;
+    this.first.cockpit.flash.calm = this.first.hands.flash.calm = this.first.dress.calm = calm;
   }
 
   event(ev: SimEvent, w: WorldView): void {
@@ -118,7 +120,7 @@ export class FrontView {
       cockpit.drop(1.3 * this.heft);
       this.tip(12 * this.foot);
     }
-    const spark = t.def === 'tesla' ? ELEMENT_COLORS.shock : SPARK;
+    const turn = inTurn(this.first.worn, w.tick), spark = turn ? BLAZE[turn] : t.def === 'tesla' ? ELEMENT_COLORS.shock : SPARK;
     if (spark !== this.spark) cockpit.flash.setColor((this.spark = spark));
     if (rig.noHeat > 0) cockpit.prepare('minigun').arms.R?.whirl();
     if (t.def === 'furnace' && since < ROAR && w.tick !== this.roaredAt && since % 3 === 0) { this.roaredAt = w.tick; cockpit.fire(1); }
@@ -136,6 +138,7 @@ export class FrontView {
     const { w } = f, seat = inside(w) ? (w.player.pilot.seat as Body) : null;
     // Dropped into the seat from above.
     if (seat && w.player.mode.k === 'boarding' && !this.first.cockpit.root.visible) this.first.cockpit.drop(2.4);
+    this.wear(w, !!seat);
     if (seat) { this.sit(seat, w, look); for (const a of this.arms) a.update(f.dt); }
     else this.stand(f, look);
     this.tear(w, f.dt);
@@ -176,12 +179,6 @@ export class FrontView {
       if ('alive' in to) { between(to as Body, alpha, this.hook); this.hook.y += (to as Body).eye * 0.9; } else this.hook.set(to.x, to.y, to.z);
       i.hook = f.camera.worldToLocal(this.hook);
     } else { i.grapple = null; i.hook = null; }
-
-    const colour = this.gunElement(w);
-    if (colour !== this.accent) {
-      this.accent = colour;
-      this.first.hands.setAccent(colour ? ELEMENT_COLORS[colour as keyof typeof ELEMENT_COLORS] : null);
-    }
   }
 
   /** Tearing a part off a wreck: the hands hold that very part. */
@@ -202,11 +199,15 @@ export class FrontView {
     else this.first.muzzle(world, out);
   }
 
-  /** The element of the newest gun upgrade lights up the gun. */
-  private gunElement(w: WorldView): string | null {
-    const { owned } = w.player.holder;
-    for (let i = owned.length - 1; i >= 0; i--) if (owned[i].def.action === 'gun') return owned[i].def.elements[0] ?? null;
-    return null;
+  /** Puts the elements of your upgrades on whatever you are holding. */
+  private wear(w: WorldView, seated: boolean): void {
+    const { first, wearing } = this, on = seated ? 'titan' : 'gun', worn = wornOn(w.player.holder.owned, on), turn = inTurn(worn, w.tick);
+    first.worn = worn;
+    const now = wearing[on], a = worn[0]?.element ?? null, b = worn[1]?.element ?? null, level = worn[0]?.level ?? 0;
+    if (a === now.a && b === now.b && level === now.level && (seated || turn === this.flashes)) return;
+    now.a = a; now.b = b; now.level = level;
+    if (seated) first.cockpit.wear(worn);
+    else { this.flashes = turn; first.hands.wear(worn, turn); }
   }
 
   private sit(t: Body, w: WorldView, look: { yaw: number; pitch: number }): void {

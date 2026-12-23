@@ -195,7 +195,7 @@ describe('what the HUD says', () => {
     expect(d.titans.map((t) => [t.name, t.faced])).toEqual([['Minigun Brute', true], ['Bulwark', false]]);
     expect(d.titans[0].stun).toBeCloseTo(0.5);
     expect(d.titans[0].hull).toBeCloseTo(1 - (kneels / 2) * TUNING.pilotVsHull / a.maxHp);
-    expect(d.goal).toBe(true);
+    expect(d.goal).toBe('here');
     strike(w, me, a, kneels, { action: 'gun' });
     settle(w);
     expect(see().titans[0].kneel).toBeCloseTo(1);
@@ -211,11 +211,11 @@ describe('what the HUD says', () => {
     spawnTitan(w, 'minigun', vec(0, 0, -30));
     takeTitan(w, mine);
     w.player.mode = { k: 'titan', titan: mine, code: null };
-    expect(see()).toMatchObject({ goal: false, titans: [{ name: 'Minigun Brute', stun: 0 }] });
+    expect(see()).toMatchObject({ goal: null, titans: [{ name: 'Minigun Brute', stun: 0 }] });
     leaveTitan(w, mine);
     w.player.mode = { k: 'foot' };
     w.tick += 10;
-    expect(see().goal).toBe(false);
+    expect(see().goal).toBeNull();
   });
   it('warns of what is hurting you by name: a titan taking aim, a circle, a soldier', () => {
     const { w, pilot } = scene(), { see } = watch(w), t = spawnTitan(w, 'bulwark', vec(0, 0, 25)), later = () => { w.tick += 200; return see(); };
@@ -282,6 +282,80 @@ describe('what the HUD says', () => {
   });
 });
 
+describe('one thing to read at a time', () => {
+  const fight = (w: World, o: object = {}): World['fight'] => (w.fight = { stage: 'fight', bossId: null, opening: null, change: null, waves: [], pods: [], ...o } as unknown as World['fight']);
+  it('only sets the goal once there is a titan to take, or one on its way', () => {
+    const { w } = scene(), { see } = watch(w), f = fight(w);
+    add(w, 'trooper', vec(5, 0, -20));
+    expect(see().goal).toBeNull();
+    f.pods.push({ id: 1, at: vec(0, 0, -40), calledAt: 0, landsAt: 200, titan: { def: 'minigun', elite: false }, squad: [] } as unknown as (typeof f.pods)[number]);
+    expect(see().goal).toBe('coming');
+    f.pods.length = 0;
+    spawnTitan(w, 'minigun', vec(0, 0, -40)); w.tick += 30;
+    expect(see().goal).toBe('here');
+  });
+  it('names the boss part that E takes, whichever is first in the list', () => {
+    const { w, pilot } = scene(), { see } = watch(w), boss = add(w, 'boss', vec(0, 0, -8)), [far, near] = Content.parts.all;
+    boss.alive = false;
+    boss.boss.wreck = [{ part: far.id, slot: far.slot, at: vec(0, 1, -3.6) }, { part: near.id, slot: near.slot, at: vec(0.5, 1, -1) }];
+    expect(see()).toMatchObject({ reach: near.id, lesson: { id: 'part', text: `Tear off ${near.name}` } });
+    pilot.pos = vec(0, 0, 20); w.tick += 6;
+    expect(see().reach).toBeNull();
+    expect(see().lesson?.id).not.toBe('part');
+  });
+  it('says nothing about a lost bonus once the fight is won', () => {
+    const { w } = scene(), { see } = watch(w), f = fight(w);
+    out(w, { t: 'chainLost', count: 2 });
+    expect(see().beat.lost).toBe(1);
+    f.stage = 'clear';
+    out(w, { t: 'chainLost', count: 2 });
+    expect(see()).toMatchObject({ beat: { lost: 1 }, won: true });
+  });
+  it('tells a pull that is going on from a grapple that is not ready yet', () => {
+    const { w } = scene(), { see } = watch(w);
+    expect(see().hook).toBe('ready');
+    w.player.hookReadyAt = w.tick + 60;
+    expect(see().hook).toBe('rest');
+    w.player.mode = { k: 'hooked', to: vec(0, 5, -20), since: w.tick, blocked: 0 };
+    expect(see().hook).toBe('pull');
+  });
+  it('leaves the arrow alone while the arena changes, but for what is about to hit you, and keeps it off a titan close by', () => {
+    const { w } = scene(), { see } = watch(w), t = spawnTitan(w, 'bulwark', vec(0, 0, -14));
+    fight(w, { change: { movesAt: w.tick + 180, vents: [], plan: { ways: [] }, doneAt: null } });
+    expect(see()).toMatchObject({ goal: 'here', look: null });
+    out(w, { t: 'change', stage: 'warn', at: vec(0, 6, -60), seconds: 3 });
+    see(); w.tick += 6;
+    const d = see();
+    expect(d).toMatchObject({ goal: null, lesson: null, look: { edge: false } });
+    expect(Math.abs(d.look.x - 0.5)).toBeGreaterThan(0.12);
+    w.marks.push({ id: 900, look: '', element: null, at: vec(1, 0, 0), follow: null, radius: 3, from: w.tick, until: w.tick + 60, owner: t.holder });
+    w.tick += 6;
+    expect(see().lesson).toMatchObject({ id: 'circle' });
+    // Seen for long enough: everything comes back.
+    w.marks.length = 0; w.tick += 300;
+    see(); w.tick += 6;
+    expect(see()).toMatchObject({ goal: 'here', look: null });
+  });
+  it('shows nothing but the way to look while the last boss comes down, and not even that once it has been seen', () => {
+    const { w, pilot } = scene(), { see } = watch(w), boss = add(w, 'boss', vec(0, 0, 60));
+    spawnTitan(w, 'minigun', vec(0, 0, -20)); pilot.hp = 10;
+    boss.boss.fortress = { stage: 'heart' } as unknown as Actor['boss']['fortress'];
+    expect(see().fall).toBe(false);
+    boss.alive = false; boss.boss.wreck = null; w.tick += 6;
+    expect(see()).toMatchObject({ fall: true, look: { edge: true }, lesson: null, goal: null, boss: null, room: null, markers: [], titans: [], hurts: [] });
+    boss.pos = vec(0, 0, -60);
+    expect(see().look).toBeNull();
+    // A glance is not enough.
+    boss.pos = vec(0, 0, 60); w.tick += 10;
+    expect(see().look).toMatchObject({ edge: true });
+    boss.pos = vec(0, 0, -60); see(); w.tick += 41; see();
+    boss.pos = vec(0, 0, 60);
+    expect(see()).toMatchObject({ fall: true, look: null });
+    boss.boss.wreck = []; w.tick += 6;
+    expect(see().fall).toBe(false);
+  });
+});
+
 describe('what ends the room', () => {
   it('is measured by a bar that never goes back, and counted only once nobody else is coming', () => {
     const g = new Session(newSave());
@@ -329,7 +403,7 @@ describe('the run up to a boss', () => {
     add(w, 'trooper', vec(0, 0, -9));
     add(w, 'boss', vec(0, 0, -30), 1000);
     s.progress = 0.4;
-    expect(see()).toMatchObject({ way: { goal: 'Run to the end', done: 0.4 }, room: null, goal: false, boss: null, entrance: null, lesson: null, markers: [] });
+    expect(see()).toMatchObject({ way: { goal: 'Run to the end', done: 0.4 }, room: null, goal: null, boss: null, entrance: null, lesson: null, markers: [] });
     w.sprint = null;
     w.tick += 6;
     expect(see().way).toBeNull();

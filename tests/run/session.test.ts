@@ -68,8 +68,9 @@ describe('a run', () => {
   it('goes from the title through fights, cards, doors, bosses and torn-off parts to a win', () => {
     let saved = '';
     const g = open({}, newSave(), (t) => { saved = t; }), rooms: number[] = [], phases = new Set<string>();
+    let last = '';
     for (let n = 0; n < 400 && g.phase !== 'results'; n++) {
-      phases.add(g.phase);
+      phases.add(g.phase); last ||= g.phase;
       if (g.phase === 'fight') { rooms.push(g.run.room); beat(g); }
       else if (g.phase === 'cards') { const had = g.run.upgrades.length + g.run.guns.length; expect(g.cards.length).toBeGreaterThan(0); g.choose(0); expect(g.run.upgrades.length + g.run.guns.length).toBeGreaterThanOrEqual(had); }
       else if (g.phase === 'doors') {
@@ -80,13 +81,14 @@ describe('a run', () => {
         }
         through(g, g.doors.length - 1);
       }
-      else if (g.phase === 'wreck') rip(g);
+      else if (g.phase === 'wreck') { rip(g); last = ''; }
       else if (g.phase === 'sprint') { Object.assign(g.world.player.pilot.pos, copy(g.world.sprint.ways.at(-1).at)); step(g, 90); }
       else step(g, 1);
     }
     expect(rooms).toEqual(Array.from({ length: ROOMS }, (_, i) => i));
     expect([...phases]).toEqual(expect.arrayContaining(['fight', 'cards', 'doors', 'wreck']));
     expect(g.results).toMatchObject({ won: true, cleared: ROOMS, killedBy: null });
+    expect(last, 'from the wreck of the last boss straight to the results').toBe('won');
     // Three bosses, three parts carried on.
     expect(g.run.upgrades.filter((u) => Content.parts.has(u.id)).reduce((n, u) => n + u.level, 0)).toBe(3);
     const save = readSave(saved);

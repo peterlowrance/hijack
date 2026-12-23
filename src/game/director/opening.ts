@@ -1,7 +1,8 @@
 // The start of a player's very first run. The same fight in the same arena, but
 // everyone comes in the order things are learned: room to run, soldiers to
 // shoot, some to grapple up to, then a titan to steal. Doing the thing is what
-// brings on the next, and after a while it comes anyway. Then the ordinary waves begin.
+// brings on the next, and after a while it comes anyway. The stolen titan gets a
+// moment of its own and a second one lands in front of it, to eject into. Then the ordinary waves begin.
 import { ticks } from '../core/tuning';
 import type { Owned } from '../core/types';
 import { copy, forward, vec, type Vec } from '../core/vec';
@@ -10,7 +11,7 @@ import { callPod } from './arrivals';
 import type { Fight, Wave } from './fight';
 import { clearOfTitans, formation, standing } from './places';
 
-export type OpeningStep = 'move' | 'shoot' | 'grapple' | 'steal';
+export type OpeningStep = 'move' | 'shoot' | 'grapple' | 'steal' | 'second';
 export interface Opening {
   step: OpeningStep;
   /** Tick this step began. */
@@ -42,8 +43,8 @@ export const OPENING = {
   taken: 0.6,
   /** What is left of the ordinary waves afterwards. */
   waves: 2, budget: 0.75,
-  /** Seconds in the stolen titan before the first wave, and before the next enemy titan. */
-  calm: 2, nextTitan: 16,
+  /** Seconds in the stolen titan before the second one and the first wave are sent, how far off that one lands at best and at most, and seconds until the titan after it. */
+  second: 4, secondAt: 21, secondMost: 28, nextTitan: 12,
 } as const;
 
 /** Clear floor round the middle of a landing titan. */
@@ -67,7 +68,12 @@ export function beginOpening(w: World): Opening {
 export function stepOpening(w: World, f: Fight): void {
   const o = f.opening, { pilot, mode, holder } = w.player, waited = w.tick - o.since, coming = f.pods.length > 0;
   if (!pilot.alive) return;
-  if (pilot.seat) { end(w, f); soldiers(w, f, OPENING.reward, false); return; }
+  if (pilot.seat && o.step !== 'second') {
+    go(w, o, 'second');
+    holder.buffs = holder.buffs.filter((b) => b.from !== GENTLE);
+    soldiers(w, f, OPENING.reward, false);
+    return;
+  }
   o.ran += Math.hypot(pilot.pos.x - o.last.x, pilot.pos.z - o.last.z);
   o.last = copy(pilot.pos);
   if (mode.k === 'hooked') o.hooked = true;
@@ -97,7 +103,7 @@ export function stepOpening(w: World, f: Fight): void {
       f.intensity = 0.65;
       if (over(OPENING.steal) || (o.titans === OPENING.titans && !titans && !coming)) { end(w, f); break; }
       if (!titans && !f.pods.some((p) => p.titan) && w.tick >= o.nextAt) {
-        const at = ahead(w, [...inFront(w, TITAN_ROOM, 7), ...w.arena.spawns.titan.filter((p) => clearOfTitans(w, p, 6) && standing(w.solids, p, 1.6, 6))], 16, 26);
+        const at = ahead(w, titanSpots(w), 16, 26);
         if (at) { callPod(w, f, at, { titan: { def: 'minigun', elite: false }, squad: [] }); o.titans++; }
         o.nextAt = w.tick + ticks(OPENING.help);
       } else if (!men && !coming && w.tick >= o.nextAt) {
@@ -105,20 +111,39 @@ export function stepOpening(w: World, f: Fight): void {
         o.nextAt = w.tick + ticks(OPENING.help);
       }
       break;
+    case 'second':
+      // Whoever is out of the first one already gets it at once.
+      if (pilot.seat && !over(OPENING.second)) break;
+      if (!titans && !f.pods.some((p) => p.titan)) second(w, f);
+      end(w, f);
+      break;
   }
 }
+
+/** One of the titans the waves owe comes early, near and in plain view. A Bulwark: it walks up to you, so it is still in reach of an eject later. */
+function second(w: World, f: Fight): void {
+  const { body } = w.player.holder, eye = eyeOf(body), near = titanSpots(w, AROUND).filter((p) => Math.hypot(p.x - body.pos.x, p.z - body.pos.z) < OPENING.secondMost);
+  const at = ahead(w, near.filter((p) => w.solids.clear(eye, vec(p.x, p.y + 4, p.z))), 15, OPENING.secondAt) ?? ahead(w, near, 15, OPENING.secondAt);
+  if (!at) return;
+  callPod(w, f, at, { titan: { def: 'bulwark', elite: false }, squad: [] });
+  f.recent.unshift('bulwark');
+  f.owed = Math.max(0, f.owed - 1);
+}
+
+/** Room for a landing titan: in front of the player, or where they usually land. */
+const titanSpots = (w: World, turns = FRONT): Vec[] => [...inFront(w, TITAN_ROOM, 7, turns), ...w.arena.spawns.titan].filter((p) => clearOfTitans(w, p, 6) && standing(w.solids, p, 1.6, 6));
 
 function go(w: World, o: Opening, step: OpeningStep): void {
   o.step = step; o.since = w.tick; o.squads = 0; o.nextAt = w.tick + ticks(0.5);
 }
 
-/** The first titan is stolen, or this has gone on long enough: on with the ordinary fight. */
+/** The second titan is on its way, or this has gone on long enough: on with the ordinary fight. */
 function end(w: World, f: Fight): void {
   const { holder } = w.player;
   holder.buffs = holder.buffs.filter((b) => b.from !== GENTLE);
   f.opening = null;
   f.waveAt = w.tick;
-  f.nextSquadAt = w.tick + ticks(OPENING.calm);
+  f.nextSquadAt = w.tick;
   f.nextTitanAt = w.tick + ticks(OPENING.nextTitan);
 }
 
@@ -131,10 +156,12 @@ function soldiers(w: World, f: Fight, n: number, high: boolean): void {
   callPod(w, f, at, { titan: null, squad: Array.from({ length: n }, (_, i) => ({ def: 'grunt' as const, at: places[i] ?? at })) });
 }
 
+/** Radians to either side of straight ahead. The second titan has to be in the open, wherever that is. */
+const FRONT: readonly number[] = [0, 0.2, -0.2, 0.45, -0.45, 0.8, -0.8], AROUND = [...FRONT, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, Math.PI];
 /** Open floor a short run away, in the direction the player is looking. */
-function inFront(w: World, room: number, height: number): Vec[] {
+function inFront(w: World, room: number, height: number, turns = FRONT): Vec[] {
   const { pos, yaw } = w.player.holder.body, spots: Vec[] = [];
-  for (const away of [17, 21, 25]) for (const turn of [0, 0.2, -0.2, 0.45, -0.45, 0.8, -0.8]) {
+  for (const away of [17, 21, 25]) for (const turn of turns) {
     const look = forward(yaw + turn), spot = standing(w.solids, vec(pos.x + look.x * away, pos.y + 1, pos.z + look.z * away), room, height, 2.5);
     if (spot) spots.push(spot);
   }

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { LIMITS } from '../game/core/tuning';
+import type { Element } from '../game/core/vocab';
 import type { WorldView } from '../game/core/world';
 import type { Fx } from './fx';
 import { Rounds, type RoundShape } from './fx/rounds';
+import { inTurn, wornOn } from './firstperson/worn';
 import { ELEMENT_COLORS } from './ink';
 import { lookOut } from './throws';
 import { playerBody, type Barrel, type Frame, type ViewPart } from './part';
@@ -73,9 +75,13 @@ interface Notes {
   age: number; seen: number; lx: number; ly: number; lz: number;
   /** Still on the way up, by the way it is shown. */
   climb: Climb | null;
+  /** The element of the player's upgrades it left the barrel with, and the metres until it sheds the next bit of it. */
+  worn: Element | null; shed: number;
 }
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), d = new THREE.Vector3(), barrel = new THREE.Vector3();
+/** Metres between two bits of an element that a shot leaves behind, and for how many seconds a quick one does: after that it is in front of the aim point. */
+const SHED = 3.5, SHEDS = 0.12;
 const FORWARD = new THREE.Vector3(0, 0, 1);
 const color = new THREE.Color();
 
@@ -115,7 +121,9 @@ export class ShotsView implements ViewPart {
       if (!n) {
         this.notes.set(shot.id, (n = this.spare.pop() ?? ({} as Notes)));
         n.x = n.y = n.z = n.age = 0;
-        n.join = JOIN; n.climb = null;
+        n.join = JOIN; n.climb = null; n.shed = SHED;
+        // A deflected shot of somebody else's stays what it was.
+        n.worn = shot.element || shot.owner.body.id !== me ? null : inTurn(wornOn(w.player.holder.owned, w.player.pilot.seat ? 'titan' : 'gun'), w.tick);
         const salvo = shot.look === SALVO.look && shot.owner.body.id === me;
         if (salvo && shot.vel.y > 0) this.climb(w, shot.id, n);
         else if (salvo) this.turnOver(n);
@@ -143,9 +151,9 @@ export class ShotsView implements ViewPart {
       m.compose(p, q, s.set(look.wide, look.tall ?? look.wide, look.long));
       const i = mesh.count++;
       mesh.setMatrixAt(i, m);
-      const mine = shot.owner.body.id === me, tint = shot.element ? ELEMENT_COLORS[shot.element] : look.color;
+      const mine = shot.owner.body.id === me, worn = shot.element ?? n.worn, tint = worn ? ELEMENT_COLORS[worn] : look.color;
       const speed = Math.hypot(shot.vel.x, shot.vel.y, shot.vel.z), streak = mine || look.tumble || look.trail ? 0 : speed * Math.min(STREAK, n.age);
-      mesh.dress(i, look.shape === 'shell' || (look.shape === 'rocket' && !mine) ? null : color.set(tint).convertLinearToSRGB(), Math.min(LONGEST, streak) / look.long, mine ? 0.3 : 1);
+      mesh.dress(i, (look.shape === 'shell' && !worn) || (look.shape === 'rocket' && !mine) ? null : color.set(tint).convertLinearToSRGB(), Math.min(LONGEST, streak) / look.long, mine ? 0.3 : 1);
       if (look.trail && gameDt > 0) {
         // From the seat you look straight along it: only so much smoke, or it hides what you shot at.
         const back = look.shape === 'rocket' ? -look.long * 1.1 : 0;
@@ -153,6 +161,10 @@ export class ShotsView implements ViewPart {
         if (!look.tumble && look.shape !== 'rocket') this.fx.exhaust(p, last.copy(p).addScaledVector(d, -look.long * 1.4), look.wide * 0.9);
       }
       if (look.sparks && gameDt > 0) this.fx.status('shock', p, 0.9);
+      if (n.worn && (n.age < SHEDS || look.trail)) {
+        n.shed -= Math.hypot(p.x - n.lx, p.y - n.ly, p.z - n.lz);
+        if (n.shed < 0) { n.shed = SHED; this.fx.mark(n.worn, p, Math.max(0.2, Math.min(0.8, look.wide * 2.2))); }
+      }
       n.lx = p.x; n.ly = p.y; n.lz = p.z;
     }
     for (const mesh of Object.values(this.meshes)) mesh.flush();

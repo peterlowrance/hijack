@@ -6,11 +6,11 @@ import { WOUND, wounds } from './tank';
 import { head } from './tower';
 
 /** Where each kind begins in the list, and how many there are of it. */
-export const LOOSE = { head: WOUND.count, bubbles: { at: WOUND.count + 1, n: 9 }, drums: { at: WOUND.count + 10, n: 8 }, birds: { at: WOUND.count + 18, n: 9 } } as const;
+export const LOOSE = { head: WOUND.count, bubbles: { at: WOUND.count + 1, n: 9 }, drums: { at: WOUND.count + 10, n: 8 }, birds: { at: WOUND.count + 18, n: 9 }, streaks: { at: WOUND.count + 27, n: 14 } } as const;
 
 export function loose(rnd: () => number): Item[] {
   const at = spot(0, 0, 0), many = (key: string, n: number, draw: (pen: Pen) => void): Item[] => Array.from({ length: n }, () => ({ key, draw, at }));
-  return [...wounds(rnd), { key: 'flare stack', draw: head, at }, ...many('bubble', LOOSE.bubbles.n, bubble), ...many('drum', LOOSE.drums.n, drum), ...many('bird', LOOSE.birds.n, bird)];
+  return [...wounds(rnd), { key: 'flare stack', draw: head, at }, ...many('bubble', LOOSE.bubbles.n, bubble), ...many('drum', LOOSE.drums.n, drum), ...many('bird', LOOSE.birds.n, bird), ...many('streak', LOOSE.streaks.n, streak)];
 }
 
 /** Half a ball, one metre high: lit like any round thing, or it would be light on light, with a black foot and one glint towards the sun. */
@@ -44,4 +44,10 @@ function bird(pen: Pen): void {
     const root: V3[] = [[0, 0, 0.35], [0, 0, -0.35]], mid: V3[] = [[s * 0.8, 0.55, 0.05], [s * 0.8, 0.55, -0.5]], tip: V3 = [s * 1.9, 1, -0.9];
     for (const back of [false, true]) { const f = (p: V3[]): void => pen.fan(back ? [...p].reverse() : p); f([root[0], mid[0], mid[1], root[1]]); f([mid[0], tip, mid[1]]); }
   });
+}
+
+/** A dark fold in acid that runs down a wall facing +z: they are what makes it run. */
+function streak(pen: Pen): void {
+  pen.ink('main', -0.5);
+  for (const [x, y, w, l] of [[0, 0, 0.16, 1.5], [0.55, 1.1, 0.11, 1], [-0.5, 1.6, 0.12, 1.2]]) pen.shape([[x, y - l], [x + w, y], [x + w * 0.4, y + l * 0.7], [x - w, y + l * 0.2]]);
 }

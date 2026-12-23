@@ -194,10 +194,14 @@ describe('bots and passwords', () => {
     }
     return won / 40;
   };
-  it('a beginner fails now and then, most people make it, an expert always does', () => {
-    const [novice, average, expert] = (['novice', 'average', 'expert'] as const).map((k) => [share(k, 0), share(k, 2)]);
-    for (const n of novice) { expect(n).toBeGreaterThan(0.25); expect(n).toBeLessThan(0.95); }
-    for (const n of average) expect(n).toBeGreaterThan(0.85);
-    expect(expert).toEqual([1, 1]);
+  // One test each: a bot plays 80 fights here, and all three together ran out of time on a busy machine.
+  it('a beginner fails now and then', () => {
+    for (const n of [share('novice', 0), share('novice', 2)]) { expect(n).toBeGreaterThan(0.25); expect(n).toBeLessThan(0.95); }
+  });
+  it('most people make it', () => {
+    for (const n of [share('average', 0), share('average', 2)]) expect(n).toBeGreaterThan(0.85);
+  });
+  it('an expert always does', () => {
+    expect([share('expert', 0), share('expert', 2)]).toEqual([1, 1]);
   });
 });

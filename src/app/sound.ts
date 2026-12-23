@@ -1,7 +1,9 @@
 import { AudioCues, AudioEngine, MusicPlayer, type AudioEvent, type AudioFrame, type MusicManifest } from '../audio';
+import { RUIN } from '../game/boss/ruin';
 import type { SimEvent } from '../game/core/events';
 import type { Actor } from '../game/core/types';
 import { TITANS, type BiomeId, type BossId } from '../game/core/vocab';
+import { TICK_RATE } from '../game/core/tuning';
 import type { World, WorldView } from '../game/core/world';
 import { floods, levelOf, wadingIn, type Liquid } from '../game/director/liquid';
 import { harpoonedBy } from '../game/enemies/cable';
@@ -17,6 +19,8 @@ type Vec = { x: number; y: number; z: number };
 /** The tracks, and the two short pieces that end a run. */
 type Manifest = MusicManifest & { stings: Record<'victory' | 'defeat', { file: string; gain: number }> };
 const MUSIC = 'audio/music/';
+/** The steps in which the Colossus goes down, in order. */
+const STEPS = ['buckle', 'crash', 'funnels', 'towers', 'leans', 'keep', 'dark', 'still'] as const;
 
 /** Cubic metres. */
 const HOUSE = 500;
@@ -52,6 +56,8 @@ export class Sound {
   /** The nearest water or acid. */
   private readonly shore: Vec = { x: 0, y: 0, z: 0 };
   private readonly ride = newRide();
+  /** How many of them have been heard. */
+  private fell = 0;
   private awake = false;
   private wanted: string | null = null;
   private playing: string | null = null;
@@ -106,13 +112,18 @@ export class Sound {
   enter(w: WorldView): void {
     this.engine.stopAll();
     this.names.clear();
+    this.fell = 0;
     this.w = w;
     for (const a of w.actors) this.names.set(a.id, a.def);
   }
 
   hear(events: readonly SimEvent[], w: WorldView): void {
     this.w = w;
+    const boss = w.actors.find((a) => a.boss), over = !!boss && !boss.alive;
     for (const ev of events) {
+      // Whoever drops dead with their boss was not the player's kill. The fanfare for the last one waits until it lies still.
+      if (over && ev.t === 'died' && ev.kind !== 'boss') { this.cues.event({ ...ev, by: undefined } as AudioEvent); continue; }
+      if (over && boss.boss.fortress && ev.t === 'arena') continue;
       if (ev.t === 'spawned') this.names.set(ev.who, ev.def);
       // Titans thump when the picture puts a foot down. See `footfall`.
       if (ev.t === 'footstep' && this.heavy(ev.who) && this.names.get(ev.who) !== 'colossus') continue;
@@ -162,6 +173,16 @@ export class Sound {
     s.liquid = shore; s.acid = true;
     s.rush = chase.at < chase.def.to ? 0.6 : 0; s.quake = s.rush / 2;
   }
+  /** The Colossus coming apart, step by step. True while it does: nothing else plays over that. */
+  private falling(w: WorldView, paused: boolean): boolean {
+    const boss = w.actors.find((a) => a.boss), f = boss?.boss.fortress;
+    if (f?.stage !== 'ruin' || w.sprint) return false;
+    while (!paused && this.fell < STEPS.length && w.tick - f.since >= RUIN[STEPS[this.fell]] * TICK_RATE) {
+      const stage = STEPS[this.fell++], { x, y, z } = boss.pos;
+      this.cues.event(stage === 'still' ? { t: 'arena', stage: 'clear' } : { t: 'ruin', stage, at: { x, y: y + 6, z } });
+    }
+    return this.fell < STEPS.length;
+  }
   /** A word comes up on the screen for what the player just did: `size` 1 to 4, `count` how many it was. */
   cheer(size: number, count: number): void {
     this.cues.cheer(size, count);
@@ -208,6 +229,9 @@ export class Sound {
     this.changing(w, eye, paused);
     this.cues.frame(s);
 
+    // The song breaks off with the killing blow, and comes back quietly for the climb.
+    if (this.falling(w, paused)) { if (this.playing) { this.playing = null; this.music.stop(0.35); } return; }
+    this.start();
     if (!this.playing) return;
     const rising = run && swell(ride.stage, run);
     // Nothing but wind and steel until the boss's own song.

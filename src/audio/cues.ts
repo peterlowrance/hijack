@@ -339,6 +339,7 @@ export class AudioCues {
       case 'pickup': a.play('heal'); break;
       case 'fell': a.play('hurt'); a.play('dash', { pitch: 0.6 }); break;
       case 'sprintDone': a.play('door_open'); break;
+      case 'ruin': this.ruin(e); break;
       case 'arrival': this.entrance(e, w.defOf(e.who!)!); break;
       case 'spawned':
         a.play('spawn', { at: e.at });
@@ -357,6 +358,28 @@ export class AudioCues {
         a.play('arena_start', { delay: 0.45 });
         break;
     }
+  }
+
+  /** The Colossus going down. Each step is a different thing giving way, and the last one is the power. */
+  private ruin({ stage, at }: AudioEvent): void {
+    const a = this.engine;
+    if (stage === 'buckle') {
+      a.play('groan', { at, from: GIVES, pitch: 0.45, gain: 1.4 });
+      a.play('hatch_rip', { at, pitch: 0.45 });
+      for (let i = 0; i < 3; i++) a.play('explosion', { at, delay: 0.25 + i * 0.35, pitch: 1.1 - i * 0.12 });
+    } else if (stage === 'crash') {
+      a.play('stomp', { at, pitch: 0.45, gain: 1.6 }); a.play('big_explosion', { at, pitch: 0.55, gain: 1.2 }); a.play('prop_break', { at, pitch: 0.5 });
+      for (let i = 0; i < 6; i++) a.play('explosion', { at, delay: 0.15 + i * 0.12, pitch: 0.8 + i * 0.07, gain: 0.8 });
+    } else if (stage === 'funnels') {
+      a.play('hatch_rip', { at, pitch: 0.6 });
+      for (let i = 0; i < 3; i++) a.play('land_titan', { at, delay: 0.7 + i * 0.22, pitch: 0.7 + i * 0.1 });
+    } else if (stage === 'towers') {
+      for (let i = 0; i < 2; i++) { a.play('explosion', { at, delay: 0.1 + i * 0.25, pitch: 0.65 }); a.play('prop_break', { at, delay: 0.35 + i * 0.25, pitch: 0.45 }); }
+    } else if (stage === 'leans') {
+      a.play('groan', { at, until: GIVES, pitch: 0.4, gain: 1.4 }); a.play('groan', { at, from: GIVES, pitch: 0.35, gain: 1.4, delay: 0.5 });
+    } else if (stage === 'keep') {
+      a.play('big_explosion', { at, pitch: 0.5, gain: 1.4 }); a.play('stomp', { at, pitch: 0.4, gain: 1.6 }); a.play('shatter', { at, pitch: 0.5, delay: 0.08 });
+    } else if (stage === 'dark') a.play('t_minigun_spindown', { at, pitch: 0.45, gain: 1.5 });
   }
 
   /** What hits the way: it is heard coming, and it hits as what it is. */

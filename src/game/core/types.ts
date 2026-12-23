@@ -505,6 +505,8 @@ export interface CameoDef {
   past: number;
   /** Printed under its name when it appears: what to do about it, in a few plain words. Null: nothing is printed. */
   advice: string | null;
+  /** It comes without a word: no name, no line from the crew. For a look at it from afar before its scene. */
+  quiet?: boolean;
   does: CameoAct;
 }
 export type CameoAct =

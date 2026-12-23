@@ -51,10 +51,9 @@ const make = (tag: string, attrs: Record<string, string>): SVGElement => {
   return el;
 };
 
-/** The symbol in the current text colour. `plate` prints it once more behind itself, slightly off, in `--plate`. */
-export function icon(name: IconName, cls = '', plate = false): SVGSVGElement {
+/** The symbol in the current text colour. */
+export function icon(name: IconName, cls = ''): SVGSVGElement {
   const svg = make('svg', { viewBox: '-1 -1 52 52', class: `icon ${cls}`, 'aria-hidden': 'true' }) as SVGSVGElement;
-  if (plate) svg.append(make('path', { d: SHAPES[name], 'fill-rule': 'evenodd', class: 'plate', transform: 'translate(3 2.6)' }));
   svg.append(make('path', { d: SHAPES[name], 'fill-rule': 'evenodd', fill: 'currentColor' }));
   return svg;
 }

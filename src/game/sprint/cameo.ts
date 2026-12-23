@@ -74,7 +74,7 @@ export function stepCameos(w: World, s: Sprint, sting: Sting): void {
 /** One tick of a scene. */
 function play(w: World, s: Sprint, a: Actor, c: Cameo, n: number, sting: Sting): void {
   const { def } = c, tell = (stage: 'enters' | 'aims' | 'slams' | 'swings' | 'leaves', at: Vec): void => out(w, { t: 'cameo', who: a.id, scene: n, stage, at: copy(at) });
-  if (w.tick === c.from) { if (def.rises) tell('enters', def.to); enters(w, s, a, c); }
+  if (w.tick === c.from) { if (def.rises && !def.quiet) tell('enters', def.to); enters(w, s, a, c); }
   if (c.until === null && s.reached >= def.past) c.until = w.tick + ticks(CAMEO.lingers);
   watch(a, w.player.pilot.pos);
   if (def.does.k === 'blocks') blocks(w, s, a, c, def.does, tell, sting);

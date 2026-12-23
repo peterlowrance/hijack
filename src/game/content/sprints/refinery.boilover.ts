@@ -27,7 +27,9 @@ export const TOWER = { foot: -18, floor: -7, rim: 21.5, tank: { x: -28, z: -28, 
   /** Where the upper pipes burst: along the way, the height of the floor there, and how far to either side of its middle. */
   joints: { at: [[16.5, 30.6], [12, 31.5], [8, 32.4], [-5, 34]], aside: 1.7, middle: 17.25 },
   /** The middle of the walkway furthest out, and where the ramp to the top begins. From one to the other and up it the head is dead ahead: room enough to see all of it fall. */
-  out: -38, ramp: -24 } as const;
+  out: -38, ramp: -24,
+  /** The chimney straight ahead on the upper way (no wider than 7: the kit never finishes the leaves on a wider one that is this tall), and where the Distiller hangs on it until you come close. */
+  chimney: { x: -59, z: 17.25, r: 3.5, high: 66 }, hangs: { x: -50.5, y: 40.5, z: 17.25 } } as const;
 /** Where the foot of the tower is, half of what is inside the walkways, and half of what is inside its shell. */
 const FOOT = TOWER.foot, IN = 11.5, SHELL = 11;
 /** The walkways: their middle, their outer edge, how wide, and how thick. The upper one runs further out on two sides. */
@@ -49,7 +51,7 @@ export default sprint({
     const cracks = causeway(b, at);
     const wall = lower(b, at, rng.next() < 0.5);
     const shaft = middle(b, at);
-    const turn = upper(b, at, rng.next() < 0.5);
+    const { pipes, corner, turn } = upper(b, at, rng.next() < 0.5);
     const { goes, lands } = head(b, at);
     gate(b, at);
     shell(b, at);
@@ -57,6 +59,12 @@ export default sprint({
     b.cameo({
       on: 0, wait: 0, rises: 0, from: at(-31, -13, -13), to: at(-31, -6, -13), yaw: 0, past: cracks + 2, advice: null,
       does: { k: 'works', at: at(-28, 2, -22), blows: [{ on: 0, wait: 1.5 }, { on: cracks, wait: 0.8 }] },
+    });
+    // It climbs the chimney ahead for as long as you run towards that, and drops into the acid when you are nearly there: next it comes up beside the head.
+    const { hangs, chimney } = TOWER;
+    b.cameo({
+      on: pipes, wait: 0, rises: 3.2, quiet: true, from: at(hangs.x, -13, hangs.z), to: at(hangs.x, hangs.y, hangs.z), yaw: EAST, past: corner, advice: null,
+      does: { k: 'works', at: at(chimney.x, hangs.y, chimney.z), blows: [{ on: pipes, wait: 1.5 }, { on: pipes, wait: 2.4 }, { on: pipes, wait: 3.3 }] },
     });
     b.cameo({
       on: turn, wait: 0.1, rises: 1.1, from: at(8, -13, -17), to: at(TOWER.perch.x, TOWER.perch.y, TOWER.perch.z), yaw: 0, past: lands, advice: 'It is knocking the tower over. Slide down it',
@@ -103,7 +111,7 @@ function causeway(b: SprintBuilder, at: Place): number {
 
 /** Three sides of the tower and the way in: up slabs that are left of a walkway, along the wall, and under a burst main. */
 function lower(b: SprintBuilder, at: Place, far: boolean): number {
-  const { corner, wall, door } = DECK;
+  const { corner, wall, door } = DECK, FAR = 23.5;
   // West: round to the left and up.
   walk(b, at, [-OUT, -IN], [-6, 2], 0);
   rail(b, at, [-OUT, -IN], [-6, -6], 0);
@@ -115,20 +123,23 @@ function lower(b: SprintBuilder, at: Place, far: boolean): number {
   // North: two slabs left. Which half of the way they fill changes, the jumps do not.
   const z = far ? 1.2 : -1.2;
   for (const [x, y, side] of [[-5, 6, z], [4, 7.5, -z]] as const) { walk(b, at, [x - 2.7, x + 2.7], [MID + side - 2.6, MID + side + 2.6], y); b.way(at(x, y, MID + side), 'jump'); }
-  walk(b, at, [IN - 1, OUT], [IN, OUT], wall);
-  rail(b, at, [OUT, OUT], [IN, OUT], wall); rail(b, at, [IN - 1, OUT], [OUT, OUT], wall);
+  walk(b, at, [IN - 2, OUT], [IN, OUT], wall);
+  rail(b, at, [OUT, OUT], [IN, OUT], wall); rail(b, at, [IN - 2, OUT], [OUT, OUT], wall);
   const edge = b.way(at(15, wall, 15.5), 'jump');
   // East: nothing but the wall.
   b.wallrun(at(IN - 0.1, wall - 2, 11), at(IN - 0.1, wall - 2, -11.5), 9);
+  // Its end is cut off at an angle: whoever jumps too close to the tower slides round on to it. Against a square end they would stop dead and fall.
+  b.wallrun(at(11.52, wall - 2, 10.72), at(10.72, wall - 2, 11.52), 9);
   b.way(at(12.1, wall + 2, 2), 'wallrun', false);
-  walk(b, at, [IN, OUT], [-OUT, -6.5], wall);
-  rail(b, at, [OUT, OUT], [-OUT, -6.5], wall); rail(b, at, [IN, OUT], [-OUT, -OUT], wall);
+  // Deep: whoever jumps off the wall late flies a long way.
+  walk(b, at, [IN, OUT], [-FAR, -6.5], wall); walk(b, at, [IN - 3, IN], [-FAR, -OUT], wall);
+  rail(b, at, [OUT, OUT], [-FAR, -6.5], wall); rail(b, at, [IN - 3, OUT], [-FAR, -FAR], wall);
   b.way(at(12.8, wall, -10.5), 'wallrun');
   b.way(at(14.6, wall, -16), 'run');
   // South: up, and under.
-  slope(b, at(IN, wall, -MID), at(2, door, -MID), WIDE, THICK);
-  walk(b, at, [-IN, 2], [-OUT, -IN], door);
-  rail(b, at, [-IN, 2], [-OUT, -OUT], door);
+  slope(b, at(IN, wall, -(IN + FAR) / 2), at(2, door, -(IN + FAR) / 2), FAR - IN, THICK);
+  walk(b, at, [-3, 2], [-FAR, -IN], door); walk(b, at, [-IN, -3], [-OUT, -IN], door);
+  rail(b, at, [-3, 2], [-FAR, -FAR], door); rail(b, at, [-3, -3], [-FAR, -OUT], door); rail(b, at, [-IN, -3], [-OUT, -OUT], door);
   b.way(at(0.5, door, -MID), 'run');
   b.block(at(-5.5, door + 1.25, -MID), vec(1.9, 1.9, WIDE + 1), 'main');
   b.way(at(-10, door, -MID), 'under');
@@ -156,7 +167,7 @@ function middle(b: SprintBuilder, at: Place): number {
 }
 
 /** High over the acid now: pipes burst one after another across the walkway, and there is a hole in it. */
-function upper(b: SprintBuilder, at: Place, first: boolean): number {
+function upper(b: SprintBuilder, at: Place, first: boolean): { pipes: number; corner: number; turn: number } {
   const { balcony } = DECK, { out, ramp } = TOWER, [z0, z1] = [13.5, 21], [low, high] = [30, 35.5], [x0, x1] = [EAST_MID - WIDE / 2, EAST_MID + WIDE / 2], [w0, w1] = [out - WIDE / 2, out + WIDE / 2];
   b.way(at(EAST_MID, balcony, 0), 'run');
   slope(b, at(EAST_MID, balcony, 4), at(EAST_MID, low, z0), WIDE, THICK);
@@ -181,7 +192,7 @@ function upper(b: SprintBuilder, at: Place, first: boolean): number {
   walk(b, at, [w0, w1], [-4.5, z0], high);
   walk(b, at, [w1, ramp], [-4.5, 4.5], high);
   rail(b, at, [w0, ramp], [-4.5, -4.5], high); rail(b, at, [w1, w1], [4.5, z0], high);
-  return b.way(at(out, high, 0), 'run');
+  return { pipes, corner, turn: b.way(at(out, high, 0), 'run') };
 }
 
 /** The top. The head of the tower stands right in front of you until the Distiller knocks it over: then it is the way down. */

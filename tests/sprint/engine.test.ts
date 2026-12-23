@@ -226,6 +226,16 @@ describe('what tips and topples', () => {
     expect(me.vel.y).toBeGreaterThan(5);
   });
 
+  it('a quiet scene of the boss brings it there without a word', () => {
+    for (const quiet of [true, false]) {
+      const { w, s, step } = run((b) => { flat(b); b.cameo({ on: 1, wait: 0, rises: 1, quiet, from: vec(60, -12), to: vec(60, 9), yaw: 0, past: 6, advice: null, does: { k: 'works', at: vec(70), blows: [{ on: 1, wait: 1 }] } }); });
+      s.reached = 1;
+      const stages = step(90).flatMap((e) => (e.t === 'cameo' ? [e.stage] : []));
+      expect(stages).toEqual(quiet ? ['slams'] : ['enters', 'slams']);
+      expect(w.actors.find((a) => a.boss).pos.y).toBeCloseTo(9, 1);
+    }
+  });
+
   it('a road with an `until` is there for as long as somebody needs it, and then goes', () => {
     let end = vec();
     const { w, s, step, put } = run((b) => { b.floor(vec(0), vec(20, 1, 14)); for (const k of [0, 5, 9]) b.way(vec(k), 'run'); end = topples(b, { id: 'tower', look: 'tower', foot: vec(7), edge: vec(10), yaw: EAST, tall: 40, wide: 6, thick: 6, drop: 14, on: 1, wait: 0, seconds: 1, until: 2 }); });

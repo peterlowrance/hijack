@@ -7,8 +7,8 @@ import { stat } from '../core/stats';
 import { give } from '../core/triggers';
 import { ticks } from '../core/tuning';
 import type { Actor } from '../core/types';
-import { add, copy, dist, lerp, scale, set, sub, turn, vec, type Vec } from '../core/vec';
-import { out, type World } from '../core/world';
+import { add, copy, dist, dot, forward, lerp, norm, scale, set, sub, turn, vec, type Vec } from '../core/vec';
+import { eyeOf, out, type World } from '../core/world';
 import { Btn, type InputFrame } from '../input';
 import { callOff } from '../titan/body';
 import { isElite } from '../titan/spawn';
@@ -78,12 +78,17 @@ function climbing(w: World, t: Actor, c: Climb): boolean {
   return true;
 }
 
-/** What E would do on foot: climb on, or start on a boss part. */
+/** What E would do on foot: climb on, or start on a boss part, of several the one looked at. */
 export type Reach = { titan: Actor } | { boss: Actor; part: string; at: Vec };
 export function inReach(w: World): Reach | null {
   const { pilot } = w.player, me = middle(pilot);
   for (const a of w.actors) {
-    if (a.boss?.wreck) for (const { part, at } of a.boss.wreck) if (dist(me, at) <= P.partReach) return { boss: a, part, at };
+    let found: Reach | null = null, best = -Infinity;
+    if (a.boss?.wreck) for (const { part, at } of a.boss.wreck) {
+      const faced = dot(norm(sub(at, eyeOf(pilot))), forward(pilot.yaw, pilot.pitch));
+      if (dist(me, at) <= P.partReach && faced > best) { best = faced; found = { boss: a, part, at }; }
+    }
+    if (found) return found;
     if (!canGrab(w, a)) continue;
     // A stunned titan can be climbed from the ground, if nothing is in between.
     const beside = canSteal(w, a) && Math.hypot(a.pos.x - me.x, a.pos.z - me.z) <= a.radius + P.climbReach && Math.abs(a.pos.y - pilot.pos.y) < a.height * 0.6 && w.solids.clear(me, add(a.pos, vec(0, a.height * 0.5)));

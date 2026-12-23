@@ -24,7 +24,7 @@ import type { InputFrame } from '../input';
 import { giveGun } from '../player';
 import { startSprint } from '../sprint';
 import { BOOST_SLOTS, boostsOf, MODES, rulesOf } from './modes';
-import { deal, dealDoors, doorText, healing, offerText, rollParts, take, type Card } from './offers';
+import { deal, dealDoors, doorText, healing, rollParts, take, type Card } from './offers';
 import { biomeOf, bossOf, isBossRoom, pickArenas, pickOrder, pickSprint, roll, ROOMS, roomSpec } from './rooms';
 import { writeSave, type Save } from './save';
 import type { Career, Door, Reward, RoomSpec, RunState } from './state';
@@ -39,11 +39,11 @@ export type Phase =
   | 'fight'
   /** The fight is won and still playing out for a moment. */
   | 'won'
-  /** Three cards on screen, the world stands still. After the last boss they are its parts, and the pick is for the next run. */
+  /** Three cards on screen, the world stands still. */
   | 'cards'
   /** Walk through a door. */
   | 'doors'
-  /** The boss is down: climb the wreck and rip a part off. */
+  /** The boss is dead: once it lies still, climb the wreck and rip a part off. */
   | 'wreck'
   /** Dead on the floor. Ends in getting back up, or in results. */
   | 'down'
@@ -103,7 +103,7 @@ const FIRST_HURTS: Partial<Record<BossId, number>> = { distiller: 0.88 };
 const AT_THE_GATE = 1;
 /** The first fight of a run waits this long for the player to move or shoot, and then this long before anyone attacks. */
 const LOOK_ROUND = 20, HEAD_START = 1.5;
-const WON_SECONDS = 1.5, DOWN_SECONDS = 2.5, BASE_REROLLS = 1;
+const WON_SECONDS = 1.5, LAST_BREATH = 2.2, DOWN_SECONDS = 2.5, BASE_REROLLS = 1;
 
 export class Session {
   phase: Phase = 'title';
@@ -212,7 +212,7 @@ export class Session {
     const waited = w.tick - this.since;
     if (this.phase === 'sprint') { const { doneAt, ride } = w.sprint; if (doneAt !== null && w.tick - Math.max(doneAt, ride?.hitsAt ?? 0) >= ticks(AT_THE_GATE)) this.arrive(); }
     else if (this.phase === 'fight') { if (w.fight.stage === 'clear') this.win(); }
-    else if (this.phase === 'won') { if (waited >= ticks(WON_SECONDS)) this.pay(); }
+    else if (this.phase === 'won') { if (waited >= ticks(this.run.cleared === ROOMS ? LAST_BREATH : WON_SECONDS)) this.pay(); }
     else if (this.phase === 'wreck') this.watchRip(events);
     else if (this.phase === 'doors') this.watchDoors();
     else if (this.phase === 'down') this.lieStill(waited);
@@ -274,12 +274,6 @@ export class Session {
     const { bossKills } = this.save.career;
     bossKills[this.boss] = (bossKills[this.boss] ?? 0) + 1;
     const parts = w.actors.find((a) => a.boss)?.boss.parts.map((p) => p.id) ?? [];
-    if (run.room === ROOMS - 1) {
-      // Nothing is left to climb. Its parts are laid out as cards, and the pick goes with you into the next run.
-      this.owed = [{ kind: 'part', boss: this.boss, parts }];
-      this.go('won');
-      return;
-    }
     this.news.push({ t: 'wreck', boss: this.boss });
     this.go('wreck');
     if (!parts.length) this.afterRip(null);
@@ -293,6 +287,8 @@ export class Session {
   }
   private afterRip(part: string | null): void {
     const { run, world: w } = this;
+    // The last one's part is for the next run. A breath with it in your hands, and this one is over.
+    if (run.room === ROOMS - 1) { this.save.trophy = part; this.owed = []; this.go('won'); return; }
     if (part) { this.news.push({ t: 'took', id: part, kind: 'part', level: take(run, part) }); syncBuild(w, run); }
     this.heal(Math.round(run.maxHp * 0.4 * rulesOf(run.mode).healing));
     dropPrize(w, roomSpec(run, this.career).titans, roll(run, `prize.${run.room}`));
@@ -313,7 +309,7 @@ export class Session {
     if (reward.kind === 'gamble') { this.pay(); return; }
     this.offer = reward;
     this.cards = this.fresh([]);
-    if (!this.cards.length) { if (reward.kind !== 'part') this.heal(healing(run)); this.pay(); return; }
+    if (!this.cards.length) { this.heal(healing(run)); this.pay(); return; }
     this.news.push({ t: 'cards', reward });
     this.go('cards');
   }
@@ -330,8 +326,6 @@ export class Session {
       giveGun(w, card.id, card.level);
       readBack(w, run);
       this.news.push({ t: 'took', id: card.id, kind: 'gun', level: card.level });
-    } else if (card.kind === 'part') {
-      this.save.trophy = card.id;
     } else {
       this.news.push({ t: 'took', id: card.id, kind: card.kind, level: take(run, card.id) });
       const { boonsTaken } = this.save.career;
@@ -341,11 +335,9 @@ export class Session {
     this.cards = [];
     this.pay();
   }
-  /** Heading for the cards on screen. */
-  get offerText(): string { return offerText(this.run, this.offer); }
   /** Deal three others. False when there are none left to spend. */
   reroll(): boolean {
-    if (this.phase !== 'cards' || this.run.rerolls <= 0 || this.offer.kind === 'part') return false;
+    if (this.phase !== 'cards' || this.run.rerolls <= 0) return false;
     this.run.rerolls--;
     this.cards = this.fresh(this.cards.map((c) => c.id));
     return true;
@@ -408,6 +400,8 @@ export class Session {
 
   private finish(won: boolean, quit: boolean): void {
     const { run, save, tally, world: w } = this, { career } = save, before = structuredClone(this.career);
+    // With the last boss dead the run is won, whatever happens on its wreck.
+    if (run.cleared === ROOMS) { won = true; quit = false; }
     if (w) run.bestChain = Math.max(run.bestChain, w.player.bestChain);
     career.runs++;
     if (won) career.wins++;

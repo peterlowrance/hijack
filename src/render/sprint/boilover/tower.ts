@@ -132,7 +132,7 @@ export function* towerShell(b: Brush, rnd: Rnd): Generator<void> {
   for (let i = 0; i + 1 < ys.length; i++) {
     const [y0, y1] = [ys[i], ys[i + 1]], door = DOORS.find((d) => y0 >= d.sill - 0.01 && y1 <= d.sill + d.high + 0.01), gap = door ? Math.atan(door.half / HALF) : 0;
     const [from, to] = door ? [door.turn + gap, door.turn - gap + Math.PI * 2] : [0, Math.PI * 2], ring = arc(from, to);
-    for (const [a0, a1, tone] of faces(from, to)) shell(b, arc(a0, a1), [[0, y0], [0, y1]], { value: tone + (i % 2 ? 0.03 : -0.03) });
+    for (const [a0, a1, tone] of faces(from, to)) shell(b, arc(a0, a1), [[0, y0], [0, y1]], { value: Math.min(tone, y0 < DECK.balcony ? 1 : -0.16) + (i % 2 ? 0.03 : -0.03) });
     shell(b, inwards(ring), [[-THICK, y0], [-THICK, y1]].map(([o, y]) => [-o, y] as V2), { value: -0.3 });
     if (!door) {
       // Every third hoop is pale: a rim of light that says how high this is.
@@ -193,6 +193,27 @@ export function scaffold(pen: Pen, side: number): void {
   for (const z of [-3, 3]) { pen.bar([x + 2, y - 0.3, side * z], [-HALF, y - 9, side * z], 0.34); pen.bar([x + 3, y - 0.2, side * z], [-HALF, y - 0.2, side * z], 0.3); }
 }
 
+/** Where acid runs down the outside of the upper tower, from a pipe that has burst: along the face, and how high. The first two beside the walkway under the pipes, the others on both sides of the ramp to the top. */
+export const LEAKS = [{ face: 0, along: 7.2, y: 36.5, w: 2.4 }, { face: 0, along: -4.6, y: 38.2, w: 3 }, { face: -1, along: 7.4, y: 38.6, w: 2.6 }, { face: -1, along: -7.4, y: 37.4, w: 2.6 }] as const;
+/** How far down it runs. */
+export const LEAK = 13;
+/** Draws at each of them with +z out of the wall and y from the foot of the tower. */
+export function onLeaks(pen: Pen, side: number, draw: (leak: (typeof LEAKS)[number]) => void): void {
+  for (const l of LEAKS) pen.at(0, 0, 0, () => pen.at(l.face ? l.along * side : l.along, 0, HALF + 0.12, () => draw(l)), l.face ? -Math.PI / 2 : side > 0 ? 0 : Math.PI);
+}
+export function leaks(pen: Pen, side: number, rnd: Rnd): void {
+  onLeaks(pen, side, ({ y, w }) => {
+    // In fingers, and only down to the storey below: on the way up it must not stand beside every ramp like a wall of light.
+    const n = 5, sheet = (grow: number): V2[] => [[-w / 2 - grow, y + grow], [w / 2 + grow, y + grow], ...Array.from({ length: n * 2 }, (_, i): V2 => { const x = w * (0.62 - (1.24 * (i + 0.5)) / (n * 2)), f = i % 2 ? 0.45 : 1 - 0.13 * (i % 3); return [x * (i % 2 ? 1 : 1.05) + (i < n ? grow : -grow) * 0.5, y - LEAK * f - grow]; })];
+    pen.ink('main', -0.5); pen.shape(sheet(0.16), 0.2);
+    pen.ink('lamp'); pen.shape(sheet(0), 0.24);
+    pen.ink('main', -0.5);
+    for (let i = 0; i < 5; i++) { const x = w * (i / 5 - 0.4) + rnd() * 0.2, top = y - between(rnd, 0.6, 3), l = between(rnd, 2.5, 6); pen.fan([[x, top - l, 0.27], [x + 0.09, top - l * 0.4, 0.27], [x, top, 0.27], [x - 0.05, top - l * 0.4, 0.27]]); }
+    pen.ink('main', -0.5); pen.at(0, y + 0.5, -0.6, () => pen.lathe([[w * 0.42, 0], [w * 0.42, 1.5], [w * 0.5, 1.5], [w * 0.5, 1.9]], 12), 0, Math.PI / 2);
+    pen.ink('lamp'); pen.at(0, y + 0.5, 1.32, () => pen.shape(Array.from({ length: 12 }, (_, i): V2 => [Math.sin((i / 12) * Math.PI * 2) * w * 0.38, Math.cos((i / 12) * Math.PI * 2) * w * 0.38])));
+  });
+}
+
 // ---------- signs ----------
 
 /** One on every corner, like at a bend in a road, dead ahead of whoever comes round the last one: where it stands, the floor there, where they come from and where they have to go. In the metres of `DECK`. */
@@ -200,7 +221,7 @@ const SIGNS: readonly { x: number; y: number; z: number; from: V2; to: V2 }[] = 
   { x: -11.35, y: 0.4, z: 0, from: [1, 0], to: [0, 1] },
   { x: -15.25, y: DECK.corner, z: 18.9, from: [0, 1], to: [1, 0] },
   { x: 18.9, y: DECK.wall, z: 15.3, from: [1, 0], to: [0, -1] },
-  { x: 15.25, y: DECK.wall, z: -18.9, from: [0, -1], to: [-1, 0] },
+  { x: 15.25, y: DECK.wall, z: -23.4, from: [0, -1], to: [-1, 0] },
   { x: -18.9, y: DECK.door, z: -15.25, from: [-1, 0], to: [0, 1] },
   { x: -15.25, y: DECK.door, z: 3.9, from: [0, 1], to: [1, 0] },
   { x: 30.9, y: DECK.balcony, z: -1, from: [1, 0], to: [0, 1] },

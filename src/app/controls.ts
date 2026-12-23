@@ -5,6 +5,8 @@ import type { KeyAction as Bind, Keys } from '../ui';
 export interface HandSettings { sensitivity: number; invertY: boolean; keys: Keys }
 
 const LETTERS: Partial<Record<Bind, CodeKey>> = { forward: 'W', left: 'A', back: 'S', right: 'D' };
+/** These type a code as well, for whoever reaches for the arrows it is written in. They never walk anybody anywhere. */
+const ARROWS: Record<string, CodeKey> = { ArrowUp: 'W', ArrowLeft: 'A', ArrowDown: 'S', ArrowRight: 'D' };
 const RADIANS = 0.0022;
 const STEEP = 1.5;
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -40,7 +42,9 @@ export class Controls {
     // A held key repeats. That is not a new press.
     if (this.down.has(code)) return;
     if (code !== 'Wheel') this.down.add(code);
-    for (const bind of this.bindsOf(code)) {
+    const binds = this.bindsOf(code);
+    if (!binds.length && code in ARROWS) this.letters.push(ARROWS[code]);
+    for (const bind of binds) {
       if (code !== 'Wheel') this.held.add(bind);
       const letter = LETTERS[bind];
       if (letter) this.letters.push(letter);

@@ -36,9 +36,9 @@ export interface BossMove {
 export interface Fortress {
   /**
    * 'march': walking on its legs. 'fall': coming down. 'down': on its belly, climb it.
-   * 'rise': shaking you off. 'heart': down for good, reactor open.
+   * 'rise': shaking you off. 'heart': down for good, reactor open. 'ruin': killed, see boss/ruin.ts.
    */
-  stage: 'march' | 'fall' | 'down' | 'rise' | 'heart';
+  stage: 'march' | 'fall' | 'down' | 'rise' | 'heart' | 'ruin';
   since: number; until: number;
   /** Which way the hull points. Draw it from this: `actor.yaw` wobbles with its aim. */
   yaw: number;
@@ -74,7 +74,7 @@ export interface WreckPart { part: string; slot: PartSlot; at: Vec }
 export interface BossRig {
   phase: number;
   ultReadyAt: number;
-  /** Set once it lies still: the parts glowing on the wreck, for the player to rip. Null until then. The Colossus has none to give. */
+  /** Set once it lies still: the parts glowing on the wreck, for the player to rip. Null until then. */
   wreck: WreckPart[] | null;
 
   /** While it comes in. Null once it fights. */

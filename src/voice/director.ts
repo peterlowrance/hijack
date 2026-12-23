@@ -261,8 +261,6 @@ export class VoiceDirector {
           this.arrival = [`sprint-start-${n.biome}`];
           break;
         case 'doors': this.goTo('doors', now); break;
-        // The last boss leaves no wreck to climb, only its parts on the table.
-        case 'cards': if (n.reward.kind === 'part') this.offer(now, `${n.reward.boss}-beaten`); break;
         case 'took':
           // The line explains something new. A second copy only makes it stronger.
           if (n.kind === 'gamble') this.offer(now, 'gamble');

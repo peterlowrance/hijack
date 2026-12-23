@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createSeededRandom } from '../../game/random';
 import { shared } from '../ink/material';
 import { ELEMENT_COLORS } from '../ink/palettes';
+import { fxMaterial } from './material';
 import { gemShape, Pool, quadShape, stripShape } from './pool';
 import { ScreenFx } from './screen';
 import {
@@ -18,6 +19,8 @@ export const FX_COLORS = {
   /** Ordinary gunfire. */
   gun: 0xff8a2a,
   enemyGun: 0xff4a2a,
+  /** Everybody else's flames: red, without the white-hot middle of yours. */
+  enemyFire: 0xff3d1e,
   explosion: 0xff6a24,
   shockwave: 0xffb63a,
   laser: 0xff2a1c,
@@ -75,14 +78,12 @@ export class Fx {
       uTime: this.time, uPixel: shared.pixel, uDotSize: shared.dotSize, uInk: shared.line,
       uScenery: shared.ramps.scenery, uGround: shared.ramps.ground, uFogColor: shared.fogColor, uFog: shared.fog, uRoom: this.near,
     };
-    const material = (name: string, vertexShader: string, fragmentShader: string, extra: THREE.ShaderMaterialParameters = {}) =>
-      new THREE.ShaderMaterial({ name, vertexShader, fragmentShader, uniforms, glslVersion: THREE.GLSL3, side: THREE.DoubleSide, ...extra });
-    this.decals = new Pool('fx-decals', quadShape(), material('fx-decal', decalVertex, decalFragment, {
+    this.decals = new Pool('fx-decals', quadShape(), fxMaterial('fx-decal', decalVertex, decalFragment, uniforms, {
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }), [80, 48]);
-    this.solids = new Pool('fx-solids', gemShape(), material('fx-solid', solidVertex, solidFragment), [96, 224]);
-    this.ribbons = new Pool('fx-ribbons', stripShape(14), material('fx-ribbon', ribbonVertex, ribbonFragment), [1, 230, HELD_LINES]);
-    this.sprites = new Pool('fx-sprites', quadShape(), material('fx-sprite', spriteVertex, spriteFragment), [240, 400]);
+    this.solids = new Pool('fx-solids', gemShape(), fxMaterial('fx-solid', solidVertex, solidFragment, uniforms), [96, 224]);
+    this.ribbons = new Pool('fx-ribbons', stripShape(14), fxMaterial('fx-ribbon', ribbonVertex, ribbonFragment, uniforms), [1, 230, HELD_LINES]);
+    this.sprites = new Pool('fx-sprites', quadShape(), fxMaterial('fx-sprite', spriteVertex, spriteFragment, uniforms), [240, 400]);
     this.pools = [this.decals, this.solids, this.ribbons, this.sprites];
     // Decals first: later families test against their depth.
     this.pools.forEach((p, i) => { p.mesh.renderOrder = 10 + i; this.group.add(p.mesh); });
@@ -318,8 +319,8 @@ export class Fx {
     for (let i = 0; i < count; i++) {
       this.set(this.q, this.random() * 26, this.random() * 14, this.random() * 26);
       const at = this.sprites.claim(LASTING, this.time.value, 1e6);
-      this.fill(this.sprites, at, this.q, wind, SCENERY, Sprite.mote);
-      this.rest(this.sprites, at, 0.018 + this.random() * 0.03, 1, this.random() * 6, 0, 0, 0, (this.random() - 0.5) * 3);
+      this.sprites.fill(at, this.q, wind, SCENERY, Sprite.mote);
+      this.sprites.rest(at, 0.018 + this.random() * 0.03, 1, this.random() * 6, this.random(), 0, 0, 0, (this.random() - 0.5) * 3);
     }
   }
 
@@ -338,14 +339,14 @@ export class Fx {
   }
 
   /** Burning floor with standing flames. Pass how long the zone really lasts. `tall` 1 is a puddle on fire, 3 a wall of it. */
-  burningGround(at: Vec, radius = 3, seconds = 4, tall = 1): void {
-    this.decal(LASTING, Decal.burn, at, UP, radius, seconds, ELEMENT_COLORS.fire);
+  burningGround(at: Vec, radius = 3, seconds = 4, tall = 1, color: number = ELEMENT_COLORS.fire): void {
+    this.decal(LASTING, Decal.burn, at, UP, radius, seconds, color);
     const count = Math.min(22, Math.round(5 + radius * 3.2));
     for (let i = 0; i < count; i++) {
       // Even spread over the disc, tallest in the middle.
       const k = Math.sqrt((i + 0.5) / count), a = i * 2.39996 + this.random() * 0.5;
       this.set(this.q, at.x + Math.cos(a) * k * radius * 0.82, at.y, at.z + Math.sin(a) * k * radius * 0.82);
-      this.sprite(LASTING, Sprite.lick, this.q, STILL, seconds * (0.9 + this.random() * 0.1), (1.05 - 0.45 * k) * (0.5 + 0.13 * radius) * (0.7 + this.random() * 0.5) * tall, 1, ELEMENT_COLORS.fire, 0.55 + this.random() * 0.4);
+      this.sprite(LASTING, Sprite.lick, this.q, STILL, seconds * (0.9 + this.random() * 0.1), (1.05 - 0.45 * k) * (0.5 + 0.13 * radius) * (0.7 + this.random() * 0.5) * tall, 1, color, 0.55 + this.random() * 0.4);
     }
   }
 
@@ -362,15 +363,15 @@ export class Fx {
 
   // ---------------------------------------------------------------- lines
 
-  /** One jagged arc between two points, with small forks. */
-  lightning(from: Vec, to: Vec, color: number = ELEMENT_COLORS.shock, width = 0.09, seconds = 0.28): void {
+  /** One jagged arc between two points, with small forks. However far off, it is a bold stroke with an ink edge. */
+  lightning(from: Vec, to: Vec, color: number = ELEMENT_COLORS.shock, width = 0.15, seconds = 0.32): void {
     const x = to.x - from.x, y = to.y - from.y, z = to.z - from.z, far = Math.hypot(x, y, z);
-    this.ribbon(BRIEF, Ribbon.bolt, from, to, seconds, width, Math.min(0.13 * far, 1.4), color, 6);
+    this.ribbon(BRIEF, Ribbon.bolt, from, to, seconds, width, Math.min(0.13 * far, 1.4), color, 11);
     for (let i = 0; i < 2; i++) {
       const u = 0.25 + this.random() * 0.45, k = far * 0.16;
       this.set(this.s, from.x + x * u, from.y + y * u, from.z + z * u);
       this.set(this.q, this.s.x + x * 0.22 + (this.random() - 0.5) * k * 2, this.s.y + y * 0.22 + (this.random() - 0.5) * k * 2, this.s.z + z * 0.22 + (this.random() - 0.5) * k * 2);
-      this.ribbon(BRIEF, Ribbon.bolt, this.s, this.q, seconds * 0.7, width * 0.55, k * 0.5, color, 2.4);
+      this.ribbon(BRIEF, Ribbon.bolt, this.s, this.q, seconds * 0.7, width * 0.6, k * 0.5, color, 5);
     }
   }
 
@@ -402,12 +403,12 @@ export class Fx {
   }
 
   /** Call every tick while a flamethrower fires. `dir` is a unit vector, `range` in metres. `own`: it starts right in front of the eye and stays whole there. */
-  flamethrower(at: Vec, dir: Vec, range = 11, own = false): void {
+  flamethrower(at: Vec, dir: Vec, range = 11, own = false, color: number = ELEMENT_COLORS.fire): void {
     for (let i = 0; i < 2; i++) {
       this.cone(dir, 0.14);
       const life = 0.5 + this.random() * 0.2, drag = 1.6, v = (range * drag) / (1 - Math.exp(-drag * life));
       this.set(this.s, this.d.x * v, this.d.y * v, this.d.z * v);
-      this.sprite(BRIEF, Sprite.fireball, at, this.s, life, range * 0.032, 4.2, ELEMENT_COLORS.fire, own ? 1 : 0, drag, -5);
+      this.sprite(BRIEF, Sprite.fireball, at, this.s, life, range * 0.032, 4.2, color, own ? 1 : 0, drag, -5);
     }
   }
 
@@ -436,18 +437,18 @@ export class Fx {
    * Pair it with `screen.impact()` when the player is close or ejecting.
    */
   titanExplosion(at: Vec, size = 1, color: number = FX_COLORS.explosion, floor = 0): void {
-    const R = 9 * size;
+    const R = 9 * size, bright = color === FX_COLORS.explosion ? 0xffc93a : color;
     this.set(this.s, 0, floor, 0);
     this.sprite(BRIEF, Sprite.star, at, this.s, 0.42, R * 1.5, 1.25, color, 17);
-    this.sprite(BRIEF, Sprite.star, at, this.s, 0.3, R * 0.95, 1.3, 0xffd23c, 11, 0, 0, 1.5 * size);
-    this.spikes(at, R * 1.9, 26, 0.75, 0xffc93a);
+    this.sprite(BRIEF, Sprite.star, at, this.s, 0.3, R * 0.95, 1.3, bright, 11, 0, 0, 1.5 * size);
+    this.spikes(at, R * 1.9, 26, 0.75, bright);
     this.spikes(at, R * 1.25, 14, 0.95, color);
     for (let i = 0; i < 16; i++) this.fireball(at, R * 0.72, color, i < 9 ? 0 : 0.12 + this.random() * 0.3);
     this.set(this.p, at.x, at.y + 2 * size, at.z);
     this.later(0.35);
     this.smoke(this.p, 5.5 * size, 8, 2, SOOT);
     this.later(0);
-    this.sparks(at, UP, 26, 0xffc93a, 30 * size);
+    this.sparks(at, UP, 26, bright, 30 * size);
     this.debris(at, UP, 26, 0.55 * size, 19 * size, floor);
     this.floatingDebris(at, R, 10);
     if (at.y - floor < R) {
@@ -529,6 +530,63 @@ export class Fx {
     else if (element === 'frost') this.sprite(BRIEF, Sprite.crystal, this.q, this.s, 0.5, size * 0.9, 1, color, this.random() - 0.5);
     else if (element === 'magnet') this.sprite(BRIEF, Sprite.ring, at, STILL, 0.45, size * 2, 1, color);
     else this.sprite(BRIEF, Sprite.chevron, this.q, this.s, 0.4, size * 0.8, 1, color);
+  }
+
+  /**
+   * An instant shot that carries an element: its line in that colour, and the element's own shapes riding on it.
+   * Few of them, and early on its way: from there on it closes in on the aim point, which has to stay free.
+   */
+  charged(element: Element, from: Vec, to: Vec, heavy = false): void {
+    const color = ELEMENT_COLORS[element], x = to.x - from.x, y = to.y - from.y, z = to.z - from.z, far = Math.hypot(x, y, z), size = heavy ? 0.45 : 0.2;
+    this.tracer(from, to, color, heavy ? 0.14 : 0.055);
+    if (element === 'shock') return this.ribbon(BRIEF, Ribbon.bolt, from, to, 0.16, heavy ? 0.13 : 0.05, Math.min(0.05 * far, heavy ? 0.9 : 0.45), color, heavy ? 5 : 3);
+    for (let i = 0, n = heavy ? 2 : 1; i < n; i++) {
+      const u = 0.12 + this.random() * 0.3;
+      this.set(this.p, from.x + x * u, from.y + y * u, from.z + z * u);
+      this.mark(element, this.p, size);
+    }
+  }
+
+  /** One small shape of an element, where something carrying it goes past or lands. */
+  mark(element: Element, at: Vec, size = 0.3): void {
+    const color = ELEMENT_COLORS[element];
+    this.set(this.s, 0, 0.8, 0);
+    if (element === 'shock') this.sprite(BRIEF, Sprite.bolt, at, STILL, 0.2, size, 1, color);
+    else if (element === 'fire') this.sprite(BRIEF, Sprite.lick, at, this.s, 0.32, size * 1.2, 1, color);
+    else if (element === 'frost') this.sprite(BRIEF, Sprite.crystal, at, this.s, 0.38, size, 1, color, (this.random() - 0.5) * 6);
+    else if (element === 'magnet') this.sprite(BRIEF, Sprite.ring, at, STILL, 0.3, size * 1.15, 1, color);
+    else this.sprite(BRIEF, Sprite.chevron, at, this.s, 0.26, size, 1, color);
+  }
+
+  /**
+   * An element running away over the ground in front of you, row after row, as the answer to a stomp seen from the
+   * seat: `towards` is a heading, `near` and `far` the first and last row in metres.
+   */
+  wave(element: Element, at: Vec, towards: number, near: number, far: number, size = 1): void {
+    const color = ELEMENT_COLORS[element], rows = 4;
+    for (let row = 0; row < rows; row++) {
+      const away = near + (row / (rows - 1)) * (far - near), count = 6 + row;
+      this.later(0.04 + row * 0.07);
+      for (let i = 0; i < count; i++) {
+        const a = towards + ((i + 0.25 + this.random() * 0.5) / count - 0.5) * 2, x = -Math.sin(a), z = -Math.cos(a), tall = size * (0.8 + this.random() * 0.5);
+        this.set(this.q, at.x + x * away, at.y, at.z + z * away);
+        if (element === 'fire') this.sprite(BRIEF, Sprite.lick, this.q, STILL, 0.6 + this.random() * 0.25, tall * 1.3, 1, color);
+        else if (element === 'frost') this.solid(LASTING, Solid.crystal, this.q, this.set(this.s, x * 0.6, 1, z * 0.6), 1 + this.random() * 0.4, tall * 2.6, tall * 0.55, color, 0, 0, 0, 0, 1);
+        else if (element === 'shock') {
+          // Each row is one long bolt lying across your way, from post to post.
+          const b = a + 2.1 / count, r = away + (this.random() - 0.5) * 1.5;
+          this.set(this.p, at.x + x * away, at.y + 0.5 + this.random(), at.z + z * away);
+          this.set(this.s, at.x - Math.sin(b) * r, at.y + 0.5 + this.random(), at.z - Math.cos(b) * r);
+          this.ribbon(BRIEF, Ribbon.bolt, this.p, this.s, 0.45, 0.24 * size, 0.7 * size, color, 7);
+        } else if (element === 'overdrive') {
+          this.q.y += 0.9 + this.random() * 0.6;
+          this.set(this.p, this.q.x + x * 9, this.q.y + 0.4, this.q.z + z * 9);
+          if (i % 2) this.ribbon(BRIEF, Ribbon.streak, this.q, this.p, 0.4, 0.2 * size, 5, color, 6);
+          else this.sprite(BRIEF, Sprite.chevron, this.q, this.set(this.s, x * 7, 0.5, z * 7), 0.55, tall * 0.95, 1, color);
+        } else if (i % 2) { this.q.y += 1; this.sprite(BRIEF, Sprite.ring, this.q, STILL, 0.6, tall * 1.7, 1, color); }
+      }
+    }
+    this.later(0);
   }
 
   /** A shot or dash carrying an element. Same shapes, drawn along a line. */
@@ -641,8 +699,8 @@ export class Fx {
     extra = 0, drag = 0, gravity = 0, pull = 0,
   ): void {
     const i = this.sprites.claim(region, this.time.value + this.delay, life);
-    this.fill(this.sprites, i, at, v, color, kind);
-    this.rest(this.sprites, i, size, grow, this.random() * 6.283, drag, gravity, pull, extra);
+    this.sprites.fill(i, at, v, color, kind);
+    this.sprites.rest(i, size, grow, this.random() * 6.283, this.random(), drag, gravity, pull, extra);
   }
 
   private ribbon(
@@ -650,14 +708,14 @@ export class Fx {
     pixels = 1.5, drag = 0, gravity = 0, extra = 0,
   ): void {
     const i = this.ribbons.claim(region, this.time.value + this.delay, life);
-    this.fill(this.ribbons, i, from, to, color, kind);
-    this.rest(this.ribbons, i, width, bend, pixels, drag, gravity, extra, 0);
+    this.ribbons.fill(i, from, to, color, kind);
+    this.ribbons.rest(i, width, bend, pixels, this.random(), drag, gravity, extra, 0);
   }
 
   private decal(region: number, kind: number, at: Vec, normal: Vec, radius: number, life: number, color: number, spokes = 0): void {
     const i = this.decals.claim(region, this.time.value + this.delay, life);
-    this.fill(this.decals, i, at, normal, color, kind);
-    this.rest(this.decals, i, radius, 1, this.random() * 6.283, spokes, 0, 0, 0);
+    this.decals.fill(i, at, normal, color, kind);
+    this.decals.rest(i, radius, 1, this.random() * 6.283, this.random(), spokes, 0, 0, 0);
   }
 
   private solid(
@@ -665,31 +723,13 @@ export class Fx {
     spin: number, drag: number, gravity: number, floor: number, own = 0,
   ): void {
     const i = this.solids.claim(region, this.time.value + this.delay, life);
-    this.fill(this.solids, i, at, v, color, kind);
-    this.rest(this.solids, i, length, width, spin, drag, gravity, floor, own);
+    this.solids.fill(i, at, v, color, kind);
+    this.solids.rest(i, length, width, spin, this.random(), drag, gravity, floor, own);
   }
 
-  private fill(pool: Pool, i: number, at: Vec, v: Vec, color: number, kind: number): void {
-    const d = pool.data;
-    d[i] = at.x; d[i + 1] = at.y; d[i + 2] = at.z;
-    d[i + 4] = v.x; d[i + 5] = v.y; d[i + 6] = v.z;
-    if (color < 0) d[i + 12] = color;
-    else {
-      d[i + 12] = ((color >> 16) & 255) / 255;
-      d[i + 13] = ((color >> 8) & 255) / 255;
-      d[i + 14] = (color & 255) / 255;
-    }
-    d[i + 15] = kind;
-  }
-
-  private rest(pool: Pool, i: number, a: number, b: number, c: number, e: number, f: number, g: number, h: number): void {
-    const d = pool.data;
-    d[i + 8] = a; d[i + 9] = b; d[i + 10] = c; d[i + 11] = this.random();
-    d[i + 16] = e; d[i + 17] = f; d[i + 18] = g; d[i + 19] = h;
-  }
-
-  private set(v: { x: number; y: number; z: number }, x: number, y: number, z: number): void {
+  private set(v: { x: number; y: number; z: number }, x: number, y: number, z: number): Vec {
     v.x = x; v.y = y; v.z = z;
+    return v;
   }
 
   /** Random unit vector in `d`, around `dir`. spread 0 = straight, 1 = any direction. */

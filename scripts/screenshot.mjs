@@ -140,7 +140,8 @@ try {
     const file = scenarios.length > 1 ? out.replace(/(\.png)?$/, `-${label}.png`) : out;
     await page.goto(scenario ? `${url}?scenario=${scenario}` : url, { waitUntil: 'load', timeout: 60000 });
     await page
-      .waitForFunction(() => window.__gameReady === true, null, { timeout: 90000 })
+      // Drawing in software on a busy machine, the first scene alone takes minutes to load.
+      .waitForFunction(() => window.__gameReady === true, null, { timeout: 300000 })
       .catch(() => problems.push('warning: window.__gameReady never became true (set it after first render)'));
     if (seed) await page.evaluate((n) => window.seed?.(n), parseInt(seed, 10));
 

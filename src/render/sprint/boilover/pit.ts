@@ -6,10 +6,11 @@ import { Pen } from '../../kits/pen';
 import { between, blades, Brush, onWall, overgrow, palm, thicket, type Rnd } from '../../kits/refinery/growth';
 import { column } from '../../kits/refinery/plant';
 import { pour } from '../../kits/refinery/torn';
+import { lattice } from '../../kits/shapes';
 import type { ArenaPlan, BackdropContext, V2, V3 } from '../../kits/types';
 import { spot } from '../stage';
 import { mainTank, tankAt } from './tank';
-import { brackets, perch, scaffold, signBoards, towerShell } from './tower';
+import { brackets, leaks, perch, scaffold, signBoards, towerShell } from './tower';
 
 /** Its walls, seen from above: the acid fills it from one to the other. */
 const WEST = -80, EAST = 59, SIDE = 62;
@@ -45,6 +46,7 @@ export const pit = (plan: ArenaPlan) => function* ({ rnd, atlas, near, far }: Ba
   perch(new Brush(far).at(0, foot, 0), rnd, s);
   yield;
   overhead(far, s);
+  far.at(0, foot, 0, () => leaks(far, s, rnd));
   const own = new Pen(atlas);
   mainTank(own, rnd);
   near('tank').stamp(own, tankAt(s));
@@ -127,6 +129,70 @@ function silo(pen: Pen, r: number, h: number): void {
   pen.ink('main', -0.4); pen.cyl(r * 0.72, 0.1, 0, h, 0, 18); pen.ink('accent', 0.3); pen.cyl(r * 0.24, 0.8, 0, h, 0, 10);
   pen.ink('main', -0.34); pen.at(r + 0.5, 0, 0, () => pen.lathe([[0.4, 0], [0.4, h + 1.2]], 8));
 }
+/** Open tanks that boil over beside the upper way, with their tops about as high as its floor: at the end of a leg one runs over right in front of you, and beside the way you look into them. `runs`: on which sides, in radians from +z. */
+export const VATS = [
+  { x: 25, z: 41, r: 8, y: 35.5, runs: [Math.PI, 2.3, -2.2] }, { x: 2, z: 35.5, r: 7, y: 31.8, runs: [Math.PI, 2.2, -2.3] }, { x: -21, z: 37, r: 7.5, y: 33.8, runs: [Math.PI, 2.4, -2.4] },
+  { x: -41, z: -19, r: 7, y: 37, runs: [0, 0.8, -0.8] }, { x: 41, z: -19.5, r: 6.5, y: 29, runs: [-0.6, -1.4, 0.4] },
+] as const;
+function vat(pen: Pen, { x, z, r, y, runs }: (typeof VATS)[number], base: number, side: number, rnd: Rnd): void {
+  const h = y - floor;
+  pen.at(x, base, side * z, () => {
+    pen.ink('main', -0.4); pen.lathe([[r, 0], [r, h]], 22, false);
+    pen.ink('main', -0.5); for (let k = 5; k < h - 3; k += 5) pen.lathe([[r + 0.12, k], [r + 0.12, k + 0.4]], 22, false);
+    pen.ink('accent', 0.46); pen.lathe([[r + 0.2, h - 0.9], [r + 0.2, h], [r - 0.5, h]], 22, false);
+    // Full to the brim: light, with dark rings drifting on it
+    pen.ink('lamp'); pen.cyl(r - 0.4, 0.05, 0, h - 0.1, 0, 22);
+    pen.ink('main', -0.5);
+    for (let i = 0; i < 9; i++) { const a = rnd() * 6.3, o = Math.sqrt(rnd()) * r * 0.7, w = between(rnd, 0.4, 1.2); pen.at(Math.cos(a) * o, h - 0.02, Math.sin(a) * o, () => { for (let k = 0; k < 9; k++) { const p = (k / 10) * 6.3, q = ((k + 1) / 10) * 6.3, e = (t: number, l: number): V3 => [Math.sin(t) * l * 1.5, 0, Math.cos(t) * l]; pen.quad(e(p, w), e(p, w + 0.16), e(q, w + 0.16), e(q, w)); } }, rnd() * 3); }
+    for (const a of runs) pen.at(0, 0, 0, () => pen.at(0, 0, r + 0.1, () => pour(pen, between(rnd, 2.6, 4), h, rnd)), side > 0 ? a : Math.PI - a);
+  });
+}
+
+/** Thin chimneys that burn what is left over: where their flames are. */
+export const STACKS = [{ x: 37, y: 58, z: 53 }, { x: -31, y: 55, z: 55 }, { x: -72, y: 60, z: 2 }, { x: -49, y: 57, z: -44 }, { x: 54, y: 52, z: -25 }, { x: 55, y: 58, z: 24 }] as const;
+function stack(pen: Pen, x: number, y: number, z: number, h: number): void {
+  pen.at(x, y, z, () => {
+    const n = 8;
+    for (let i = 0; i < n; i++) { pen.ink(i % 2 ? 'accent' : 'main', i % 2 ? 0.42 : -0.42); pen.lathe([[1.15 - i * 0.04, (h * i) / n], [1.11 - i * 0.04, (h * (i + 1)) / n]], 10, false); }
+    pen.ink('main', -0.5); pen.lathe([[0.8, h - 0.4], [1.5, h], [1.5, h + 0.8], [1, h + 0.8]], 10);
+    for (const k of [0.7, 2.8, 4.9]) pen.bar([Math.sin(k) * 9, 0, Math.cos(k) * 9], [0, h * 0.8, 0], 0.16);
+  });
+}
+
+/** A tower crane on the rim, `h` high, with its jib along +x. */
+function crane(pen: Pen, x: number, y: number, z: number, h: number, turn: number): void {
+  pen.at(x, y, z, () => {
+    pen.ink('main', -0.38);
+    lattice(pen, [0, 0, 0], [0, h, 0], 3, 3, 10, 0.5);
+    lattice(pen, [-14, h + 1.5, 0], [38, h + 1.5, 0], 2.6, 1.8, 11, 0.42);
+    pen.bar([0, h + 10, 0], [30, h + 2.5, 0], 0.3); pen.bar([0, h + 10, 0], [-13, h + 2.5, 0], 0.3); pen.bar([0, h, 0], [0, h + 10, 0], 0.8);
+    pen.box(5, 5, 4, -12, h - 3.6, 0, {}); pen.bar([27, h, 0], [27, h - 24, 0], 0.18);
+    pen.ink('accent', 0.42); pen.box(4, 1.4, 4, 27, h - 26, 0, {}); pen.box(3, 3, 3, 3, h - 2.6, 0, {});
+  }, turn);
+}
+
+/** The rest of the refinery, beyond the rim: towers, balls and chimneys as high as this one, with bridges of pipe between them. They fill the sky at the end of every ramp, and leave it free over the gate. */
+function* town(pen: Pen, low: number, rnd: Rnd): Generator<void> {
+  let before: V3 | null = null;
+  for (let i = 0; i < 34; i++) {
+    const a = (i / 34) * Math.PI * 2 + rnd() * 0.12, off = Math.abs(Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2))), r = between(rnd, 104, 158), x = AREA.x + Math.sin(a) * r * 1.08, z = Math.cos(a) * r;
+    if (off < 0.3) { before = null; continue; }
+    const h = between(rnd, 46, 86) - (off < 0.6 ? 14 : 0), w = between(rnd, 3, 6), kind = i % 4;
+    pen.at(x, low, z, () => {
+      pen.ink('main', -0.34);
+      if (kind === 0) { pen.lathe([[w, 0], [w, h * 0.55], [w * 0.7, h * 0.6], [w * 0.7, h * 0.92], [w * 0.2, h]], 12); pen.ink('main', -0.5); for (let k = 1; k < 9; k++) pen.lathe([[w * (k < 5 ? 1.35 : 1.05), h * 0.1 * k], [w * (k < 5 ? 1.35 : 1.05), h * 0.1 * k + 0.9]], 12); }
+      else if (kind === 1) { pen.lathe([[w * 0.8, 0], [w * 0.42, h]], 10); pen.ink('accent', 0.42); for (const k of [0.72, 0.86]) pen.lathe([[w * 0.62, h * k], [w * 0.58, h * (k + 0.07)]], 10, false); }
+      else if (kind === 2) { const o = w * 1.9; for (const k of [0, 1, 2, 3]) pen.bar([Math.sin(k * 1.57) * o, 0, Math.cos(k * 1.57) * o], [Math.sin(k * 1.57) * o * 0.8, h * 0.6, Math.cos(k * 1.57) * o * 0.8], 0.9); pen.ink('main', -0.2); pen.lathe(Array.from({ length: 7 }, (_, k): V2 => [Math.max(0.05, Math.sin((k / 6) * Math.PI) * o), h * 0.62 - Math.cos((k / 6) * Math.PI) * o]), 14, false); pen.ink('main', -0.5); pen.lathe([[o * 1.04, h * 0.62 - 0.4], [o * 1.04, h * 0.62 + 0.4]], 14, false); }
+      else { lattice(pen, [0, 0, 0], [0, h, 0], w * 2, w * 1.3, 7, 0.8); pen.lathe([[w * 0.6, 0], [w * 0.6, h * 1.08]], 10); }
+    });
+    const top: V3 = [x, low + h * 0.5, z];
+    pen.ink('main', -0.4);
+    if (before && i % 3) for (const k of [0, 2.2]) pen.tube([[before[0], before[1] + k, before[2]], [top[0], top[1] + k, top[2]]], 0.7, 5);
+    before = top;
+    yield;
+  }
+}
+
 /** Flat, but lit from above all over, or half of them would print black: a bank of cloud `w` wide, facing +z. */
 function cloud(pen: Pen, at: THREE.Matrix4, w: number, h: number, rnd: Rnd): void {
   const own = new Pen(pen.atlas), n = 5, line: V2[] = [[w / 2, 0], [-w / 2, 0]];
@@ -147,19 +213,24 @@ export function* skyline(pen: Pen, rnd: Rnd, plan: ArenaPlan): Generator<void> {
   pen.quad([WEST, base, SIDE], [EAST, base, SIDE], [EAST, base, -SIDE], [WEST, base, -SIDE]);
   for (const [x, zz, turn, l, gate] of [[AREA.x, -SIDE, 0, AREA.w, false], [AREA.x, SIDE, Math.PI, AREA.w, false], [WEST, 0, Math.PI / 2, SIDE * 2, false], [EAST, 0, -Math.PI / 2, SIDE * 2, true]] as const) { wall(b.at(x, base, zz, turn), l, rnd, gate); yield; }
   // Tanks at every height, some of them already going over: what still stands out of the acid says how deep that is.
-  for (const [x, z, r, h, tip] of [[-52, 34, 8, 25, 0], [28, 42, 9, 31, 0], [40, -38, 7, 29, 0.1], [-6, 45, 6, 34, 0], [-46, -47, 5, 33, 0], [14, -50, 6, 28, -0.14], [47, 27, 4, 29, 0.2], [-22, 44, 4, 27, -0.1], [50, -16, 3, 27, 0], [32, -52, 4, 37, 0], [-66, 14, 5, 27, 0]] as const) {
+  for (const [x, z, r, h, tip] of [[-52, 34, 7, 25, 0], [40, -40, 7, 29, 0.1], [-46, -49, 5, 33, 0], [14, -50, 6, 28, -0.14], [47, 27, 4, 29, 0.2], [32, -52, 4, 37, 0], [-68, -4, 5, 27, 0]] as const) {
     pen.at(x, base, s * z, () => silo(pen, r, h), rnd() * 6, tip);
     yield;
   }
+  for (const v of VATS) { vat(pen, v, base, s, rnd); yield; }
   pen.ink('main', -0.4);
-  for (const [a, c, y] of [[[-6, 45], [28, 42], 26], [[-46, -47], [14, -50], 24]] as const) for (const k of [0, 1.3]) pen.tube([[a[0], base + y + k, s * a[1]], [c[0], base + y + k, s * c[1]]], 0.5, 7);
-  // Two are as high as the tower: one beside it, and one straight ahead on the last walkway out, or there would be nothing but sky
-  for (const [x, z, w, h] of [[-4, -46, 7, 58], [-63, 19, 6, 62]] as const) {
+  for (const [a, c, y] of [[[2, 36], [24, 41], 25], [[-46, -49], [14, -50], 24]] as const) for (const k of [0, 1.3]) pen.tube([[a[0], base + y + k, s * a[1]], [c[0], base + y + k, s * c[1]]], 0.5, 7);
+  // Two are as high as the tower: one beside it, and the one that the Distiller climbs
+  const { x: cx, z: cz, r: cr, high: ch } = TOWER.chimney;
+  for (const [x, z, w, h] of [[-4, -46, 7, 58], [cx, cz, cr * 2, ch]] as const) {
     const own = new Pen(pen.atlas);
     column(own, { w, h, d: w, rnd, atlas: pen.atlas, occupied: () => false });
     pen.stamp(own, spot(x, base, s * z));
     yield;
   }
+  for (const { x, y, z } of STACKS) stack(pen, x, base, s * z, y - floor);
+  yield;
+  for (const [x, z, h, turn] of [[-88, 44, 62, 2.1], [6, 74, 66, 2.6], [46, 76, 54, 2.9], [40, -76, 58, -0.4], [118, -46, 56, 2.4], [130, 40, 48, -2.7], [-70, -72, 64, 0.7]] as const) { crane(pen, x, foot + rim, s * z, h, s * turn); yield; }
   // The rim, and from there down
   const out = 7, top = foot + rim - 0.05, ring = (o: number, y: number): V3[] => [[WEST - o, y, SIDE + o], [EAST + o, y, SIDE + o], [EAST + o, y, -SIDE - o], [WEST - o, y, -SIDE - o]];
   const band = (a: readonly V3[], c: readonly V3[]): void => { for (let i = 0; i < 4; i++) pen.quad(a[i], a[(i + 1) % 4], c[(i + 1) % 4], c[i]); };
@@ -180,9 +251,7 @@ export function* skyline(pen: Pen, rnd: Rnd, plan: ArenaPlan): Generator<void> {
     pen.at(AREA.x + Math.sin(a) * r * 1.1, low - 1, Math.cos(a) * r, () => pen.lathe([[w, 0], [w * 0.86, w * 0.5], [w * 0.4, w * 0.85], [0.01, w * 0.95]], 7, false), rnd() * 6);
     if (i % 40 === 0) yield;
   }
-  // Chimneys down there, far below whoever stands on top
-  for (let i = 0; i < 9; i++) { const a = i * 0.7 + rnd() * 0.3, r = between(rnd, 135, 190), w = between(rnd, 2.5, 4), h = between(rnd, 22, 50); pen.at(AREA.x + Math.sin(a) * r, low, Math.cos(a) * r, () => { pen.ink('main', -0.3); pen.lathe([[w, 0], [w * 0.7, h]], 10); pen.ink('accent', 0.4); pen.lathe([[w * 0.8, h * 0.8], [w * 0.76, h * 0.9]], 10, false); }); }
-  yield;
+  yield* town(pen, low, rnd);
   for (const [r, h, v] of [[225, 11, -0.24], [290, 23, -0.06], [360, 40, 0.1]]) for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + rnd() * 0.1, l = (r * Math.PI * 2) / 26, line: V2[] = [[l * 0.62, -3], [-l * 0.62, -3]];
     for (let k = 0; k <= 7; k++) line.push([-l * 0.62 + (l * 1.24 * k) / 7, h * (0.35 + 0.65 * Math.sin((k / 7) * Math.PI)) * between(rnd, 0.7, 1.15)]);

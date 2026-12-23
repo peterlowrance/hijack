@@ -3,9 +3,11 @@ import { inkCrackMaterial, inkMaterial, inkScreenMaterial, type InkMaterialOptio
 import { insetPoly, rect } from '../titan/pen';
 import { arc, COCKPITS, windowShape, type CockpitId, type CockpitStyle } from './cockpit-styles';
 import { crackGeometry, crackPane } from './cracks';
+import type { Edge } from './dress';
 import { MuzzleFlash } from './flash';
 import { Rig, roundedPoly, Sketch, Spring, type HandPen, type V3 } from './rig';
 import { TitanArm } from './titan-arm';
+import type { Worn } from './worn';
 
 /** What the cockpit shows. Plain data, read every frame. */
 export interface CockpitInput {
@@ -370,6 +372,24 @@ export class Cockpit {
     this.interiors.forEach((i) => (i.root.visible = i.outside.visible = true));
     this.now = null;
   }
+
+  /** What your upgrades for titan weapons do to the arms of every titan. */
+  wear(worn: readonly Worn[]): void {
+    this.interiors.forEach((i) => { i.arms.L?.wear(worn[0]); i.arms.R?.wear(worn[0]); });
+  }
+
+  /** The weapons outside the glass that upgrades grow on. */
+  barrels(): readonly Edge[] {
+    const { edges, now } = this;
+    edges.length = 0;
+    if (now) {
+      const { L, R } = now.arms, at = now.outside.position, r = R?.barrel(at), l = L?.barrel(at);
+      if (r) edges.push(r);
+      if (l) edges.push(l);
+    }
+    return edges;
+  }
+  private readonly edges: Edge[] = [];
 
   get style(): CockpitStyle {
     return COCKPITS[this.now?.id ?? 'minigun'];

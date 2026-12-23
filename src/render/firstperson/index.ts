@@ -2,13 +2,17 @@ import * as THREE from 'three';
 import type { InkFront } from '../ink';
 import { Cockpit, type CockpitInput } from './cockpit';
 import { COCKPITS, type CockpitId } from './cockpit-styles';
+import { Dress } from './dress';
 import { Hands, type HandsInput } from './hands';
 import { UNITS_PER_METRE } from './rig';
+import type { Worn } from './worn';
 
 export type { CockpitInput, HandsInput };
 export { COCKPITS, type CockpitId, type CockpitStyle } from './cockpit-styles';
 export { GUN_IDS, type GunId } from './weapons';
 export { gunModel } from './hands';
+export { BLAZE } from './dress';
+export { inTurn, wornOn, type Worn } from './worn';
 
 const HAND_KEY = new THREE.Vector3(-0.45, 0.8, 0.45);
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -21,6 +25,10 @@ const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
 export class FirstPerson {
   readonly hands = new Hands();
   readonly cockpit = new Cockpit();
+  /** What the upgrades grow on whichever weapon is showing. */
+  readonly dress = new Dress();
+  /** The elements on that weapon. */
+  worn: readonly Worn[] = [];
   readonly front: InkFront;
   private readonly scene = new THREE.Scene();
   /** Its own lens, so a wide field of view does not stretch the gun. */
@@ -29,7 +37,7 @@ export class FirstPerson {
   private readonly flare = new THREE.PointLight(0xff8a3a, 0, 0, 1.4);
 
   constructor() {
-    this.scene.add(this.hands.root, this.cockpit.root, this.key, this.key.target, this.flare);
+    this.scene.add(this.hands.root, this.cockpit.root, this.dress.group, this.key, this.key.target, this.flare);
     this.front = { scene: this.scene, camera: this.camera, unitsPerMetre: UNITS_PER_METRE };
     this.cockpit.root.visible = false;
   }
@@ -42,6 +50,7 @@ export class FirstPerson {
     for (const id of Object.keys(COCKPITS) as CockpitId[]) this.cockpit.prepare(id);
     this.cockpit.reveal();
     this.hands.reveal();
+    this.dress.reveal();
   }
 
   /**
@@ -71,6 +80,7 @@ export class FirstPerson {
       this.key.position.copy(HAND_KEY).multiplyScalar(1.3).add(_v);
       flash = this.hands.flash;
     }
+    this.dress.update(dt, this.worn, seated ? this.cockpit.barrels() : this.hands.barrels());
     // One lamp does every job: muzzle flashes win, then the blast below an eject, then alarms
     if (flash.heat > 0) {
       this.flare.color.copy(flash.color);
@@ -110,5 +120,6 @@ export class FirstPerson {
   dispose(): void {
     this.hands.dispose();
     this.cockpit.dispose();
+    this.dress.dispose();
   }
 }

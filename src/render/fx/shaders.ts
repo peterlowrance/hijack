@@ -110,6 +110,12 @@ void fxRoom(float more) {
   float far = length(vView);
   if (far < uRoom.y * more && !fxDots(gl_FragCoord.xy, smoothstep(uRoom.x * more, uRoom.y * more, far) * 1.25)) discard;
 }
+// Fire is white hot in the middle and has an ink contour, or it would drown in orange sand. Only what enemies
+// throw is a plainer red, FX_COLORS.enemyFire, and stays without the white.
+bool fxHot() { return vColor.g > 0.35; }
+// Between the colour and white: yellow for fire and sparks, paler for everything cold.
+vec3 fxWarm(float k) { return mix(vColor, vColor.r > vColor.b * 1.2 ? vec3(1.0, 0.88, 0.33) : vec3(1.0), k); }
+vec3 fxDeep() { return vColor.r > vColor.b * 1.2 ? vColor * vec3(0.62, 0.22, 0.2) : vColor * 0.42; }
 void fxPrint(vec3 col, float cls, vec2 n) {
   float fog = clamp((length(vView) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0) * uFog.z;
   if (cls < 0.9) col = mix(col, uFogColor, fog);
@@ -218,7 +224,7 @@ void main() {
     // It empties from the middle, so the points seem to fly outwards.
     if (d < 0.8 * smoothstep(0.45, 1.0, vT)) discard;
     float core = fxStar(a, vExtra, vSeed, 0.3, 0.3) * grow * mix(0.72, 0.4, vT);
-    if (d > 0.87) { fxPrint(mix(vColor * vec3(0.8, 0.28, 0.2), uInk, 0.35), RIM); return; }
+    if (d > 0.87) { fxPrint(mix(fxDeep(), uInk, 0.7), RIM); return; }
     fxPrint(r < core ? CREAM : vColor, GLOW);
 
   } else if (vKind == SPRITE_SMOKE) {
@@ -238,11 +244,11 @@ void main() {
     if (d > 0.0) discard;
     if (vT > 0.62 && !fxDots(px, 1.2 - (vT - 0.62) * 3.2)) discard;
     float heat = 1.05 - vT * 1.75 + 0.55 * (dot(n, normalize(vec3(-p.x, 0.45 - p.y, 0.55))) - 0.45);
-    vec3 hot = mix(vColor, vec3(1.0, 0.86, 0.36), 0.75);
-    if (heat > 0.72) fxPrint(CREAM, GLOW);
-    else if (heat > 0.42) fxPrint(hot, GLOW);
+    if (d > -0.055) fxPrint(uInk, RIM);
+    else if (heat > 0.72) fxPrint(fxHot() ? CREAM : fxWarm(0.45), GLOW);
+    else if (heat > 0.42) fxPrint(fxHot() ? fxWarm(0.75) : vColor, GLOW);
     else if (heat > 0.05) fxPrint(vColor, GLOW);
-    else if (heat > -0.28) fxPrint(vColor * vec3(0.62, 0.22, 0.2), FLAT_PRINT);
+    else if (heat > -0.28) fxPrint(fxDeep(), FLAT_PRINT);
     else fxPrint(uInk, FLAT_PRINT);
 
   } else if (vKind == SPRITE_LICK) {
@@ -259,9 +265,10 @@ void main() {
     float wide = 0.92 * pow(y + 0.015, 0.36) * pow(1.0 - y, 0.85) + 0.1 * sin(y * 13.0 - t * 1.6) * y * (1.0 - y) * 3.0;
     float d = abs(p.x - sway) / max(wide * mix(0.6, 1.0, wane), 0.01);
     if (d > 1.0) discard;
-    float inside = d + y * 0.55 + phase * 0.3;
-    if (d > 0.86 && y > 0.04) fxPrint(vColor * vec3(0.7, 0.2, 0.16), FLAT_PRINT);
-    else fxPrint(inside < 0.55 ? CREAM : inside < 0.8 ? mix(vColor, vec3(1.0, 0.88, 0.3), 0.8) : vColor, GLOW);
+    float inside = d + y * 0.5 + phase * 0.2;
+    if (d > 0.8 && y > 0.04) fxPrint(uInk, RIM);
+    else if (fxHot()) fxPrint(inside < 0.68 ? CREAM : inside < 0.92 ? fxWarm(0.8) : vColor, GLOW);
+    else fxPrint(inside < 0.6 ? fxWarm(0.45) : vColor, GLOW);
 
   } else if (vKind == SPRITE_BOLT) {
     // Redrawn twelve times a second, like hand animation.
@@ -350,7 +357,7 @@ vec3 at(float u) {
 float profile(float u) {
   if (vKind == RIBBON_TRACER) return u < 0.93 ? pow(u / 0.93, 0.8) : (1.0 - u) / 0.07;
   if (vKind == RIBBON_SPARK) return (u < 0.86 ? u / 0.86 : (1.0 - u) / 0.14) * (1.0 - vT * 0.7);
-  if (vKind == RIBBON_BOLT) return (0.45 + 0.55 * fxHash(u * 14.0 + floor(vAge * 18.0))) * (1.0 - vT * vT) * min(1.0, (1.0 - u) * 7.0 + 0.1);
+  if (vKind == RIBBON_BOLT) return (0.6 + 0.4 * fxHash(u * 14.0 + floor(vAge * 18.0))) * (1.0 - vT * vT) * min(1.0, (1.0 - u) * 7.0 + 0.1);
   if (vKind == RIBBON_TRAIL) return (1.0 - u) * (1.0 - vT * vT);
   if (vKind == RIBBON_STREAK) return sin(3.14159 * u);
   if (vKind == RIBBON_BEAM) return (1.0 - vT) * (1.0 - vT) * min(1.0, u * 14.0 + 0.3);
@@ -364,6 +371,11 @@ void main() {
   vLen = max(length(run), 0.01);
   vec3 dir = run / vLen;
   e1 = normalize(cross(dir, abs(dir.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0)));
+  // Lightning zigzags across the view, not towards it, where nobody would see it.
+  if (vKind == RIBBON_BOLT) {
+    vec3 across = cross(dir, cameraPosition - (a0.xyz + a1.xyz) * 0.5);
+    if (length(across) > 1e-3) e1 = normalize(across);
+  }
   e2 = cross(dir, e1);
 
   float u = position.x;
@@ -417,7 +429,7 @@ void main() {
   if (vKind == RIBBON_TRAIL) {
     float notch = abs(fract(metres * 1.3 - uTime * 11.0 + step(0.0, vUV.y) * 0.5) - 0.5) * 2.0;
     if (v > 1.0 - notch * 0.5 * u) discard;
-    fxPrint(v + u * 0.7 < 0.55 ? CREAM : v < 0.62 ? mix(vColor, vec3(1.0, 0.85, 0.3), 0.6) : vColor, GLOW);
+    fxPrint(v + u * 0.7 < 0.55 ? CREAM : v < 0.62 ? fxWarm(0.6) : vColor, GLOW);
     return;
   }
   if (v > rim) { fxPrint(uInk, RIM); return; }
@@ -518,9 +530,9 @@ void main() {
     if (burning) {
       float n = fxNoise(vWorld.xz * 1.5 + vec2(uTime * 0.7, vSeed * 30.0)) * 0.65 + fxNoise(vWorld.xz * 3.4 - vec2(0.0, uTime * 1.1)) * 0.35;
       float hot = n + smoothstep(0.55, 1.0, d) * 0.12;
-      if (abs(hot - 0.52) < 0.045) { lit(hot > 0.52 ? vColor : mix(vColor, vec3(1.0, 0.9, 0.4), 0.8)); return; }
+      if (abs(hot - 0.52) < 0.045) { lit(hot > 0.52 ? vColor : (fxHot() ? CREAM : fxWarm(0.4))); return; }
       if (d > 0.86) { lit(vColor); return; }
-      if (d > 0.76) { ink(vColor * vec3(0.7, 0.2, 0.16)); return; }
+      if (d > 0.76) { ink(uInk); return; }
     }
     float cover = (1.0 - smoothstep(0.42, 1.0, d)) * 1.5 + (drag - 0.5) * 0.7;
     if (cover < 1.0) {
@@ -595,8 +607,8 @@ void main() {
     float outer = R * (0.72 + 0.28 * h * pow(1.0 - f, 0.7)), inner = R * mix(0.25, 0.85, vT);
     if (r > outer || r < inner) discard;
     float d = (r - inner) / max(outer - inner, 0.01);
-    if (d > 0.9) ink(vColor * vec3(0.7, 0.2, 0.16));
-    else lit(d > 0.45 ? vColor : mix(vColor, vec3(1.0, 0.9, 0.4), 0.8));
+    if (d > 0.9) ink(uInk);
+    else lit(d > 0.45 ? vColor : (fxHot() ? CREAM : fxWarm(0.4)));
   }
 }`;
 

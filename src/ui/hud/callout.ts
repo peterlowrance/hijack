@@ -3,6 +3,7 @@
 import type { Vec } from '../../game/core/vec';
 import { h, live, play } from '../dom';
 import { icon } from '../icons';
+import type { HudData } from './data';
 import { toScreen, type Spot, type ViewMatrix } from './marks';
 
 export interface Call { id: string; word: string; count: number | null; size: 1 | 2 | 3 | 4; rip: boolean }
@@ -15,15 +16,28 @@ const CROSSES = 4, FLIGHTS = 3;
 /** Where the health box has its cross. */
 const HOME = 'translate(3.7rem, calc(100vh - 3.9rem))';
 
+/** Half the height of the biggest word, how far right one reaches, and where it may stand, best place first: in shares of the screen. */
+const WORD = { h: 0.085, w: 0.36, at: [0.34, 0.45, 0.23] };
+/** Whether neither a plate, a marker nor the bar of a boss is there. */
+const free = ({ titans, markers, boss }: HudData, y: number): boolean =>
+  !(boss && y < 0.3) && !titans.some((t) => !t.roof && !t.star && t.x - (t.faced ? 0.16 : 0.07) < WORD.w && y + WORD.h > t.y - (!t.faced ? 0.04 : t.doom === null ? 0.12 : 0.16) && y - WORD.h < t.y)
+  && !markers.some((m) => m.x < WORD.w && y + WORD.h > m.y - 0.04 && y - WORD.h < m.y + 0.07);
+
 export function callouts() {
   const word = live(h('span')), count = live(h('i.callout-count')), slab = h('strong.callout-in', word.el, count.el);
   const words = live(h('div.callout.off', slab)), el = h('div.callouts', words.el);
   const flights = Array.from({ length: FLIGHTS }, () => Array.from({ length: CROSSES }, () => icon('heal', 'gift'))), sum = h('b.gift-sum');
   el.append(...flights.flat(), sum);
   const spot: Spot = { x: 0, y: 0, edge: false, angle: 0 };
-  let now: Call | null = null, since = 0, next = 0, total = 0, addedAt = -1e9;
+  let now: Call | null = null, since = 0, next = 0, total = 0, addedAt = -1e9, down: number = WORD.at[0];
   return {
     el,
+    /** While a word is up it makes way for whatever comes to stand where it is. */
+    update(d: HudData): void {
+      if (!now || performance.now() / 1000 - since > STAYS[now.size] || free(d, down)) return;
+      down = WORD.at.find((y) => free(d, y)) ?? down;
+      words.set('--at', `${down * 100}%`);
+    },
     call(c: Call): void {
       const at = performance.now() / 1000, up = now !== null && at - since < STAYS[now.size], again = up && now.id === c.id;
       if (up && !again && c.size < now.size && at - since < HOLDS) return;
@@ -31,11 +45,12 @@ export function callouts() {
       since = at;
       word.text(c.word);
       count.show(c.count !== null).text(c.count === null ? '' : `×${c.count}`);
+      if (!again) words.set('--at', `${(down = WORD.at[0]) * 100}%`);
       words.show(true).flag('rip', c.rip).set('--size', 0.5 + c.size * 0.17);
       const ms = STAYS[c.size] * 1000, slam = 130 / ms, lean = c.size > 2 ? -5 : -3;
       play(slab, [
         // Counting up only bumps the word; a new one comes down like a stamp.
-        { transform: again ? 'scale(1.25)' : `scale(${1.5 + c.size * 0.35}) rotate(${lean * 3}deg)`, opacity: again ? 1 : 0 },
+        { transform: again ? 'scale(1.25)' : `scale(${1.4 + c.size * 0.2}) rotate(${lean * 3}deg)`, opacity: again ? 1 : 0 },
         { transform: `scale(.94) rotate(${lean}deg)`, opacity: 1, offset: slam },
         { transform: `scale(1) rotate(${lean}deg)`, opacity: 1, offset: slam * 1.8 },
         { transform: `scale(1) rotate(${lean}deg)`, opacity: 1, offset: 0.84 },

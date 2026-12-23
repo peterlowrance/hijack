@@ -17,7 +17,7 @@ export const UNDER_BOSS: Room = { ...OPEN, top: 0.24 }, UNDER_ORDER: Room = { ..
 export const GLASS: Room = { left: 0.25, right: 0.76, top: 0.2, bottom: 0.6 };
 
 /** For the big LOOK arrow: under what is shouted, over the prompt. */
-export const LOOKS: Room = { left: 0.13, right: 0.87, top: 0.44, bottom: 0.53 }, LOOKS_IN_TITAN: Room = { left: 0.31, right: 0.7, top: 0.36, bottom: 0.54 };
+export const LOOKS: Room = { left: 0.13, right: 0.87, top: 0.44, bottom: 0.49 }, LOOKS_IN_TITAN: Room = { left: 0.31, right: 0.7, top: 0.36, bottom: 0.49 };
 /** What lies in here is in view, and how far the arrow keeps from it. */
 const VIEW: Room = { left: 0.08, right: 0.92, top: 0.05, bottom: 0.92 }, HANGS = 0.14;
 
@@ -66,6 +66,28 @@ export function pointAt(m: ViewMatrix, at: Vec, aspect: number, out: Spot, room:
   out.x = turn > 0 ? right : left; out.y = (top + bottom) / 2;
   out.angle = (turn * Math.PI) / 2;
   return out;
+}
+
+/** Half the arrow with its word, in shares of the screen. */
+const ARROW = { w: 0.085, h: 0.1 };
+/** How much of the screen a body with its arms takes up, or false when it is behind you. */
+export function spanOf(m: ViewMatrix, yaw: number, { pos, radius, height }: { pos: Vec; radius: number; height: number }, out: Room): boolean {
+  const x = Math.cos(yaw) * radius, z = -Math.sin(yaw) * radius, w = m[3] * pos.x + m[7] * pos.y + m[11] * pos.z + m[15];
+  if (w < radius) return false;
+  const across = (k: number): number => (m[0] * (pos.x + x * k) + m[4] * pos.y + m[8] * (pos.z + z * k) + m[12]) / w / 2 + 0.5;
+  const down = (y: number): number => 0.5 - (m[1] * pos.x + m[5] * y + m[9] * pos.z + m[13]) / w / 2;
+  out.left = across(-1.5); out.right = across(1.5); out.top = down(pos.y + height); out.bottom = down(pos.y);
+  return true;
+}
+/** Moves the big arrow off a body it would cover, to the side its place is on if there is room, and turns it so that it still points there. */
+export function beside(out: Spot, { left, right, top, bottom }: Room, m: ViewMatrix, at: Vec, aspect: number, room: Room): void {
+  if (out.x + ARROW.w <= left || out.x - ARROW.w >= right || out.y + ARROW.h <= top || out.y - ARROW.h >= bottom) return;
+  const l = left - ARROW.w, r = right + ARROW.w, x = out.x * 2 > left + right ? (r <= room.right ? r : l) : l >= room.left ? l : r;
+  if (x < room.left || x > room.right) return;
+  out.x = x;
+  if (out.edge) return;
+  const w = m[3] * at.x + m[7] * at.y + m[11] * at.z + m[15], sx = (m[0] * at.x + m[4] * at.y + m[8] * at.z + m[12]) / w / 2 + 0.5, sy = 0.5 - (m[1] * at.x + m[5] * at.y + m[9] * at.z + m[13]) / w / 2;
+  out.angle = Math.atan2((sx - x) * aspect, out.y - sy);
 }
 
 /** Where something hangs that has to be read: a sign over a door. Unlike a marker it never jumps. It stops at the rim it leaves by,

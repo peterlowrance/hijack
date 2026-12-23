@@ -44,8 +44,8 @@ export function titanWidget(): Widget {
 }
 
 export function goalWidget(): Widget {
-  const el = h('div.goal.slab.cut-d', icon('steal', 'goal-icon'), h('div', h('strong', 'Goal: hack a titan'), h('span', 'Shoot it until it is stunned, grapple on, rip the hatch off'))), root = live(el);
-  return { el, update(d) { root.show(d.goal); } };
+  const what = live(h('strong')), el = h('div.goal.slab.cut-d', icon('hatch', 'goal-icon'), h('div', what.el, h('span', 'Shoot it until it is stunned, grapple on, rip the hatch off'))), root = live(el);
+  return { el, update({ goal }) { root.show(!!goal); if (goal) what.text(goal === 'here' ? 'Goal: hack a titan' : 'Titan incoming. Hack it!'); } };
 }
 
 /** One small line that never leaves while there is something to do: what ends the room, or what to run for, and how far along that is. */

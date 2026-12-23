@@ -1,12 +1,14 @@
-import type { Finisher } from '../../game/core/vocab';
+import type { Element, Finisher } from '../../game/core/vocab';
 import * as THREE from 'three';
-import { inkMaterial, setInkColor, type InkRampColors } from '../ink';
+import { inkMaterial, type InkRampColors } from '../ink';
 import { COCKPITS } from './cockpit-styles';
+import { BLAZE, lightStrip, Tint, type Edge } from './dress';
 import { EjectView } from './eject';
 import { MuzzleFlash } from './flash';
 import { Rig, Sketch, Spring, UNITS_PER_METRE, type HandPen, type V3 } from './rig';
 import { GUNS, track, type Grasp, type GunId, type GunMotion } from './weapons';
 import { mirrorPoly, rect } from '../titan/pen';
+import type { Worn } from './worn';
 
 /** What the hands need to know each frame. Plain data; the simulation's own types stay outside. */
 export interface HandsInput {
@@ -299,6 +301,7 @@ const FISTS: Record<Finisher | 'jab', { L: Fist; R?: Fist }> = {
     R: { path: [[0, 3, -2.4, -3.8], [0.28, 1.5, -0.3, -7.2], [0.46, 1.7, -0.3, -6.6], [0.6, 5.8, 0.7, -5.4], [1, 4.4, -4.4, -3.6]], fingers: [-0.25, 0.45, -1], palm: [-1, -0.1, -0.1], opens: [0.24, 0.8] },
   },
 };
+const NONE: readonly Edge[] = [];
 const isEject = (m: HandsInput['move']) => m === 'launch' || m === 'apex' || m === 'dive';
 // Darker than the scenery, so only the edges that catch the sun print light
 const GLOVE = { all: LOOK, armour: { value: -0.12, patch: 0.2 }, armourDark: { value: -0.14 }, frame: { value: -0.12 } };
@@ -314,6 +317,10 @@ export class Hands {
   /** Where both hands hold what they are tearing off. */
   private readonly held = new THREE.Object3D();
   private readonly guns = new Map<GunId, Rig>();
+  /** What shows through the gaps of the guns. */
+  private readonly tints: Tint[] = [];
+  private readonly edge: Edge = { from: new THREE.Vector3(), to: new THREE.Vector3(), thick: 0 };
+  private readonly edges: readonly Edge[] = [this.edge];
   private readonly right: Arm;
   private readonly left: Arm;
   private readonly cable: THREE.Mesh;
@@ -323,7 +330,6 @@ export class Hands {
   private stowed = false;
   private lastMove: HandsInput['move'] = 'stand';
   private lastGun: GunId | null = null;
-  private accent: THREE.ColorRepresentation = 0x202020;
   private load: THREE.Object3D | null = null;
   private gun: GunId | null = null;
   /** 1 = gun up, 0 = below the screen. */
@@ -357,6 +363,7 @@ export class Hands {
       rig.root.visible = false;
       rig.root.rotation.order = 'YXZ';
       this.guns.set(id, rig);
+      this.tints.push(new Tint(rig.materials.get('frame')));
       this.root.add(rig.root);
     }
     this.root.add(this.held);
@@ -365,7 +372,7 @@ export class Hands {
     this.cable.frustumCulled = false;
     this.cable.visible = false;
     this.root.add(this.cable, this.flash.root, this.eject.root);
-    this.setAccent(null);
+    this.wear([], null);
   }
 
   /** Shows everything until the next update, for loading. */
@@ -383,11 +390,23 @@ export class Hands {
     this.eject.paint(colors);
   }
 
-  /** Colour of the light strip on every gun: the element of the gun boon, or null for off. */
-  setAccent(color: THREE.ColorRepresentation | null): void {
-    this.accent = color ?? 0x1a1a1a;
-    this.guns.forEach((g) => setInkColor(g.materials.get('glow'), this.accent));
-    this.flash.setColor(color ?? 0xff8a3a);
+  /** What your gun upgrades do to every gun: the strongest element glows through it, the other lights the strip. `now` colours the flash. */
+  wear(worn: readonly Worn[], now: Element | null): void {
+    const first = worn[0]?.element ?? null, second = worn[1]?.element ?? first;
+    for (const t of this.tints) t.set(worn[0]);
+    this.guns.forEach((g) => lightStrip(g.materials.get('glow'), second));
+    this.flash.setColor(now ? BLAZE[now] : 0xff8a3a);
+  }
+
+  /** The barrel in your hand, or nothing. */
+  barrels(): readonly Edge[] {
+    const rig = this.gun && this.guns.get(this.gun);
+    if (!rig?.root.visible) return NONE;
+    const { from, to, thick } = GUNS[this.gun].barrel, { edge } = this;
+    edge.from.set(...from).applyMatrix4(rig.root.matrix);
+    edge.to.set(...to).applyMatrix4(rig.root.matrix);
+    edge.thick = thick;
+    return this.edges;
   }
 
   /** One shot. `strength` scales the kick, for example with a bow's charge. */

@@ -100,7 +100,7 @@ export const STYLE: Record<BossId, Style> = {
   distiller: { prefer: [18, 32], circle: 0.55, hover: 0, burst: 0.4, track: 1.4, stomp: 9, wreck: DISTILLER },
   // Never still and never on the ground, until something breaks.
   stormcaller: { prefer: [16, 28], circle: 1, hover: 6, burst: 1.1, track: 2, stomp: 8, wreck: STORMCALLER },
-  // Walks by itself in colossus.ts; only its aim comes from here.
+  // Walks, falls and lies as a wreck by itself in colossus.ts; only its aim comes from here.
   colossus: {
     // Slim, so you can run between its legs. What stops shots is the plates in its def.
     shape: { radius: 4.5, height: 19, eye: 17, step: 3, mass: 2000 },

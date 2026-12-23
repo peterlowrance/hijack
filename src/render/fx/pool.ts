@@ -3,6 +3,7 @@ import * as THREE from 'three';
 /** Floats per instance: five vec4 attributes a0..a4. */
 export const STRIDE = 20;
 
+interface Point { readonly x: number; readonly y: number; readonly z: number }
 interface Region { first: number; size: number; next: number; lo: number; hi: number }
 
 /**
@@ -59,6 +60,26 @@ export class Pool {
     this.data[at + 3] = birth;
     this.data[at + 7] = life;
     return at;
+  }
+
+  /** Where an entry is, its velocity or end point, colour and kind. A colour below 0 prints in the biome's inks. */
+  fill(i: number, at: Point, v: Point, color: number, kind: number): void {
+    const d = this.data;
+    d[i] = at.x; d[i + 1] = at.y; d[i + 2] = at.z;
+    d[i + 4] = v.x; d[i + 5] = v.y; d[i + 6] = v.z;
+    if (color < 0) d[i + 12] = color;
+    else {
+      d[i + 12] = ((color >> 16) & 255) / 255;
+      d[i + 13] = ((color >> 8) & 255) / 255;
+      d[i + 14] = (color & 255) / 255;
+    }
+    d[i + 15] = kind;
+  }
+  /** The numbers every family reads its own way: a2 without the seed, the seed, then a4. See shaders.ts. */
+  rest(i: number, a: number, b: number, c: number, seed: number, e: number, f: number, g: number, h: number): void {
+    const d = this.data;
+    d[i + 8] = a; d[i + 9] = b; d[i + 10] = c; d[i + 11] = seed;
+    d[i + 16] = e; d[i + 17] = f; d[i + 18] = g; d[i + 19] = h;
   }
 
   /** Starts a region from its first entry again. */

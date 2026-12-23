@@ -54,10 +54,11 @@ describe('scenarios', () => {
   it('clear leads straight to the cards, to the wreck of a boss, and to the end of the run', () => {
     expect(open('?scenario=clear', 400).game.phase).toBe('cards');
     expect(open('?scenario=clear&room=3', 200).game.phase).toBe('wreck');
-    const { game } = open('?scenario=clear&room=15', 400);
-    expect(game.phase).toBe('cards');
-    game.choose(0);
-    expect(game.results?.won).toBe(true);
+    const { game, w } = open('?scenario=clear&room=15', 400), boss = w.actors.find((a) => a.boss);
+    expect(game.phase).toBe('wreck');
+    expect(boss.boss.wreck).toHaveLength(3);
+    game.quit();
+    expect(game.results, 'whoever leaves from its wreck has still won').toMatchObject({ won: true, quit: false });
   });
 
   it('says what is wrong with an id that does not exist', () => {

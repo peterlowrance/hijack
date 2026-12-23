@@ -104,8 +104,10 @@ export function changes(card: Pick<Card, 'text' | 'now'>): Piece[] {
   const pieces: Piece[] = [];
   next.forEach((word, i) => {
     const last = pieces[pieces.length - 1];
-    if (word === now[i] && last && last.was === null) last.text += ` ${word}`;
-    else if (word === now[i]) pieces.push({ text: word, was: null, tail: '' });
+    // "1 second" becoming "2 seconds" is one change, not two.
+    const same = word === now[i] || !/\d/.test(word);
+    if (same && last && last.was === null) last.text += ` ${word}`;
+    else if (same) pieces.push({ text: word, was: null, tail: '' });
     else {
       const [, text, tail] = word.match(/^(.*?)([.,:;)]*)$/);
       pieces.push({ text, was: now[i].replace(/[.,:;)]+$/, ''), tail });
