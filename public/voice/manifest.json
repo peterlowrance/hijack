@@ -1130,16 +1130,6 @@
    "seconds": 5,
    "bytes": 98685
   },
-  "sprint-boss-icebreaker-cinder": {
-   "text": "Swing over that hole with your grapple, dear! The Icebreaker's coming through!",
-   "seconds": 4.9,
-   "bytes": 109348
-  },
-  "sprint-fell-cinder": {
-   "text": "Whoops, down you went! We've pulled you back up. Keep running.",
-   "seconds": 4.93,
-   "bytes": 110689
-  },
   "sprint-end-shipyard-redline": {
    "text": "You made it to the front! Through that gate, the Icebreaker's waiting! No rest!",
    "seconds": 5.2,
@@ -1480,11 +1470,6 @@
    "seconds": 5.1,
    "bytes": 172245
   },
-  "change-tankfarm-cinder": {
-   "text": "The big tank is bursting! Acid everywhere! Use the bridges!",
-   "seconds": 5,
-   "bytes": 110435
-  },
   "change-rooftops-static": {
    "text": "That airship is crashing! Get clear, then run right across it!",
    "seconds": 5.2,
@@ -1500,11 +1485,6 @@
    "seconds": 5.1,
    "bytes": 173406
   },
-  "change-expressway-cinder": {
-   "text": "The road is falling, dear! Jump the gap, and don't look down!",
-   "seconds": 5.1,
-   "bytes": 113822
-  },
   "change-hand-lodestone": {
    "text": "The hand is closing! Climb its fingers, and keep yours out!",
    "seconds": 5.1,
@@ -1519,6 +1499,701 @@
    "text": "A whole titan is under that sand! Climb it! I'm selling it!",
    "seconds": 5.1,
    "bytes": 104820
+  },
+  "chapter-02-0-cinder": {
+   "text": "Whenever you die, dear, we load a backup of you into a new body.",
+   "seconds": 5,
+   "bytes": 120972
+  },
+  "change-canyon-redline": {
+   "text": "Look up! The Colossus is stepping over! Then race through its footprint!",
+   "seconds": 5,
+   "bytes": 174043
+  },
+  "chapter-02-1-whiteout": {
+   "text": "The copy is from before the mission. That is why your upgrades are gone.",
+   "seconds": 5,
+   "bytes": 103236
+  },
+  "chapter-02-2-lodestone": {
+   "text": "New bodies cost money. I'm keeping every receipt.",
+   "seconds": 5.2,
+   "bytes": 110866
+  },
+  "chapter-03-0-whiteout": {
+   "text": "Every titan you wreck is back the next day. Killswitch keeps a backup.",
+   "seconds": 5,
+   "bytes": 100145
+  },
+  "chapter-03-1-redline": {
+   "text": "A spare copy! Same trick we use on you! We break it, they load it!",
+   "seconds": 5.2,
+   "bytes": 178838
+  },
+  "chapter-03-2-static": {
+   "text": "Then we keep breaking things until we find that backup! Great radio!",
+   "seconds": 5.2,
+   "bytes": 160695
+  },
+  "chapter-04-0-static": {
+   "text": "How did Killswitch get into every titan? Somebody gave them the master password!",
+   "seconds": 5.2,
+   "bytes": 147761
+  },
+  "chapter-04-1-whiteout": {
+   "text": "Only five people knew it. All five are on this radio.",
+   "seconds": 4.3,
+   "bytes": 90555
+  },
+  "chapter-05-0-static": {
+   "text": "Somebody gave Killswitch the titan password. Cinder, do you ever lock your door?",
+   "seconds": 5,
+   "bytes": 149541
+  },
+  "chapter-05-1-cinder": {
+   "text": "Never in my life. How would the cat get in?",
+   "seconds": 4.4,
+   "bytes": 104034
+  },
+  "chapter-04-2-cinder": {
+   "text": "Oh dear. That's us, isn't it?",
+   "seconds": 2.88,
+   "bytes": 56737
+  },
+  "chapter-05-2-static": {
+   "text": "Folks, we have our first suspect!",
+   "seconds": 5,
+   "bytes": 164927
+  },
+  "chapter-06-1-cinder": {
+   "text": "That was me, dear. The cat likes an evening walk.",
+   "seconds": 4.9,
+   "bytes": 105080
+  },
+  "chapter-06-0-whiteout": {
+   "text": "Somebody helped Killswitch break in. The refinery's back door was open that night.",
+   "seconds": 5.2,
+   "bytes": 113499
+  },
+  "chapter-06-2-redline": {
+   "text": "I checked! The only footprints are the cat's! Cinder didn't do it!",
+   "seconds": 5.1,
+   "bytes": 166286
+  },
+  "chapter-07-0-lodestone": {
+   "text": "Redline, somebody gave Killswitch the titan password. Where were you that night?",
+   "seconds": 5.2,
+   "bytes": 106544
+  },
+  "chapter-07-1-redline": {
+   "text": "Sorry, bad signal! I'm driving into a tunnel! Got to go, bye!",
+   "seconds": 4.93,
+   "bytes": 163628
+  },
+  "chapter-08-0-redline": {
+   "text": "Fine! I never gave Killswitch the password! My secret is, I crashed the Stormcaller!",
+   "seconds": 5.1,
+   "bytes": 173214
+  },
+  "chapter-07-2-whiteout": {
+   "text": "She is on a roof. I can see her.",
+   "seconds": 3.7,
+   "bytes": 77879
+  },
+  "chapter-08-1-redline": {
+   "text": "That giant lightning titan! I borrowed it for a race and blamed the wind!",
+   "seconds": 5.2,
+   "bytes": 170916
+  },
+  "chapter-09-0-static": {
+   "text": "Somebody helped Killswitch, and Lodestone sold them a whole box of keys! Explain!",
+   "seconds": 5.1,
+   "bytes": 151718
+  },
+  "chapter-09-1-lodestone": {
+   "text": "I never ask a customer what he wants to open. It would be rude.",
+   "seconds": 5,
+   "bytes": 96309
+  },
+  "chapter-08-2-cinder": {
+   "text": "We all knew, dear. You left your scarf on it.",
+   "seconds": 4.7,
+   "bytes": 100360
+  },
+  "chapter-09-2-whiteout": {
+   "text": "That is exactly what a guilty man would say.",
+   "seconds": 2.82,
+   "bytes": 53580
+  },
+  "chapter-10-0-redline": {
+   "text": "I found the keys Lodestone sold to Killswitch! They're tiny! What do they open?",
+   "seconds": 5.2,
+   "bytes": 175638
+  },
+  "chapter-10-2-cinder": {
+   "text": "You swindled the villains? Oh, well done!",
+   "seconds": 4.1,
+   "bytes": 93884
+  },
+  "chapter-11-0-whiteout": {
+   "text": "I should have mentioned this sooner. I used to work for Killswitch.",
+   "seconds": 5.2,
+   "bytes": 107321
+  },
+  "chapter-11-1-redline": {
+   "text": "The gang we're fighting? And you're telling us now?",
+   "seconds": 5.1,
+   "bytes": 162068
+  },
+  "chapter-11-2-whiteout": {
+   "text": "It was one week. I found out who they were and quit. Unpaid.",
+   "seconds": 5.2,
+   "bytes": 112051
+  },
+  "chapter-11-3-lodestone": {
+   "text": "They never paid you? Those monsters.",
+   "seconds": 4.1,
+   "bytes": 81791
+  },
+  "chapter-12-0-whiteout": {
+   "text": "I just remembered. Killswitch heard the titan password on the radio. On some show.",
+   "seconds": 5.1,
+   "bytes": 115973
+  },
+  "chapter-12-1-redline": {
+   "text": "Static, you're the only one of us with a radio show!",
+   "seconds": 4.1,
+   "bytes": 136431
+  },
+  "chapter-12-2-static": {
+   "text": "I read it out live, as a joke! It was just the word password!",
+   "seconds": 5.1,
+   "bytes": 146045
+  },
+  "chapter-13-0-static": {
+   "text": "I gave Killswitch the password live on air! But I only have one listener!",
+   "seconds": 5.2,
+   "bytes": 159793
+  },
+  "chapter-13-1-redline": {
+   "text": "You had two, Static! The other one was Killswitch!",
+   "seconds": 5,
+   "bytes": 177148
+  },
+  "chapter-14-0-whiteout": {
+   "text": "Static gave Killswitch the password, so we held a vote. He stays.",
+   "seconds": 5.1,
+   "bytes": 106225
+  },
+  "chapter-14-1-static": {
+   "text": "Really? Was it close?",
+   "seconds": 4.8,
+   "bytes": 145794
+  },
+  "chapter-14-2-whiteout": {
+   "text": "Nobody voted against you. Not even me. Do not read that out on air.",
+   "seconds": 5.2,
+   "bytes": 109199
+  },
+  "chapter-15-0-static": {
+   "text": "I let Killswitch in, so I'll put it right! Let's delete their backup!",
+   "seconds": 5.2,
+   "bytes": 153503
+  },
+  "chapter-15-2-static": {
+   "text": "No idea! But beat the Colossus, and I can trace them bringing it back!",
+   "seconds": 5.2,
+   "bytes": 149706
+  },
+  "chapter-15-1-lodestone": {
+   "text": "The spare copy that brings every titan back? Where do they keep it?",
+   "seconds": 5.1,
+   "bytes": 106861
+  },
+  "chapter-16-0-static": {
+   "text": "You beat the Colossus, Killswitch loaded their backup, and I heard the signal!",
+   "seconds": 5.2,
+   "bytes": 156179
+  },
+  "chapter-16-1-redline": {
+   "text": "Where from? Say somewhere far, I want to drive!",
+   "seconds": 4.8,
+   "bytes": 170800
+  },
+  "chapter-16-2-static": {
+   "text": "The Titan Graveyard! The backup is hidden in the Graveyard!",
+   "seconds": 5.2,
+   "bytes": 167222
+  },
+  "chapter-17-0-redline": {
+   "text": "Killswitch's backup is somewhere in the Graveyard! Lodestone, did you check your shop?",
+   "seconds": 5.1,
+   "bytes": 158894
+  },
+  "chapter-16-3-lodestone": {
+   "text": "How odd. That is where I live.",
+   "seconds": 5,
+   "bytes": 104610
+  },
+  "chapter-17-1-lodestone": {
+   "text": "My shop holds nothing but old titan parts. All of them quite dead.",
+   "seconds": 5.2,
+   "bytes": 104152
+  },
+  "chapter-18-0-lodestone": {
+   "text": "I have found Killswitch's backup. It was in my shop. They pay me rent.",
+   "seconds": 5.2,
+   "bytes": 101772
+  },
+  "chapter-18-1-whiteout": {
+   "text": "You never asked what was in the box.",
+   "seconds": 2.08,
+   "bytes": 41431
+  },
+  "chapter-18-2-lodestone": {
+   "text": "They paid double for no questions! I was being professional!",
+   "seconds": 5,
+   "bytes": 102668
+  },
+  "chapter-17-2-cinder": {
+   "text": "What about the big humming one with the green light, dear?",
+   "seconds": 3.4,
+   "bytes": 77558
+  },
+  "chapter-19-0-redline": {
+   "text": "We've got the backup that brings Killswitch's titans back! Can I drive over it?",
+   "seconds": 5.1,
+   "bytes": 164835
+  },
+  "chapter-19-2-lodestone": {
+   "text": "Wait! They've paid until the end of the month!",
+   "seconds": 3.7,
+   "bytes": 76915
+  },
+  "chapter-20-0-cinder": {
+   "text": "We burned Killswitch's backup, dear. It turns out they had another one.",
+   "seconds": 5.1,
+   "bytes": 114036
+  },
+  "chapter-20-1-whiteout": {
+   "text": "Careful people always do. But now they are scared of you.",
+   "seconds": 4.9,
+   "bytes": 103747
+  },
+  "chapter-19-1-cinder": {
+   "text": "Pop it in my furnace, dear. Nothing has ever come back out.",
+   "seconds": 4.6,
+   "bytes": 101090
+  },
+  "chapter-20-2-lodestone": {
+   "text": "So scared, they have offered to pay us if we stop!",
+   "seconds": 4.9,
+   "bytes": 100862
+  },
+  "private-static-1-0-static": {
+   "text": "I used to fix the radios inside titans! At night, I talked into them!",
+   "seconds": 5.2,
+   "bytes": 158285
+  },
+  "chapter-20-3-static": {
+   "text": "Tell them no, live on air! And I've changed our password! It's password two!",
+   "seconds": 5.2,
+   "bytes": 154909
+  },
+  "private-static-2-0-static": {
+   "text": "Nine years on air, every single night! And I have one listener! One!",
+   "seconds": 5.2,
+   "bytes": 158430
+  },
+  "private-static-2-2-static": {
+   "text": "I tried! She says she's happy with what she's got!",
+   "seconds": 5,
+   "bytes": 162468
+  },
+  "private-static-3-0-static": {
+   "text": "My one listener wrote to me! She said, turn it down, I live upstairs!",
+   "seconds": 5.13,
+   "bytes": 151062
+  },
+  "private-static-4-0-static": {
+   "text": "Know why I never stop talking? I don't like it when it's quiet.",
+   "seconds": 5.2,
+   "bytes": 154824
+  },
+  "private-static-4-1-cinder": {
+   "text": "Then don't stop. We'd only worry.",
+   "seconds": 3.13,
+   "bytes": 87402
+  },
+  "private-static-5-0-static": {
+   "text": "My one listener moved away. I still say good night to her, every show.",
+   "seconds": 5.2,
+   "bytes": 146273
+  },
+  "private-static-5-1-whiteout": {
+   "text": "I listen now. Every night. Do not make it a big thing.",
+   "seconds": 5,
+   "bytes": 97519
+  },
+  "private-cinder-1-0-cinder": {
+   "text": "My cat is called Biscuit. He sleeps on the warm furnace, like a loaf.",
+   "seconds": 5.1,
+   "bytes": 112038
+  },
+  "private-cinder-2-0-cinder": {
+   "text": "Forty years I looked after one furnace, dear. People ask if I was lonely.",
+   "seconds": 5,
+   "bytes": 108150
+  },
+  "private-cinder-2-1-cinder": {
+   "text": "A fire is good company. You feed it, and it's pleased to see you.",
+   "seconds": 5.1,
+   "bytes": 109407
+  },
+  "private-cinder-3-0-cinder": {
+   "text": "The Distiller is the big titan from my refinery. I call him my boy.",
+   "seconds": 5.1,
+   "bytes": 114313
+  },
+  "private-cinder-3-1-cinder": {
+   "text": "He used to hum when I came in each morning. I hummed back.",
+   "seconds": 4.9,
+   "bytes": 106532
+  },
+  "private-cinder-4-0-cinder": {
+   "text": "When the refinery closed, everybody went home. I stayed and watered the plants.",
+   "seconds": 5.1,
+   "bytes": 125719
+  },
+  "private-cinder-4-2-cinder": {
+   "text": "Yes, dear. I had rather a lot of time.",
+   "seconds": 4,
+   "bytes": 87252
+  },
+  "private-cinder-5-0-cinder": {
+   "text": "I can't watch when you fight the Distiller, dear. I raised that machine.",
+   "seconds": 5,
+   "bytes": 117279
+  },
+  "private-cinder-5-1-cinder": {
+   "text": "But he would hate hurting people. So thank you, for stopping him.",
+   "seconds": 5,
+   "bytes": 114995
+  },
+  "private-cinder-4-1-redline": {
+   "text": "Cinder, the whole place is a jungle now!",
+   "seconds": 4.6,
+   "bytes": 165426
+  },
+  "private-whiteout-1-1-redline": {
+   "text": "Which one? What happened? Tell me!",
+   "seconds": 4.6,
+   "bytes": 164289
+  },
+  "private-whiteout-2-0-whiteout": {
+   "text": "I guarded the shipyard for eleven years. Nothing ever happened. I loved it.",
+   "seconds": 5.1,
+   "bytes": 104295
+  },
+  "private-whiteout-3-1-cinder": {
+   "text": "Oh, you poor thing. What was in it?",
+   "seconds": 4.9,
+   "bytes": 109229
+  },
+  "private-whiteout-3-0-whiteout": {
+   "text": "The only shot I ever missed was at a seagull. It had my sandwich.",
+   "seconds": 5.2,
+   "bytes": 108302
+  },
+  "private-whiteout-4-0-whiteout": {
+   "text": "That seagull I missed came back every day. I started packing two sandwiches.",
+   "seconds": 5.2,
+   "bytes": 110830
+  },
+  "private-whiteout-5-0-whiteout": {
+   "text": "That seagull I said I missed. I never miss. I let him go.",
+   "seconds": 5.2,
+   "bytes": 110521
+  },
+  "private-whiteout-5-1-static": {
+   "text": "That's beautiful! Can I tell my listeners?",
+   "seconds": 3.4,
+   "bytes": 110759
+  },
+  "private-whiteout-5-2-whiteout": {
+   "text": "Certainly not. I have a reputation.",
+   "seconds": 3.73,
+   "bytes": 82378
+  },
+  "private-lodestone-1-0-lodestone": {
+   "text": "Every medal on my chest is real. I should know. I paid for them.",
+   "seconds": 5.2,
+   "bytes": 100664
+  },
+  "private-lodestone-2-0-lodestone": {
+   "text": "People ask why I wear a diving helmet. It was half price.",
+   "seconds": 5,
+   "bytes": 103780
+  },
+  "private-lodestone-3-0-lodestone": {
+   "text": "Everything I own is for sale, except one small medal. Do not ask.",
+   "seconds": 5.2,
+   "bytes": 111328
+  },
+  "private-lodestone-4-0-lodestone": {
+   "text": "Very well. The small medal I never sell is for swimming. I came third.",
+   "seconds": 5.2,
+   "bytes": 111674
+  },
+  "private-lodestone-4-1-redline": {
+   "text": "Third is great! How many were swimming?",
+   "seconds": 5,
+   "bytes": 157927
+  },
+  "private-lodestone-5-0-lodestone": {
+   "text": "When I won that swimming medal, my mother cheered until she lost her voice.",
+   "seconds": 5.1,
+   "bytes": 99823
+  },
+  "private-lodestone-5-1-lodestone": {
+   "text": "I have bought sixty medals since then. Not one of them came with that.",
+   "seconds": 5.2,
+   "bytes": 107895
+  },
+  "private-redline-1-0-redline": {
+   "text": "They banned me from titan racing for speeding! In a race! Who does that?",
+   "seconds": 5.2,
+   "bytes": 177743
+  },
+  "private-redline-2-0-redline": {
+   "text": "Okay, the real reason I got banned? I didn't stop at the finish line!",
+   "seconds": 5.13,
+   "bytes": 179741
+  },
+  "private-redline-2-1-redline": {
+   "text": "I stopped two towns later! They had to post me the trophy!",
+   "seconds": 4.7,
+   "bytes": 165095
+  },
+  "private-redline-3-0-redline": {
+   "text": "I put wheels on my school desk once! I was home before the bell!",
+   "seconds": 5.1,
+   "bytes": 184437
+  },
+  "private-redline-3-2-redline": {
+   "text": "Yes! Corners!",
+   "seconds": 3.07,
+   "bytes": 109917
+  },
+  "private-redline-4-0-redline": {
+   "text": "Can you keep a secret? I'm scared of heights! I raced on rooftops!",
+   "seconds": 5.1,
+   "bytes": 179702
+  },
+  "private-redline-4-1-redline": {
+   "text": "That's why I go so fast! There's no time to look down!",
+   "seconds": 5,
+   "bytes": 179155
+  },
+  "private-redline-3-1-cinder": {
+   "text": "And did you learn anything, dear?",
+   "seconds": 2.2,
+   "bytes": 48898
+  },
+  "private-redline-5-0-redline": {
+   "text": "After my ban, nobody would get in a car with me. Except Cinder.",
+   "seconds": 5.1,
+   "bytes": 177255
+  },
+  "private-redline-5-2-redline": {
+   "text": "And the next day he asked for another lift! So I'm staying with you.",
+   "seconds": 5.1,
+   "bytes": 170493
+  },
+  "private-redline-5-1-cinder": {
+   "text": "I kept my eyes shut the whole way, dear.",
+   "seconds": 4.9,
+   "bytes": 102068
+  },
+  "password-late-cinder": {
+   "text": "Too slow, dear! Climb back on. It's still the same password.",
+   "seconds": 5,
+   "bytes": 113884
+  },
+  "elite-first-static": {
+   "text": "That gold one has a lock. Hang on and type the code!",
+   "seconds": 4.6,
+   "bytes": 129944
+  },
+  "password-late-redline": {
+   "text": "It threw you off! Get back up there and type faster!",
+   "seconds": 4.7,
+   "bytes": 153377
+  },
+  "password-open-static": {
+   "text": "Password accepted! The gold one is yours, and it hits harder now!",
+   "seconds": 5.2,
+   "bytes": 150181
+  },
+  "sprint-start-refinery-cinder": {
+   "text": "The Distiller's flooding the place with acid! Climb that tower, dear, quick!",
+   "seconds": 5.1,
+   "bytes": 107923
+  },
+  "sprint-start-skycity-redline": {
+   "text": "You're on top of a speeding train! Run to the front!",
+   "seconds": 4.8,
+   "bytes": 163710
+  },
+  "sprint-start-refinery-static": {
+   "text": "The acid tank's breaking! Get up that tower, fast!",
+   "seconds": 5.1,
+   "bytes": 149164
+  },
+  "sprint-start-skycity-lodestone": {
+   "text": "You are on the roof of a train, without a ticket. Run!",
+   "seconds": 5,
+   "bytes": 98185
+  },
+  "sprint-start-graveyard-redline": {
+   "text": "The Colossus is walking away! Run after it! And dodge those shells!",
+   "seconds": 5.2,
+   "bytes": 188485
+  },
+  "sprint-end-refinery-whiteout": {
+   "text": "You slid down a falling tower. Very calm. The Distiller is next.",
+   "seconds": 5.2,
+   "bytes": 110255
+  },
+  "sprint-start-graveyard-lodestone": {
+   "text": "See that giant on the horizon? Catch it. Red circles mean shells!",
+   "seconds": 5.1,
+   "bytes": 97789
+  },
+  "sprint-end-refinery-lodestone": {
+   "text": "You outran the acid! Now go in there and fight the Distiller!",
+   "seconds": 5.1,
+   "bytes": 105161
+  },
+  "sprint-end-skycity-static": {
+   "text": "Last stop! You made it! The Stormcaller's waiting behind that gate.",
+   "seconds": 5.2,
+   "bytes": 156728
+  },
+  "sprint-end-skycity-cinder": {
+   "text": "One train fell, one arrived. Now for the Stormcaller, dear.",
+   "seconds": 5.1,
+   "bytes": 114323
+  },
+  "sprint-end-graveyard-whiteout": {
+   "text": "It stepped on you and missed. The Colossus will want another try.",
+   "seconds": 5.2,
+   "bytes": 113166
+  },
+  "sprint-end-graveyard-redline": {
+   "text": "You slid under its foot! Its actual foot! Now take it down!",
+   "seconds": 5.2,
+   "bytes": 176881
+  },
+  "chapter-10-1-lodestone": {
+   "text": "Bicycles. Four hundred bicycles. I charged them for titan keys.",
+   "seconds": 5.1,
+   "bytes": 99965
+  },
+  "chapter-01-3-whiteout": {
+   "text": "Next time, shoot it until it kneels. Then climb.",
+   "seconds": 5.2,
+   "bytes": 103741
+  },
+  "private-static-3-1-static": {
+   "text": "I framed the letter! It hangs right over my desk!",
+   "seconds": 5,
+   "bytes": 157093
+  },
+  "private-whiteout-1-0-whiteout": {
+   "text": "I have fired nine hundred shots in my life. I missed one.",
+   "seconds": 5,
+   "bytes": 101879
+  },
+  "private-static-2-1-lodestone": {
+   "text": "One customer is a start. Could you sell her something?",
+   "seconds": 5.13,
+   "bytes": 102575
+  },
+  "private-lodestone-4-2-lodestone": {
+   "text": "Three. I did tell you that I came third.",
+   "seconds": 3.6,
+   "bytes": 77599
+  },
+  "sprint-boss-distiller-static": {
+   "text": "The Distiller's climbing up! It's knocking the tower over! Slide down it!",
+   "seconds": 5.2,
+   "bytes": 151959
+  },
+  "sprint-boss-distiller-whiteout": {
+   "text": "The Distiller is knocking the tower down. Good. We needed a slide.",
+   "seconds": 5.1,
+   "bytes": 102898
+  },
+  "sprint-boss-stormcaller-redline": {
+   "text": "That's the Stormcaller, right beside the train! Lightning's coming! Keep running!",
+   "seconds": 5.2,
+   "bytes": 175435
+  },
+  "sprint-boss-colossus-whiteout": {
+   "text": "The Colossus is putting its foot down. Go under it. Do not stop to look.",
+   "seconds": 5.2,
+   "bytes": 109559
+  },
+  "sprint-boss-colossus-lodestone": {
+   "text": "Its foot is coming down on the road! Run at it and slide under!",
+   "seconds": 5.1,
+   "bytes": 105675
+  },
+  "private-whiteout-1-2-whiteout": {
+   "text": "No. It is still too soon.",
+   "seconds": 3.4,
+   "bytes": 76000
+  },
+  "sprint-boss-stormcaller-lodestone": {
+   "text": "The Stormcaller is chasing our train! Stay out of the red circles! Move!",
+   "seconds": 5.2,
+   "bytes": 103088
+  },
+  "private-whiteout-3-2-whiteout": {
+   "text": "Cheese. It was very good cheese.",
+   "seconds": 3,
+   "bytes": 56424
+  },
+  "private-lodestone-2-1-whiteout": {
+   "text": "He lives in a desert. There is no water.",
+   "seconds": 3.5,
+   "bytes": 75125
+  },
+  "sprint-boss-icebreaker-cinder": {
+   "text": "Swing over that hole with your grapple, dear! The Icebreaker's coming through!",
+   "seconds": 5,
+   "bytes": 108244
+  },
+  "change-tankfarm-cinder": {
+   "text": "The big tank is bursting! Acid everywhere! Use the bridges!",
+   "seconds": 5.1,
+   "bytes": 118982
+  },
+  "sprint-fell-cinder": {
+   "text": "Whoops, down you went! We've pulled you back up. Keep running.",
+   "seconds": 4.93,
+   "bytes": 104041
+  },
+  "change-expressway-cinder": {
+   "text": "The road is falling, dear! Jump the gap, and don't look down!",
+   "seconds": 5.1,
+   "bytes": 112112
+  },
+  "chapter-13-2-cinder": {
+   "text": "You asked everybody except yourself, dear. Have some cake.",
+   "seconds": 4.9,
+   "bytes": 102647
   }
  }
 }

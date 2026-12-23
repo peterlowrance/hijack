@@ -397,7 +397,9 @@ export interface EnemyDef {
 export interface BossDef {
   id: BossId;
   name: string; biome: BiomeId;
-  hp: number; speed: number;
+  /** Only for one placed by hand, as in tests: in a run `BOSS_HEALTH` in run/session.ts decides, by how late it comes. */
+  hp: number;
+  speed: number;
   volumes: readonly HitVolume[];
   /** What it always has, whatever it rolls. Fired by `intent.fire`. */
   weapon: WeaponDef; ai: AttackAi;
