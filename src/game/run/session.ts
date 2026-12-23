@@ -94,7 +94,7 @@ export interface Start {
 /** You go through a door by walking into it: this far to each side of its middle, and from this far in front. A titan breaks through a gate from further off. */
 const DOOR = { side: 2, front: 1.1, up: 3 }, GATE_REACH = 5;
 /** A boss's health, by how many places came before: whichever one you meet first has the least. Set so that it outlasts the build that meets it: about a minute for a bot, longer for a person. The Colossus has its hull on top. */
-const BOSS_HEALTH = [22400, 30600, 37000, 18000] as const;
+const BOSS_HEALTH = [22400, 30600, 37000, 21000] as const;
 /** The Stormcaller is in the air and hard to reach for much of its fight, so it has less to get through and lasts as long as the others. */
 const BOSS_SHARE: Partial<Record<BossId, number>> = { stormcaller: 0.75 };
 /** The Distiller hits hardest. As the first boss of a run it hurts you this much less, or a beginner would seldom get past it. */
