@@ -56,6 +56,7 @@ export function installHooks(app: App): void {
       // The rest describes `game.world`. While this is true the picture does not show it yet.
       loading: app.loading,
       scenario: app.ask.scenario, seed: game.run?.seed ?? null, room: game.run?.room ?? null, arena: game.run?.arena ?? null,
+      sprint: w?.sprint ? { id: w.sprint.id, way: w.sprint.reached, of: w.sprint.ways.length - 1, progress: two(w.sprint.progress), falls: w.sprint.falls } : null,
       tick: w?.tick ?? 0, timeScale: w?.timeScale ?? 1,
       player: w && {
         x: two(body.pos.x), y: two(body.pos.y), z: two(body.pos.z), yaw: two(camera.rotation.y), pitch: two(camera.rotation.x),

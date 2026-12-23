@@ -19,12 +19,19 @@ describe('scenarios', () => {
   it.each(SCENARIOS.filter((s) => s !== 'title' && s !== 'clear'))('%s starts and keeps running', (s) => {
     const { w, game } = open(`?scenario=${s}`, 120);
     expect(w.tick).toBe(120);
-    expect(game.phase).toBe('fight');
+    expect(game.phase).toBe(s === 'sprint' ? 'sprint' : 'fight');
+  });
+
+  it('opens the sprint and the order of places the address asks for', () => {
+    const { game, w } = open('?scenario=sprint&sprint=shipyard.launch&order=skycity,shipyard');
+    expect(w.sprint.id).toBe('shipyard.launch');
+    expect(game.run.order).toEqual(['skycity', 'shipyard', 'refinery', 'graveyard']);
+    expect(game.run.room).toBe(7);
   });
 
   it('opens the arena, room, guns and upgrades the address asks for', () => {
     const { game } = open('?arena=shipyard.drydock&gun=nailgun&give=gun.shock:3,gun.fire&seed=9');
-    expect(game.run).toMatchObject({ arena: 'shipyard.drydock', guns: ['nailgun'], seed: 9 });
+    expect(game.run).toMatchObject({ arena: 'shipyard.drydock', guns: [{ id: 'nailgun', mark: 1 }], seed: 9 });
     expect(game.run.upgrades).toEqual([{ id: 'gun.shock', level: 3 }, { id: 'gun.fire', level: 1 }]);
     expect(game.world.player.holder.owned.find((o) => o.def.id === 'gun.shock').level).toBe(3);
   });

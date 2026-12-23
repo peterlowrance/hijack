@@ -3,7 +3,7 @@ import type { SimEvent } from '../game/core/events';
 import type { ArenaLayout } from '../game/core/types';
 import type { WorldView } from '../game/core/world';
 import { INK_PALETTES, type BiomeId, type InkPalette } from './ink';
-import { ArenaView, COLOSSUS_DISTANCE, GRAVEYARD, HorizonColossus, KitAssets, REFINERY, SHIPYARD, SKYCITY, type Kit } from './kits';
+import { ArenaView, COLOSSUS_DISTANCE, GRAVEYARD, HorizonColossus, KitAssets, REFINERY, SHIPYARD, SKYCITY, type ArenaOptions, type Kit, type SetDressing } from './kits';
 import { ease, type Frame, type ViewPart } from './part';
 
 const KITS: Record<BiomeId, Kit> = { shipyard: SHIPYARD, refinery: REFINERY, skycity: SKYCITY, graveyard: GRAVEYARD };
@@ -15,12 +15,12 @@ export class SceneryView implements ViewPart {
   readonly group = new THREE.Group();
   readonly sun = new THREE.DirectionalLight(0xffffff, 1);
   readonly sunward = new THREE.Vector3(0.52, 0.72, 0.4).normalize();
-  private assets: KitAssets | null = null;
-  private arena: ArenaView | null = null;
+  assets: KitAssets | null = null;
+  arena: ArenaView | null = null;
   /** The boss of the graveyard, walking the horizon and closer with every fight there. */
-  private horizon: HorizonColossus | null = null;
+  horizon: HorizonColossus | null = null;
   private open = 0;
-  /** Set when the exits may be used. */
+  /** Set when the exits may be used. The gate at the end of a ride opens by itself when it hits. */
   doorsOpen = false;
 
   constructor() {
@@ -37,8 +37,8 @@ export class SceneryView implements ViewPart {
     return Object.values(KITS).flatMap((k) => k.air?.({ x: 100, y: 40, z: 100 }) ?? []);
   }
 
-  /** Builds an arena in small slices, so music and the curtain keep running. `fight` counts the rooms of its biome from 0; the last is the boss's. */
-  async load(layout: ArenaLayout, fight: number): Promise<void> {
+  /** Builds an arena in small slices, so music and the curtain keep running. `fight` counts the rooms of its biome from 0; the last is the boss's. `dressing` replaces its floor paint and backdrop; `loose` is what somebody else draws, because it will move. */
+  async load(layout: ArenaLayout, fight: number, dressing?: SetDressing, loose?: Pick<ArenaOptions, 'loose' | 'redrawn'>): Promise<void> {
     const kit = KITS[layout.biome];
     this.arena?.dispose();
     this.arena = null;
@@ -48,7 +48,7 @@ export class SceneryView implements ViewPart {
       this.assets?.dispose();
       this.assets = new KitAssets(kit);
     }
-    this.arena = await ArenaView.load(layout, this.assets);
+    this.arena = await ArenaView.load(layout, this.assets, { dressing, ...loose });
     if (this.arena.unknown.length) console.warn(`${layout.id}: drawn as plain blocks: ${this.arena.unknown.join(', ')}`);
     this.sunward.set(...kit.sun).normalize();
     this.group.add(this.arena.group);
@@ -73,7 +73,7 @@ export class SceneryView implements ViewPart {
   sync(f: Frame): void {
     this.arena?.update(f.gameDt);
     this.horizon?.update(f.time);
-    const open = this.doorsOpen ? ease(this.open, 1, 3.5, f.dt) : 0;
+    const ride = f.w.sprint?.ride, open = this.doorsOpen || (ride?.hitsAt != null && f.w.tick >= ride.hitsAt) ? ease(this.open, 1, 3.5, f.dt) : 0;
     if (Math.abs(open - this.open) > 0.0005) this.arena?.setDoors((this.open = open));
     // The shadow box sits ahead of the player, on whole texels so edges do not crawl.
     const { position, rotation } = f.camera, texel = SHADOW / TEXELS, { target } = this.sun;

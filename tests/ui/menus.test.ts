@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Content } from '../../src/game/core/registry';
+import { newCareer } from '../../src/game/run/state';
+import { newlyOpen } from '../../src/game/run/unlocks';
 import { ELEMENT_COLORS, SIGNAL_COLOR } from '../../src/render/ink/palettes';
 import { changes, CREW, ELEMENT, RIP, upgradeFace } from '../../src/ui/look';
+import { mapSteps } from '../../src/ui/screens/doors';
 import { story } from '../../src/ui/screens/results';
 import { neighbour } from '../../src/ui/screens/stack';
 import { DEFAULT_KEYS, defaultSettings, readSettings, rebind, refuseKey } from '../../src/ui/settings';
@@ -68,12 +71,40 @@ describe('moving through a menu with the arrow keys', () => {
   });
 });
 
+describe('the map of a run', () => {
+  const order = ['skycity', 'shipyard', 'refinery', 'graveyard'] as const, flat = (room: number, sprint: boolean, dead = false) => mapSteps(order, { room, sprint }, dead).flat();
+  it('fills in the way you have come, in the order of this run', () => {
+    const steps = flat(5, false);
+    expect(steps.filter((s) => s.kind !== 'run').map((s) => s.state)).toEqual([...Array(5).fill('done'), 'now', ...Array(10).fill('')]);
+    expect(flat(16, false).every((s) => s.state === 'done')).toBe(true);
+  });
+  it('knows the run up to a boss from the boss', () => {
+    for (const [k, b] of order.entries()) {
+      const steps = mapSteps(order, { room: k * 4 + 3, sprint: true }, true)[k], runs = Content.sprints.all.some((s) => s.biome === b);
+      expect(steps.map((s) => s.kind)).toEqual(['arena', 'arena', 'arena', ...(runs ? ['run'] : []), 'boss']);
+      expect(steps.at(-1).state).toBe('');
+      if (runs) expect(steps[3].state).toBe('dead');
+    }
+  });
+});
+
+describe('new routes', () => {
+  it('are told about once, after the run in which the Icebreaker first fell', () => {
+    const none = newCareer(), won = { ...none, runs: 1, bossKills: { icebreaker: 1 } }, more = { ...won, runs: 2, bossKills: { icebreaker: 2 } };
+    const told = (a: typeof none, b: typeof none): boolean => newlyOpen(a, b).some((l) => l.kind === 'route');
+    expect(told(none, { ...none, runs: 1 })).toBe(false);
+    expect(told(none, won)).toBe(true);
+    expect(told(won, more)).toBe(false);
+  });
+});
+
 describe('how a run ended, in one sentence', () => {
   const ended = (killedBy: string | null): string => story({ won: false, quit: false, biome: 'refinery', killedBy } as never);
   it('knows a soldier from the one and only boss, and from a pool of acid', () => {
     expect(ended('Artillery')).toBe('An Artillery got you in the Overgrown Refinery.');
     expect(ended('Distiller')).toBe('The Distiller got you in the Overgrown Refinery.');
     expect(ended('The Colossus')).toBe('The Colossus got you in the Overgrown Refinery.');
+    for (const e of Content.enemies.all) expect(ended(e.name), e.id).toMatch(/^An? [A-Z][A-Za-z ]+ got you in the Overgrown Refinery\.$/);
     expect(ended('Acid')).toBe('Acid got you in the Overgrown Refinery.');
   });
 });

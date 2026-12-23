@@ -1,4 +1,5 @@
 // Things that carry on by themselves: timers, shots, zones, tow lines and buffs.
+import { strain } from './guard';
 import { moveCapsule } from '../collision/capsule';
 import { cast } from '../collision/cast';
 import { aimOf, foes } from './holder';
@@ -72,7 +73,7 @@ function stepShots(w: World): void {
         s.pos = add(hit.at, hit.normal, 0.02);
         break;
       } else s.land(null, hit.at, false, hit.part);
-      if (hit.shield) out(w, { t: 'blocked', who: hit.shield.id, at: hit.at, deflected: false });
+      if (hit.shield) { out(w, { t: 'blocked', who: hit.shield.id, at: hit.at, deflected: false }); if (s.owner.isPlayer) strain(w, hit.shield, s.weight, s.prev); }
       s.pos = hit.at;
       spent = true;
       break;

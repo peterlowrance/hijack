@@ -1,17 +1,18 @@
-// The media server and ffmpeg, for voice.mjs. The server is shared: every call
+// The media servers and ffmpeg, for voice.mjs. The servers are shared: every call
 // here submits at most one job and waits for it. Nothing cancels anything.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const SERVER = process.env.MEDIA_SERVER;
-if (!SERVER) throw new Error('Set MEDIA_SERVER to the address of the media server, or run node --env-file=private/media.env');
+/** One address, or several with commas between them. */
+export const SERVERS = (process.env.MEDIA_SERVER ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+if (!SERVERS.length) throw new Error('Set MEDIA_SERVER to the address of the media server, or run node --env-file=private/media.env');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Rejected by the server, so asking again with the same words is pointless. */
 export class Refused extends Error {}
 
-async function post(path, body) {
-  const res = await fetch(SERVER + path, {
+async function post(server, path, body) {
+  const res = await fetch(server + path, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(120_000),
   });
   if (res.status >= 400 && res.status < 500) throw new Refused(`${path}: ${res.status} ${(await res.text()).slice(0, 300)}`);
@@ -20,25 +21,25 @@ async function post(path, body) {
 }
 
 /** Starts a render and returns its job id. */
-export async function submit(path, body) {
-  const r = await post(path, body);
+export async function submit(server, path, body) {
+  const r = await post(server, path, body);
   if (!r.job_id) throw new Error(r.error ?? 'the server gave no job id');
   return r.job_id;
 }
 
 /** The id of a job with exactly this prompt and seed that is waiting, running or just finished, if there is one. */
-export async function lookUp(prompt, seed) {
-  const { running, completed } = await (await fetch(`${SERVER}/index.json`, { signal: AbortSignal.timeout(30_000) })).json();
+export async function lookUp(server, prompt, seed) {
+  const { running, completed } = await (await fetch(`${server}/index.json`, { signal: AbortSignal.timeout(30_000) })).json();
   const job = running.find((j) => j.prompt === prompt) ?? completed.find((j) => j.metadata?.prompt === prompt && j.metadata.seed === seed);
   return job ? job.job_id ?? job.view_url.split('/').pop() : null;
 }
 
 /** Waits for a job, through network trouble too. Resolves to the file's address, or throws if the job failed. */
-export async function finish(job, { hours = 3 } = {}) {
+export async function finish(server, job, { hours = 3 } = {}) {
   const until = Date.now() + hours * 3600_000;
   while (Date.now() < until) {
     let r;
-    try { r = await post('/wait_for_job', { job_id: job }); } catch (e) {
+    try { r = await post(server, '/wait_for_job', { job_id: job }); } catch (e) {
       if (e instanceof Refused) throw e;
       await sleep(15_000);
       continue;

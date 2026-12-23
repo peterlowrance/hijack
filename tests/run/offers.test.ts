@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Content } from '../../src/game/core/registry';
 import type { UpgradeDef } from '../../src/game/core/types';
-import { BOSSES, ELEMENTS } from '../../src/game/core/vocab';
+import { BIOMES, BOSSES, ELEMENTS } from '../../src/game/core/vocab';
 import { MODES, rulesOf } from '../../src/game/run/modes';
-import { deal, dealDoors, doorText, elementsOf, fits, levelOf, maxed, rollParts, take } from '../../src/game/run/offers';
+import { deal, dealDoors, doorText, elementsOf, fits, levelOf, maxed, rollParts, take, markOf } from '../../src/game/run/offers';
 import { biomeOf, isBossRoom, ROOMS, roomSpec, roll } from '../../src/game/run/rooms';
 import { newCareer, type RunState } from '../../src/game/run/state';
 
 const career = newCareer();
 const start = (o: Partial<RunState> = {}): RunState => ({
   seed: 1, mode: 0, room: 0, cleared: 0, arena: Content.arenas.all[0].id, reward: { kind: 'heal' }, elite: false, hp: 100, maxHp: 100,
-  guns: ['nailgun'], hand: 0, upgrades: [], seenArenas: [], bossParts: rollParts({ seed: 1, mode: 0 }, career), boosts: [], rerolls: 1, revives: 0, bestChain: 0, ...o,
+  order: [...BIOMES], sprint: null, guns: [{ id: 'nailgun', mark: 1 }], hand: 0, upgrades: [], seenArenas: [], bossParts: rollParts({ seed: 1, mode: 0 }, career), boosts: [], rerolls: 1, revives: 0, bestChain: 0, ...o,
 });
 const all = Content.upgrades.all, boons = all.filter((d) => d.kind === 'boon');
 /** Plays the choices of a whole run without the fights. `pick` chooses from what is on offer. */
@@ -20,7 +20,7 @@ function through(seed: number, pick: (run: RunState, ids: string[]) => number, e
     const cards = isBossRoom(run.room) ? [] : deal(run, career, run.reward, roll(run, `c${run.room}`));
     const doors = run.room < ROOMS - 1 ? dealDoors(run, career) : [];
     each(run, { doors, cards });
-    if (cards.length) { const c = cards[pick(run, cards.map((x) => x.id))]; c.kind === 'gun' ? run.guns.splice(run.guns.length > 1 ? 0 : 1, 1, c.id) : take(run, c.id); }
+    if (cards.length) { const c = cards[pick(run, cards.map((x) => x.id))]; c.kind === 'gun' ? run.guns.splice(run.guns.length > 1 ? 0 : 1, 1, { id: c.id, mark: c.level }) : take(run, c.id); }
     if (doors.length) { const d = doors[Math.floor(roll(run, `d${run.room}`).next() * doors.length)]; run.reward = d.reward; run.elite = d.elite; }
   }
   return run;
@@ -40,8 +40,8 @@ describe('doors', () => {
   });
   it('lead to the right biome', () => {
     for (let room = 0; room < ROOMS - 1; room++) for (const d of dealDoors(start({ room }), career)) {
-      const here = Content.arenas.all.some((a) => a.biome === biomeOf(room + 1));
-      if (here) expect(Content.arenas.get(d.arena).biome).toBe(biomeOf(room + 1));
+      const here = Content.arenas.all.some((a) => a.biome === biomeOf(start({}), room + 1));
+      if (here) expect(Content.arenas.get(d.arena).biome).toBe(biomeOf(start({}), room + 1));
     }
   });
   it('keep offering a gun until you carry two', () => {
@@ -68,11 +68,23 @@ describe('doors', () => {
   });
 });
 
+describe('guns', () => {
+  it('found later hit harder, and a better one takes the place of the one you know', () => {
+    const run = start({ seed: 3, room: 9, reward: { kind: 'gun' }, guns: [{ id: 'nailgun', mark: 1 }, { id: 'shotgun', mark: 3 }] }), seen = new Set<string>();
+    for (let i = 0; i < 40; i++) for (const c of deal(run, career, run.reward, roll(run, `g${i}`))) {
+      seen.add(c.id);
+      expect([c.name.endsWith(' Mk 3'), c.level]).toEqual([true, 3]);
+      if (c.id === 'nailgun') expect(c.replaces).toBe('Nailgun');
+    }
+    expect([seen.has('nailgun'), seen.has('shotgun')]).toEqual([true, false]);
+  });
+});
+
 describe('cards', () => {
   it('are never dead: what a card needs, the build can already do', () => {
     for (let seed = 0; seed < 150; seed++) through(seed, () => 0, (run, { cards }) => {
       for (const c of cards) {
-        if (c.kind === 'gun') { expect(run.guns).not.toContain(c.id); continue; }
+        if (c.kind === 'gun') { expect(run.guns.some((g) => g.id === c.id && g.mark >= c.level)).toBe(false); expect(c.level).toBe(markOf(run)); continue; }
         const def = Content.upgrades.get(c.id);
         expect(fits(run, def), `${c.id} for ${JSON.stringify(run.upgrades)}`).toBe(true);
         expect(c.text).not.toMatch(/[{}]|NaN/);

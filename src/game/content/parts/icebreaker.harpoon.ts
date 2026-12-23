@@ -3,7 +3,7 @@ import { part, per } from '../../core/define';
 export default part({
   boss: 'icebreaker', slot: 'arm',
   name: 'Harpoon Arm',
-  text: 'Every titan you steal gets a harpoon that drags titans to you, up to {hooks} at a time.',
+  text: 'Every titan you hack gets a harpoon that drags titans to you, up to {hooks} at a time.',
   values: { hooks: per(1, 1, 3), damage: per(90, 30) },
   weapon: {
     trigger: 'auto', rate: 0.4, damage: 90, proc: 1,

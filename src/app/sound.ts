@@ -2,9 +2,13 @@ import { AudioCues, AudioEngine, MusicPlayer, type AudioEvent, type AudioFrame, 
 import type { SimEvent } from '../game/core/events';
 import type { Actor } from '../game/core/types';
 import { TITANS, type BiomeId, type BossId } from '../game/core/vocab';
-import type { WorldView } from '../game/core/world';
+import type { World, WorldView } from '../game/core/world';
+import { floods, levelOf, wadingIn, type Liquid } from '../game/director/liquid';
+import { harpoonedBy } from '../game/enemies/cable';
 import { PILOT } from '../game/player/tuning';
 import type { Phase } from '../game/run/session';
+import { newRide, rideAt, type RideNow } from '../game/sprint';
+import { STAMP } from '../game/sprint/pieces';
 import { codeOf } from '../game/titan';
 
 const WAY = { W: 'up', A: 'left', S: 'down', D: 'right' } as const;
@@ -12,6 +16,17 @@ type Vec = { x: number; y: number; z: number };
 /** The tracks, and the two short pieces that end a run. */
 type Manifest = MusicManifest & { stings: Record<'victory' | 'defeat', { file: string; gain: number }> };
 const MUSIC = 'audio/music/';
+
+/** The speed of a ship, in metres a second, that is as loud as it gets. */
+const FULL_SPEED = 28;
+/** Share of a sprint after which its music goes all out, if the boss has not shown itself by then. */
+const LAST_STRETCH = 0.6;
+/** A sprint is one long build-up: calm on the mark, a fight once everything moves, all out from the moment the boss shows itself, and silence when it hits. */
+export function swell(ride: RideNow['stage'], s: Pick<WorldView['sprint'], 'progress' | 'doneAt' | 'cameos'>): 'explore' | 'fight' | 'rampage' | null {
+  if (ride === 'hit' || s.doneAt !== null) return null;
+  if (s.progress >= LAST_STRETCH || s.cameos.some((c) => c.from !== null)) return 'rampage';
+  return ride === 'still' && s.progress < LAST_STRETCH / 4 ? 'explore' : 'fight';
+}
 
 /** Connects the sound engine to the simulation. Silent until the first click, as browsers insist. */
 export class Sound {
@@ -28,8 +43,12 @@ export class Sound {
   });
   private readonly state: Required<AudioFrame> = {
     inTitan: false, titanHp: null, sliding: false, wallrunning: false, reeling: false, airSpeed: 0,
-    weapon: '', charge: 0, reloading: false, doorsOpen: false, choosing: false, paused: false,
+    weapon: '', charge: 0, reloading: false, doorsOpen: false, choosing: false, paused: false, ship: 0, aground: false,
+    quake: 0, liquid: null, rush: 0, acid: false, steam: null,
   };
+  /** The nearest water or acid. */
+  private readonly shore: Vec = { x: 0, y: 0, z: 0 };
+  private readonly ride = newRide();
   private awake = false;
   private wanted: string | null = null;
   private playing: string | null = null;
@@ -95,8 +114,39 @@ export class Sound {
       // Titans thump when the picture puts a foot down. See `footfall`.
       if (ev.t === 'footstep' && this.heavy(ev.who) && this.names.get(ev.who) !== 'colossus') continue;
       if (ev.t === 'code') { this.cues.event({ ...ev, dir: this.letter(ev.typed) } as AudioEvent); continue; }
-      this.cues.event(ev as AudioEvent);
+      if (ev.t === 'piece' && this.piece(ev, w)) continue;
+      const feet = ev.t === 'footstep' ? ev.at : ev.t === 'move' ? w.actors.find((a) => a.id === ev.who)?.pos : null;
+      this.cues.event((feet && wadingIn(w as World, feet) ? { ...ev, wet: true } : ev) as AudioEvent);
     }
+  }
+  /** One of an arena that changes sounds as big as it is, and as wet. A giant's foot is heard when it comes down. False for any other. */
+  private piece(ev: Extract<SimEvent, { t: 'piece' }>, w: WorldView): boolean {
+    const def = w.fight?.change?.pieces.find((p) => p.def.id === ev.id)?.def;
+    if (!def) return false;
+    const { x, y, z } = def.size, sound: AudioEvent = { ...ev, amount: x * y * z, wet: def.look === 'ice' && floods(w as World, def.to.at) };
+    // What was there all along makes no noise about it.
+    if (def.seconds < 0.15) return true;
+    if (def.curve !== 'stamp') this.cues.event(sound);
+    else if (ev.stage === 'moves') this.cues.event({ ...sound, stage: 'stamps', at: def.to.at, seconds: def.seconds * STAMP.down });
+    return true;
+  }
+  /** What an arena that changes sounds like from where you are. */
+  private changing(w: WorldView, eye: Vec, paused: boolean): void {
+    const s = this.state, c = w.fight?.change, l = c?.liquid, wet = !!l && l.from !== null && w.tick >= l.from;
+    s.quake = !c || paused ? 0 : c.stage === 'warn' ? 0.35 : c.stage === 'moves' ? 1 : 0;
+    s.liquid = s.steam = null;
+    s.rush = wet && w.tick < l.until && !paused ? 1 : 0;
+    if (wet && !paused) {
+      const { area, look } = l.def, { shore } = this;
+      shore.x = area ? Math.max(area.x - area.w / 2, Math.min(area.x + area.w / 2, eye.x)) : eye.x;
+      shore.z = area ? Math.max(area.z - area.d / 2, Math.min(area.z + area.d / 2, eye.z)) : eye.z;
+      shore.y = levelOf(l as Liquid, w.tick);
+      s.liquid = shore;
+      s.acid = look === 'acid';
+    }
+    if (!c?.vents.length || c.movesAt === null || w.tick < c.movesAt || paused) return;
+    let best = Infinity;
+    for (const v of c.vents) { const d = Math.hypot(v.at.x - eye.x, v.at.y - eye.y, v.at.z - eye.z); if (d < best) { best = d; s.steam = v.at; } }
   }
   /** A word comes up on the screen for what the player just did: `size` 1 to 4, `count` how many it was. */
   cheer(size: number, count: number): void {
@@ -124,7 +174,8 @@ export class Sound {
     s.titanHp = seat && !paused ? (seat.doomAt !== null ? 0 : seat.hp / seat.maxHp) : null;
     s.sliding = !paused && w.player.sliding > 0;
     s.wallrunning = !paused && w.player.wall !== null;
-    s.reeling = !paused && mode.k === 'hooked' && w.tick - mode.since > PILOT.hookTravel;
+    // The winch: your own, or that of whoever has a cable in your titan.
+    s.reeling = !paused && ((mode.k === 'hooked' && w.tick - mode.since > PILOT.hookTravel) || (!!seat && !!harpoonedBy(w, seat.id)));
     s.airSpeed = seat || pilot.grounded || paused ? 0 : Math.hypot(pilot.vel.x, pilot.vel.y, pilot.vel.z);
     const held = seat ? seat.titan.weapon : w.player.guns[w.player.hand];
     s.weapon = held?.id ?? '';
@@ -133,13 +184,22 @@ export class Sound {
     s.doorsOpen = phase === 'doors';
     s.choosing = phase === 'cards';
     s.paused = paused && phase !== 'cards' && phase !== 'results';
+    // In the frame that leaves the arena before it, the picture still shows that one.
+    const { ride } = this, run = phase === 'sprint' ? w.sprint : null;
+    if (run?.ride) rideAt(run.ride, w.tick, ride); else ride.stage = 'still';
+    s.ship = ride.stage === 'still' || paused ? 0 : Math.min(1, ride.speed / FULL_SPEED);
+    s.aground = ride.stage === 'slides' || ride.stage === 'hit';
+    this.changing(w, eye, paused);
     this.cues.frame(s);
 
     if (!this.playing) return;
+    const rising = run && swell(ride.stage, run);
+    // Nothing but wind and steel until the boss's own song.
+    if (run && !rising) { this.wanted = this.playing = null; this.music.stop(0.4); return; }
     const wild = seat !== null || holder.chain >= 3 || mode.k === 'ult';
     const fort = phase === 'fight' ? w.actors.find((a) => a.boss)?.boss.fortress : null;
     // The Colossus on its belly is the breath in the middle of its song.
-    const level = fort?.stage === 'down' ? 'breakdown' : phase === 'fight' ? (wild ? 'rampage' : 'fight') : phase === 'down' ? 'explore' : phase === 'won' ? 'fight' : 'explore';
+    const level = rising ? rising : fort?.stage === 'down' ? 'breakdown' : phase === 'fight' ? (wild ? 'rampage' : 'fight') : phase === 'down' ? 'explore' : phase === 'won' ? 'fight' : 'explore';
     const has = this.tracks[this.playing].intensities;
     this.music.setIntensity(level in has ? level : 'fight' in has ? 'fight' : Object.keys(has)[0]);
   }

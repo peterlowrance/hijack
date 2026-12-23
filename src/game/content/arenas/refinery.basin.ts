@@ -4,20 +4,40 @@ import { arena } from '../../core/define';
 import { vec } from '../../core/vec';
 import { containers, doors, EAST, floorWithAcid, mirror, slope, spawns, walkway } from '../../director/build';
 
+/** How deep the pit is: a titan fits under open sky down there, but not under the causeway. */
+const PIT = 7;
+
 export default arena({
   biome: 'refinery', name: 'Settling Basin', size: vec(112, 40, 112),
   build(b) {
     const pools = [1, -1].flatMap((sx) => [1, -1].map((sz) => ({ x: sx * 16, z: sz * 16, w: 22, d: 22 })));
     floorWithAcid(b, { x: 112, z: 112 }, pools);
 
+    // The pit all four pools share. Nobody sees it until the acid drains away: see content/changes/refinery.basin.ts.
+    b.floor(vec(0, -PIT, 0), vec(58, 2, 58));
+    for (const s of [1, -1]) {
+      b.block(vec(s * 28, -PIT, 0), vec(2, PIT - 2, 58), 'terrace');
+      b.block(vec(0, -PIT, s * 28), vec(54, PIT - 2, 2), 'terrace');
+      // Steps out of it, against the causeway that stays, and what holds that up.
+      mirror('z', (_, sz) => {
+        b.block(vec(s * 25.4, -PIT, sz * 6.6), vec(3, 4.8, 3), 'platform');
+        b.block(vec(s * 22.3, -PIT, sz * 6.6), vec(3, 2.5, 3), 'platform');
+      });
+      b.block(vec(s * 13, -PIT, 0), vec(2, PIT - 2.3, 5), 'brick');
+    }
+    b.block(vec(0, -PIT, 0), vec(6, PIT - 2.3, 6), 'brick');
+    // A floor is only drawn from above, so the causeway gets a ceiling.
+    b.block(vec(0, -2.3, 0), vec(54, 0.4, 10), 'ramp');
+
     // Where the causeways meet: a low stage a titan can step onto.
     b.block(vec(), vec(10, 1.1, 10), 'platform');
 
     // A vat stands in every pool, with a wall leading to it from either bank.
     mirror('xz', (sx, sz) => {
-      b.block(vec(sx * 17, -0.4, sz * 17), vec(8, 7.9, 8), 'vat');
+      b.block(vec(sx * 17, -PIT, sz * 17), vec(8, PIT + 7.5, 8), 'vat');
       b.block(vec(sx * 17, 0, sz * (17 + 5.6)), vec(3, 4.2, 3), 'platform');
       b.wallrun(vec(sx * 7, 0, sz * 27), vec(sx * 7, 0, sz * 10), 6.5);
+      for (const z of [11, 26]) b.block(vec(sx * 7, -PIT, sz * z), vec(0.8, PIT, 0.8), 'pillar');
       // Pump houses at the corners: titan-sized cover, with a way onto the gantry.
       b.block(vec(sx * 42, 0, sz * 42), vec(10, 8, 10), 'brick');
       b.block(vec(sx * 42, 0, sz * 34.5), vec(5, 4.6, 4), 'platform');

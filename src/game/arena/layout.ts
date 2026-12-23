@@ -1,9 +1,35 @@
-import type { ArenaDef, ArenaLayout } from '../core/types';
+import type { ArenaBuilder, ArenaDef, ArenaLayout, SprintDef } from '../core/types';
 import { add, scale, vec, yawOf, sub, len, lerp, type Vec } from '../core/vec';
 import type { SolidDef } from '../collision/solids';
+import type { Rng } from '../random';
+import type { SprintPlan } from '../sprint/state';
 
 /** Run an arena's build once. The simulation takes the solids; the renderer draws the same ones. */
 export function layoutArena(def: ArenaDef): ArenaLayout {
+  const { plan, tools } = drawingBoard(def);
+  def.build(tools);
+  // Solid edges, where the backdrop shows ships, tanks or cliffs. In Sky City the edge is a drop.
+  if (def.biome !== 'skycity') plan.solids.push(...edges(def.size));
+  return plan;
+}
+
+/** The same for the stretch before a boss, which has no edges: whoever leaves the way falls. */
+export function layoutSprint(def: SprintDef, rng: Rng): SprintPlan {
+  const { plan, tools } = drawingBoard(def), out: SprintPlan = { arena: plan, ways: [], guards: [], health: [], pieces: [], cameos: [], ride: null, chase: null };
+  def.build({
+    ...tools,
+    way: (at, how, firm = true, hook) => out.ways.push({ at, how, firm, hook }) - 1,
+    guard: (id, at) => out.guards.push({ id, at }),
+    health: (at, amount) => out.health.push({ at, amount }),
+    piece: (p) => out.pieces.push(p),
+    cameo: (c) => out.cameos.push(c),
+    ride: (r) => { out.ride = r; },
+    chase: (c) => { out.chase = c; },
+  }, rng);
+  return out;
+}
+
+function drawingBoard(def: Pick<ArenaDef, 'id' | 'biome' | 'size'>): { plan: ArenaLayout; tools: ArenaBuilder } {
   const plan: ArenaLayout = {
     id: def.id, biome: def.biome, size: def.size, solids: [], looks: [], props: [], doors: [],
     spawns: { pilot: [], infantry: [], titan: [], air: [] },
@@ -13,7 +39,7 @@ export function layoutArena(def: ArenaDef): ArenaLayout {
     plan.looks.push(look);
   };
   const lift = (at: { x: number; y: number; z: number }, height: number) => add(at, vec(0, height / 2, 0));
-  def.build({
+  const tools: ArenaBuilder = {
     // A floor's top is at `at`, so nothing has to be offset by its thickness.
     floor: (at, size) => box('floor', { c: add(at, vec(0, -size.y / 2, 0)), h: scale(size, 0.5), tag: 'ground' }),
     block: (at, size, look = 'block', yaw = 0) => box(look, { c: lift(at, size.y), h: scale(size, 0.5), yaw, tag: 'wall' }),
@@ -24,10 +50,8 @@ export function layoutArena(def: ArenaDef): ArenaLayout {
     prop: (look, at, yaw = 0) => plan.props.push({ look, at, yaw }),
     spawn: (kind, at) => plan.spawns[kind].push(at),
     door: (at, yaw) => plan.doors.push({ at, yaw }),
-  });
-  // Solid edges, where the backdrop shows ships, tanks or cliffs. In Sky City the edge is a drop.
-  if (def.biome !== 'skycity') plan.solids.push(...edges(def.size));
-  return plan;
+  };
+  return { plan, tools };
 }
 
 const HIGH = 5, THICK = 2;

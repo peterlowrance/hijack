@@ -38,6 +38,9 @@ interface Tether { a: number; b: number; until: number; element: Element | null 
 
 const p = new THREE.Vector3(), r = new THREE.Vector3(), d = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
+/** Half the thickness of a harpooner's cable in metres, in flight and once it holds. */
+const LOOSE = 0.03, TAUT = 0.065;
+
 /** The green of repairs, as of health. */
 const MEND = 0x2bff88;
 
@@ -53,7 +56,7 @@ export class EffectsView implements ViewPart {
   private ventAt = 0;
   private raisedAt = -1;
   /** Boxes of acid in this arena. */
-  private pools: { x: number; y: number; z: number; w: number; d: number }[] = [];
+  private pools: { solid: number; x: number; y: number; z: number; w: number; d: number }[] = [];
   private poolsOf: WorldView['arena'] = null;
   private readonly random = createSeededRandom(11);
   private frame = 0;
@@ -107,6 +110,13 @@ export class EffectsView implements ViewPart {
         d.set(me.pos.x - ev.at.x, 0.4, me.pos.z - ev.at.z).normalize();
         if (size === 'infantry') fx.sparks(ev.at, d, 3, 0x101014, 4);
         else fx.impact(ev.at, d, ev.weak ? 0.9 : 0.35, ev.weak ? 0xff1fc7 : FX_COLORS.gun);
+        break;
+      }
+      case 'guardBroken': {
+        p.set(ev.at.x, ev.at.y + (ev.titan ? 3.6 : 1.1), ev.at.z);
+        d.set(me.pos.x - ev.at.x, 0.6, me.pos.z - ev.at.z).normalize();
+        fx.impact(p, d, ev.titan ? 2.6 : 1.2, 0xfff2c8);
+        fx.sparks(p, d, ev.titan ? 34 : 18, FX_COLORS.gun, ev.titan ? 15 : 10);
         break;
       }
       case 'blocked':
@@ -180,6 +190,8 @@ export class EffectsView implements ViewPart {
 
   private burst(ev: Extract<SimEvent, { t: 'burst' }>, w: WorldView): void {
     const { fx } = this, floor = floorUnder(w, ev.at.x, ev.at.y, ev.at.z), low = ev.at.y - floor < 2.5;
+    // pods.ts shows its landing.
+    if (ev.source === 'pod') return;
     if (ev.element && ev.element !== 'fire') {
       if (low) fx.element(ev.element, r.set(ev.at.x, floor + 0.02, ev.at.z), ev.radius);
       else fx.explosion(ev.at, ev.radius * 0.6, ELEMENT_COLORS[ev.element], floor);
@@ -294,6 +306,12 @@ export class EffectsView implements ViewPart {
     } else if (fire) fx.element('fire', this.ground(ev.at, w), 1.3, 0.5);
     else if (BEAMS.has(ev.source)) fx.shockwave(p, 1.9, 0xfff2dc, 0.35, d);
     p.set(ev.at.x, ev.at.y + high, ev.at.z);
+    if (ev.source === 'glory') {
+      const move = w.player.glory?.move;
+      if (move === 'jack') { fx.element('shock', p, 1.6, 0.8); fx.sparks(p, UP, 16, ELEMENT_COLORS.shock, 11); }
+      else if (move === 'slam') fx.shockwave(this.ground(ev.at, w), 2.4, 0xfff2dc, 0.35);
+    }
+    p.set(ev.at.x, ev.at.y + high, ev.at.z);
     fx.impact(p, r.copy(d).negate(), seated ? 1.5 : 0.95, 0xfff2dc);
     fx.sparks(p, d.setY(0.55).normalize(), seated ? 7 : 10, 0x101014, seated ? 15 : 11);
   }
@@ -334,6 +352,32 @@ export class EffectsView implements ViewPart {
     }
     if (this.sparked) { this.mendAt = time + 0.12; this.sparked = false; }
   }
+  /** A harpoon in the air trails its cable. One that holds is thick, bright and taut, from the titan straight to the man who fired it. */
+  private cables(w: WorldView, alpha: number, time: number, me: Body, seated: boolean): void {
+    const { fx } = this;
+    for (const s of w.shots) if (s.look === 'harpooner' && this.barrel(s.owner.body.id, p)) fx.grapple(p, between(s, alpha, r), 0.3, FX_COLORS.harpoon, LOOSE);
+    let held = false;
+    for (const a of w.actors) {
+      const t = a.alive && a.troop?.state === 'haul' ? findBody(w, a.troop.hooked) : null;
+      if (!t || !this.barrel(a.id, p)) continue;
+      between(t, alpha, r);
+      d.set(p.x - r.x, 0, p.z - r.z).normalize();
+      // From the seat it is stuck in the hull at the left corner of the window, clear of the gun and the prompt. From outside, in the chest.
+      if (seated && t === me) this.outside(me, -4, -1.3, 4.2, r);
+      else { r.x += d.x * t.radius * 0.85; r.z += d.z * t.radius * 0.85; r.y += t.height * 0.55; }
+      fx.grapple(p, r, 0, FX_COLORS.harpoon, TAUT);
+      if (t === me) held = true;
+      if (time >= this.strainAt) { fx.sparks(r, d.setY(0.5), 4, FX_COLORS.harpoon, 6); fx.sparks(p, UP, 3, FX_COLORS.harpoon, 4); this.strained = true; }
+      this.end.copy(r);
+    }
+    if (this.strained) { this.strainAt = time + 0.18; this.strained = false; }
+    // It bites, and later it lets go: both can be seen.
+    if (held !== this.roped) { this.roped = held; fx.sparks(this.end, UP, held ? 24 : 16, FX_COLORS.harpoon, held ? 11 : 8); }
+  }
+  private strainAt = 0;
+  private strained = false;
+  private roped = false;
+  private readonly end = new THREE.Vector3();
   private mendAt = 0;
   private sparked = false;
 
@@ -370,6 +414,7 @@ export class EffectsView implements ViewPart {
     if (this.zones.size > w.zones.length) for (const [id, n] of this.zones) if (n.seen !== this.frame) this.zones.delete(id);
 
     this.mending(w, alpha, time);
+    this.cables(w, alpha, time, me, seated);
     if (time >= this.fumeAt) { this.fumeAt = time + 0.12; this.simmer(w); }
 
     // Marks over anything with a status, a few times a second.
@@ -413,10 +458,12 @@ export class EffectsView implements ViewPart {
   private simmer(w: WorldView): void {
     if (this.poolsOf !== w.arena) {
       this.poolsOf = w.arena;
-      this.pools = (w.arena?.looks ?? []).flatMap((look, i) => { const { c, h } = w.arena.solids[i]; return look === 'acid' ? [{ x: c.x, y: c.y + h.y, z: c.z, w: h.x * 2 - 1, d: h.z * 2 - 1 }] : []; });
+      this.pools = (w.arena?.looks ?? []).flatMap((look, i) => { const { c, h } = w.arena.solids[i]; return look === 'acid' ? [{ solid: i, x: c.x, y: c.y + h.y, z: c.z, w: h.x * 2 - 1, d: h.z * 2 - 1 }] : []; });
     }
     if (!this.pools.length) return;
     const a = this.pools[Math.floor(this.random() * this.pools.length)];
+    // Drained: see Arenas that change.
+    if (!w.solids.solids[a.solid].alive) return;
     this.fx.fume(p.set(a.x + (this.random() - 0.5) * a.w, a.y + 0.1, a.z + (this.random() - 0.5) * a.d), ACID);
   }
 
@@ -424,7 +471,8 @@ export class EffectsView implements ViewPart {
     this.tethers.length = 0;
     this.zones.clear();
     this.sizes.clear();
-    this.marksAt = this.fumeAt = this.ventAt = 0;
+    this.marksAt = this.fumeAt = this.ventAt = this.strainAt = 0;
+    this.roped = false;
     this.fx.clear();
   }
 

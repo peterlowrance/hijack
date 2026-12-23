@@ -14,11 +14,17 @@ export default arena({
     slope(b, vec(2, 0, -37.5), vec(22, 8, -37.5), 7, 1);
 
     // One ship beside the ramp, a harbour office on the other side, a bridge over the top.
-    b.block(vec(-16, 0, -25), vec(56, 14, 10), 'hull');
+    // Turned, so that it can tip when it slides (changes/shipyard.slipway.ts).
+    b.block(vec(-16, 0, -25), vec(10, 14, 56), 'hull', Math.PI / 2);
+    // What it stands on: hidden inside it but for the top end, until it goes.
+    slope(b, vec(-8, 0, -25), vec(22, 8, -25), 9.4, 1);
+    b.block(vec(17, 0, -25), vec(10, 5, 9), 'quay');
+    b.wallrun(vec(-14, 0, -29.4), vec(11.6, 0, -29.4), 13);
+    b.block(vec(6, 0, -20.6), vec(0.8, 13.5, 0.8), 'pillar');
     b.block(vec(6, 0, 22), vec(12, 14, 9), 'deckhouse');
     walkway(b, vec(6, 14, -20), vec(6, 14, 17.5));
-    b.breakable(vec(26, 8, -25), vec(6, 2.7, 2.6), 80, 'container');
-    b.block(vec(18, 0, -25), vec(7, 11, 4), 'keelblock');
+    b.breakable(vec(27, 8, -31.6), vec(6, 2.7, 2.6), 80, 'container');
+    b.block(vec(17, 0, -31.7), vec(10, 11, 3), 'keelblock');
 
     b.wallrun(vec(-40, 0, 13), vec(-20, 0, 13), 7);
     b.wallrun(vec(-12, 3, 11.5), vec(15, 3, 11.5), 7.5);
@@ -28,7 +34,7 @@ export default arena({
 
     // The edge of the quay: cover for whoever holds it, with gaps to drop through.
     rail(b, vec(22, 8, 10.6), vec(22, 8, 30), [[8, 11]], 'barrier');
-    rail(b, vec(22, 8, -33.5), vec(22, 8, -10.6), [[14, 17]], 'barrier');
+    rail(b, vec(22, 8, -33.5), vec(22, 8, -10.6), [[3.6, 17]], 'barrier');
 
     b.block(vec(48, 8, -20), vec(9, 6.5, 9), 'bulkhead');
     b.block(vec(48, 8, 24), vec(9, 6.5, 7), 'bulkhead');

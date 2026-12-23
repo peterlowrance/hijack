@@ -115,7 +115,7 @@ describe('Duelist', () => {
     const s = drive('duelist'), foe = dummy(s.w, vec(0, 0, -45), { hp: 5000 });
     s.w.shots.push({
       id: s.w.nextId++, look: 'rocket', element: null, pos: vec(0, 4, -30), prev: vec(0, 4, -30), vel: vec(0, 0, 50), until: 1e9, owner: foe.holder,
-      radius: 0.2, gravity: 0, homing: 0, pierce: 0, bounces: 0, struck: new Set(), land: (t) => { if (t) t.hp -= 100; },
+      radius: 0.2, gravity: 0, homing: 0, pierce: 0, bounces: 0, weight: 0, struck: new Set(), land: (t) => { if (t) t.hp -= 100; },
     });
     s.look(vec(0, 4, -45)).tap('alt').run(1.5);
     expect(lost(s.body)).toBe(0);

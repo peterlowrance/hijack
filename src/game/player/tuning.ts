@@ -6,18 +6,21 @@ export const PILOT = {
   run: 10, groundAccel: 90, airAccel: 30,
   /** Speed above a run is momentum: it fades this slowly on the ground, and not at all in the air. */
   momentumFade: 12, maxFlat: 34, maxFall: 45,
-  gravity: 24,
+  /** Softer than a real shooter soldier, near a Titanfall pilot (about 15): long enough in the air to look round. Change it and every hop below changes height. */
+  gravity: 18,
   /** Pushing through soldiers slows you to this share of a run. It never stops you. */
   wading: 0.7,
 
   // Jumping
-  jump: 9.5, doubleJump: 9, airJumps: 1,
+  jump: 8.2, doubleJump: 7.8, airJumps: 1,
   /** A double jump turns this much of your speed to where you are pushing. */
   redirect: 0.75,
   coyote: ticks(0.1), jumpBuffer: ticks(0.13), buffer: ticks(0.1),
 
   // Sliding
   slideBoost: 3, slideBoostUpTo: 15, slideBoostRest: ticks(0.75), slideFriction: 5, slideMin: 5, slideLeast: ticks(0.25), slideTurn: 2.2,
+  /** How hard a slope pulls you along in a slide. */
+  slopePull: 24,
   crawl: 4,
   tall: 1.8, low: 1, eyeTall: 1.65, eyeLow: 0.85,
 
@@ -26,11 +29,13 @@ export const PILOT = {
 
   // Walls
   wallMinSpeed: 6, wallSpeed: 12, wallTall: 2.5, wallReach: 0.85, wallTicks: ticks(1.75), wallLift: 2.6, wallGravity: 3,
-  wallKick: 7, wallJump: 8,
+  wallKick: 7, wallJump: 6.9,
   mantleHigh: 2.2, mantleRise: 9, mantleSpeed: 6, mantleTicks: 30,
 
   // Grapple
-  hookRange: 32, hookSpeed: 34, hookCone: 0.07, hookTravel: 4, hookGiveUp: 15, hookKeep: 20, hookHop: 5,
+  hookRange: 32, hookSpeed: 34, hookCone: 0.07, hookTravel: 4, hookGiveUp: 15, hookKeep: 20, hookHop: 4.3,
+  /** The end of a pull to a soldier: the share of your speed you keep, and a hop. In the air you stop beside him, or you would fly straight past. */
+  hookStop: [0.3, 2.6], hookStopAir: [0.06, 5.2],
   hookRestPoint: ticks(1), hookRestBody: ticks(0.3), hookRestMiss: ticks(0.25),
 
   // Stealing
@@ -42,7 +47,7 @@ export const PILOT = {
   /** Seconds to tear a hatch loose. */
   rip: 0.3,
   /** Grabbing a titan that is still up: how long until it throws you, how hard, and how long before you can grab it again. */
-  buckTicks: ticks(0.6), buckOut: 13, buckUp: 8, tossTicks: ticks(0.7), buckRest: ticks(1),
+  buckTicks: ticks(0.6), buckOut: 13, buckUp: 6.9, tossTicks: ticks(0.7), buckRest: ticks(1),
   /** Climbing in, from the hatch coming off: the pilot is dragged out on tick `throwAt`, and you are behind the window from `seatAt`. */
   boardTicks: 30, throwAt: 7, seatAt: 19,
   /** Kicking off or being thrown clear: how long before you can grab the same titan again. */
@@ -56,20 +61,20 @@ export const PILOT = {
   punchReach: 2.2, gloryReach: 4.5, meleeCone: 0.75,
   punch: 20, punchPush: 5, punchTicks: 15, punchRest: ticks(0.55),
   /** Tick the leap ends, the blow lands and you are free again. */
-  gloryLunge: 7, gloryHit: 13, gloryTicks: 26, gloryGap: 0.75, glorySafe: ticks(0.4), gloryHop: 5,
+  gloryLunge: 7, gloryHit: 13, gloryTicks: 26, gloryGap: 0.75, glorySafe: ticks(0.4), gloryHop: 4.3,
   meleeKeep: ticks(1),
 
   // Codes
   codeLock: ticks(0.2), codeKeep: ticks(1),
 
   // Leaving
-  launchHeight: 16, launchForward: 10, launchGravity: 18, launchSafe: ticks(0.8), fuse: 0.6,
+  launchHeight: 16, launchForward: 10, launchGravity: 16, launchSafe: ticks(0.8), fuse: 0.6,
   /** An eject stuns enemy titans this near, in metres. */
   ejectStun: 32,
   crashRadius: 8, crashDamage: 140,
   /** Thrown from a dying titan: a weaker launch, and it hurts. */
   thrownLaunch: 0.6, thrownHurt: 20,
-  climbOut: 0.5, climbHop: 9, climbForward: 4, climbSafe: ticks(0.5), climbFuse: 0.5,
+  climbOut: 0.5, climbHop: 7.8, climbForward: 4, climbSafe: ticks(0.5), climbFuse: 0.5,
   wreckRadius: 6, wreckDamage: 60,
   slowmo: 0.35,
 

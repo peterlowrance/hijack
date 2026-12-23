@@ -1,5 +1,5 @@
 // The shapes a run is made of. Types and blank values only; the rules are in the files next door.
-import type { BossId, Element, TitanId } from '../core/vocab';
+import type { BiomeId, BossId, Element, TitanId } from '../core/vocab';
 
 /** Totals over every run. Decides what is unlocked. */
 export interface Career {
@@ -27,6 +27,9 @@ export interface Door {
   arena: string;
 }
 
+/** A gun you carry. Its mark is how many places in you found it. */
+export interface Gun { id: string; mark: number }
+
 /** One run, as plain JSON: ids and levels, never live objects. */
 export interface RunState {
   seed: number;
@@ -34,13 +37,17 @@ export interface RunState {
   mode: number;
   /** 0 to 15. Every fourth room is a boss. */
   room: number;
+  /** The places in the order this run visits them. The Graveyard is always last. Set when the run starts: see run/rooms.ts. */
+  order: BiomeId[];
+  /** The stretch still to be run before this room, a boss's. Null once it is behind you, and in every other room. */
+  sprint: string | null;
   /** Rooms beaten so far. */
   cleared: number;
   arena: string;
   /** What clearing this room pays, and whether an elite titan is in it. */
   reward: Reward; elite: boolean;
   hp: number; maxHp: number;
-  guns: string[]; hand: number;
+  guns: Gun[]; hand: number;
   upgrades: { id: string; level: number }[];
   seenArenas: string[];
   /** Rolled when the run starts, so doors can tease them. */
@@ -57,6 +64,10 @@ export interface RunState {
 export interface RoomSpec {
   /** 0 to 15. */
   room: number;
+  /** How many places came before this one, 0 to 3. Everything that gets harder over a run goes by this, never by the place itself. */
+  stage: number;
+  /** The places seen so far this run, this one last. Soldiers met there may turn up here. */
+  visited: readonly BiomeId[];
   elite: boolean;
   /** Which boss is in here, and the parts it carries. Null in an ordinary arena. */
   boss: { id: BossId; parts: string[] } | null;
@@ -68,6 +79,8 @@ export interface RoomSpec {
   titans: TitanId[];
   /** A player's very first fight: it starts gently and brings one new thing at a time. See director/opening.ts. */
   opening?: boolean;
+  /** Set when this arena changes before its last wave. The number decides which version of that. See director/change.ts. */
+  change?: number;
 }
 
 export const newCareer = (): Career =>

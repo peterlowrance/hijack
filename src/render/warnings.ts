@@ -10,25 +10,22 @@ const MOST = 48;
 /** Circles that hurt you, and circles of your own that have no element. */
 const THEIRS = 0xff4a1c, MINE = 0xfff2c8;
 /** Attacks along a line. Their warning is the line itself. */
-const LINES = new Set(['sniper', 'railgun']);
-/** Seconds a drop pod is in sight before it hits. */
-const FALLING = 0.55;
+const LINES = new Set(['sniper', 'railgun', 'harpooner']);
 
-interface Warning { who: number; from: number; until: number; x: number; y: number; z: number; radius: number; down: boolean; line: boolean }
+interface Warning { who: number; from: number; until: number; x: number; y: number; z: number; radius: number; line: boolean }
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), to = new THREE.Vector3(), dir = { x: 0, y: 0, z: 0 };
 const color = new THREE.Color();
 
 /**
  * Shows everything that is about to happen: a ring that fills on the ground, a
- * laser, or a flare on the barrel. Drop pods get the ring and then the pod itself.
+ * laser, or a flare on the barrel. Drop pods get the ring here; the rest of them is in pods.ts.
  */
 export class WarningsView implements ViewPart {
   readonly group = new THREE.Group();
   private readonly live: Warning[] = [];
   private readonly rings: THREE.InstancedMesh;
   private readonly glints: THREE.InstancedMesh;
-  private readonly pods: THREE.InstancedMesh;
 
   constructor(private readonly fx: Fx, private readonly barrel: Barrel) {
     const make = (g: THREE.BufferGeometry, material: THREE.Material, count: number, tinted: boolean) => {
@@ -43,9 +40,6 @@ export class WarningsView implements ViewPart {
     const flat = inkMaterial('glow', { color: 0xffffff, core: 1, side: THREE.DoubleSide });
     this.rings = make(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), flat, MOST * 2, true);
     this.glints = make(flareShape(), inkMaterial('armour', { ramp: 'enemy', flat: true, colors: [0x3a0c06, 0xe0381c, 0xff7a2a, 0xfff0c8] }), MOST, false);
-    const hull = [[0, 0], [0.7, 0.15], [1, 0.8], [0.95, 2.4], [0.5, 3], [0, 3.1]].map(([x, y]) => new THREE.Vector2(x, y));
-    this.pods = make(new THREE.LatheGeometry(hull, 9), inkMaterial('armour', { ramp: 'enemy', flat: true }), 8, false);
-    this.pods.castShadow = true;
   }
 
   event(ev: SimEvent, w: WorldView): void {
@@ -54,7 +48,7 @@ export class WarningsView implements ViewPart {
       const who = ev.t === 'warn' ? ev.who : 0;
       this.live.push({
         who, from: w.tick, until: w.tick + ev.seconds * 60, x: ev.at.x, z: ev.at.z, radius: ev.radius,
-        down: ev.t === 'pod', line: ev.t === 'warn' && LINES.has(findBody(w, who)?.def),
+        line: ev.t === 'warn' && LINES.has(findBody(w, who)?.def),
         y: ev.radius ? floorUnder(w, ev.at.x, ev.at.y, ev.at.z) : ev.at.y,
       });
     } else if (ev.t === 'died') {
@@ -64,19 +58,14 @@ export class WarningsView implements ViewPart {
 
   sync(f: Frame): void {
     const { w } = f, now = w.tick + f.alpha;
-    let rings = 0, glints = 0, pods = 0;
+    let rings = 0, glints = 0;
     q.identity();
     for (let i = this.live.length - 1; i >= 0; i--) {
       const it = this.live[i];
       if (now >= it.until) { this.live.splice(i, 1); continue; }
-      const t = clamp01((now - it.from) / Math.max(1, it.until - it.from)), left = (it.until - now) / 60;
+      const t = clamp01((now - it.from) / Math.max(1, it.until - it.from));
       if (it.radius > 0) {
         rings = this.ring(rings, it.x, it.y + 0.06, it.z, it.radius, t, THEIRS);
-        if (it.down && left < FALLING && pods < 8) {
-          const high = (left / FALLING) * 70, wide = it.radius * 0.42;
-          this.pods.setMatrixAt(pods++, m.compose(p.set(it.x, it.y + high, it.z), q, s.set(wide, wide, wide)));
-          this.fx.exhaust(p, to.set(it.x, it.y + high + 9, it.z), wide * 0.8);
-        }
         continue;
       }
       const who = findBody(w, it.who);
@@ -94,7 +83,6 @@ export class WarningsView implements ViewPart {
     }
     this.put(this.rings, rings);
     this.put(this.glints, glints);
-    this.put(this.pods, pods);
   }
 
   /** The outer ring stands still; the inner one grows until it meets it, and then it happens. */
@@ -112,7 +100,7 @@ export class WarningsView implements ViewPart {
     const c = Math.cos(who.pitch), from = { x: who.pos.x, y: who.pos.y + who.eye, z: who.pos.z };
     dir.x = -Math.sin(who.yaw) * c; dir.y = Math.sin(who.pitch); dir.z = -Math.cos(who.yaw) * c;
     const far = w.solids.ray(from, dir, 120)?.dist ?? 120;
-    this.fx.laser(p, to.set(from.x + dir.x * far, from.y + dir.y * far, from.z + dir.z * far), charge, FX_COLORS.laser);
+    this.fx.laser(p, to.set(from.x + dir.x * far, from.y + dir.y * far, from.z + dir.z * far), charge, who.def === 'harpooner' ? FX_COLORS.harpoon : FX_COLORS.laser);
   }
 
   private put(mesh: THREE.InstancedMesh, count: number): void {
@@ -128,7 +116,7 @@ export class WarningsView implements ViewPart {
   }
 
   dispose(): void {
-    for (const mesh of [this.rings, this.glints, this.pods]) {
+    for (const mesh of [this.rings, this.glints]) {
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
       mesh.dispose();

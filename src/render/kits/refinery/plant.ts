@@ -96,7 +96,7 @@ function rimRail(brush: Brush, sect: readonly Section[], h: number, box: LookCon
 }
 
 /** Something thick up every corner of a round thing in a square box: that is where its box would otherwise be empty air. */
-function corners(brush: Brush, a: number, b: number, h: number, ex: number, rnd: Rnd, roots: number, value = 0): void {
+export function corners(brush: Brush, a: number, b: number, h: number, ex: number, rnd: Rnd, roots: number, value = 0): void {
   const notch = 1 - Math.pow(2, -1 / ex);
   for (let i = 0; i < 4; i++) {
     const sx = i % 3 ? -1 : 1, sz = i < 2 ? 1 : -1, r = notch * Math.min(a, b) * 0.86, x = sx * (a - r * 0.92), z = sz * (b - r * 0.92);

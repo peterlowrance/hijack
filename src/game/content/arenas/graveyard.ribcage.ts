@@ -4,11 +4,14 @@ import { arena } from '../../core/define';
 import { vec } from '../../core/vec';
 import { containers, doors, dune, EAST, slope, spawns, walkway } from '../../director/build';
 
+/** How long every rib is. The sand hides the lower end, and it takes the whole of it to reach anything once they fall. As wide as a road, because then you run up them. */
+export const RIB = 15.4, WIDE = 3.4;
+
 export default arena({
   biome: 'graveyard', name: 'The Ribcage', size: vec(128, 44, 92),
   build(b) {
     b.floor(vec(), vec(128, 2, 92));
-    for (let x = -36; x <= 36; x += 12) for (const s of [1, -1]) b.block(vec(x, 0, s * 15), vec(2.4, 14 - Math.abs(x) / 9, 2.6), 'rib');
+    for (let x = -36; x <= 36; x += 12) for (const s of [1, -1]) b.block(vec(x, 14 - Math.abs(x) / 9 - RIB, s * 15), vec(WIDE, RIB, 2.6), 'rib');
     for (let x = -30; x <= 30; x += 10) b.block(vec(x, 0, 0), vec(4.4, 2.6, 3.4), 'spine');
 
     // Armour still hanging between the southern ribs.

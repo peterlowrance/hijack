@@ -46,7 +46,7 @@ export default arena({
 
     b.prop('antenna', vec(-40, 8, -40), 0);
     b.prop('antenna', vec(40, 8, 40), 1);
-    b.prop('antenna', vec(0, 8.2, 0), 2);
+    b.prop('antenna', vec(0, 6, -42), 2);
     b.prop('flag', vec(-50, 0, 50), 0);
     b.prop('flag', vec(50, 0, -50), 0);
 

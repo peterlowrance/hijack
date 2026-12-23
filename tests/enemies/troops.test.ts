@@ -5,7 +5,7 @@ import { strike } from '../../src/game/core/damage';
 import { applyStatus } from '../../src/game/core/status';
 import type { Actor } from '../../src/game/core/types';
 import { fireWeapon } from '../../src/game/core/use';
-import { vec } from '../../src/game/core/vec';
+import { norm, sub, vec } from '../../src/game/core/vec';
 import { Verbs } from '../../src/game/core/verbs';
 import type { EnemyId } from '../../src/game/core/vocab';
 import { drain, type World } from '../../src/game/core/world';
@@ -14,7 +14,7 @@ import { hashWorld } from '../../src/game/core/hash';
 import { board, box, circling, deploy, run, tick, until, yard } from './scene';
 
 const lost = (a: Actor): number => a.maxHp - a.hp;
-const IDS: EnemyId[] = ['grunt', 'shield', 'climber', 'rocket', 'drone', 'sniper', 'engineer'];
+const IDS: EnemyId[] = ['grunt', 'shield', 'climber', 'rocket', 'drone', 'sniper', 'engineer', 'jetpack', 'harpooner'];
 const place = (id: EnemyId, z = -16) => vec(0, id === 'drone' ? 4 : 0, z);
 const mine = (w: World) => new Verbs(w, w.player.holder, { cause: null, action: 'gun', element: null, source: null });
 
@@ -184,6 +184,21 @@ describe('shield trooper', () => {
     pilot.pos.z = 51;
     run(w, 3);
     expect(a.pos.y).toBeGreaterThan(-0.1);
+  });
+  it('has its shield knocked aside by enough shots into it, and is pushed back', () => {
+    const { w } = yard([], { hp: 1e5 }), a = deploy(w, 'shield', vec(0, 0, -9)), burst = Content.weapons.get('burst');
+    run(w, 0.5);
+    const from = a.pos.z;
+    let pulls = 0;
+    for (; pulls < 10 && w.tick >= a.guard.downUntil; pulls++) { fireWeapon(w, w.player.pilot, 'burst', burst, { aim: norm(sub(vec(a.pos.x, a.pos.y + 1, a.pos.z), vec(0, 1.65, 0))) }); run(w, 0.4); }
+    expect(pulls).toBe(2);
+    expect(drain(w).filter((e) => e.t === 'guardBroken')).toHaveLength(1);
+    run(w, 0.4);
+    expect(a.pos.z).toBeLessThan(from - 1);
+    expect(shoot(w, a, vec(0, 1.6, 0))).toBe(true);
+    // And up again after a while, as good as new.
+    run(w, 4);
+    expect(shoot(w, a, vec(0, 1.6, 0))).toBe(false);
   });
   it('is opened up by freezing it', () => {
     const { w } = yard(), a = deploy(w, 'shield', vec(0, 0, -7));

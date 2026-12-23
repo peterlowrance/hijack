@@ -73,7 +73,16 @@ function mountains(pen: Pen, radius: number, height: number, value: number, rnd:
   }
 }
 
-export function* backdrop({ size, rnd, near, far }: BackdropContext): Generator<void> {
+/** About how wide one section of the dock gate is, metres. Named 'gate.0' on, from the left as seen from inside. */
+const SPAN = 9;
+const spansOf = (long: number): { parts: number; l: number } => { const parts = Math.round((long + 4) / SPAN); return { parts, l: (long + 4) / parts }; };
+/** The sections of the gate between two places along it, in an arena that is longer from west to east. */
+export function gateBetween(size: { z: number }, z0: number, z1: number): string[] {
+  const { parts, l } = spansOf(size.z), first = (size.z + 4) / 2;
+  return Array.from({ length: parts }, (_, i) => i).filter((i) => first - i * l > z0 && first - (i + 1) * l < z1).map((i) => `gate.${i}`);
+}
+
+export function* backdrop({ id, size, rnd, near, far }: BackdropContext): Generator<void> {
   const hx = size.x / 2, hz = size.z / 2, long = size.x >= size.z;
   // Four edges, each drawn facing +z and then turned to face inwards.
   const edges = [
@@ -86,7 +95,9 @@ export function* backdrop({ size, rnd, near, far }: BackdropContext): Generator<
   yield;
   on('ship2', b, (pen) => moored(pen, b.l, 23, '04', rnd));
   yield;
-  on('gate', c, (pen) => gate(pen, c.l + 4, 7.5, rnd));
+  // In sections, so that a ship or the sea can come in through some of them: see SPAN.
+  const { parts, l } = spansOf(c.l);
+  for (let i = 0; i < parts; i++) on(`gate.${i}`, c, (pen) => pen.at((i + 0.5) * l - (c.l + 4) / 2, 0, 0, () => gate(pen, l, 7.5, rnd)));
   yield;
   on('quay', d, (pen) => quay(pen, -d.l / 2 - 2, d.l / 2 + 2, 8, rnd));
   yield;
@@ -97,7 +108,8 @@ export function* backdrop({ size, rnd, near, far }: BackdropContext): Generator<
 
   const out = (e: (typeof edges)[number], x: number, away: number, yaw: number, draw: () => void) => far.at(e.x, 0, e.z, () => far.at(x, 0, -away, draw, yaw), e.yaw);
   // Two bows loom over the gate, the picture this place is remembered by
-  out(c, -c.l * 0.2, 17, 0.12, () => ship(far, { length: 90, beam: 24, height: 25, rake: 9, value: -0.34, ice: 12, tower: 1.3 }, rnd));
+  // In the harbour it lies between the two lanes that an icebreaker can come in by.
+  out(c, id === 'shipyard.harbour' ? -1.5 : -c.l * 0.2, 17, 0.12, () => ship(far, { length: 90, beam: 24, height: 25, rake: 9, value: -0.34, ice: 12, tower: 1.3 }, rnd));
   yield;
   out(c, c.l * 0.42, 40, -0.35, () => ship(far, { length: 85, beam: 20, height: 20, rake: 7, value: -0.16, ice: 9, tower: 1.2 }, rnd));
   yield;

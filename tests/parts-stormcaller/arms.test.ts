@@ -127,7 +127,7 @@ describe('Gale Cannon', () => {
     const { w, titan } = driving('gale'), foe = add(w, 'titan', vec(0, 0, -40), 900);
     look(titan, vec(0, 4, -40));
     fireArm(w, titan);
-    w.shots.push({ id: w.nextId++, look: 'rocket', element: null, pos: vec(0, 4, -12), prev: vec(0, 4, -12), vel: vec(0, 0, 40), until: w.tick + 300, owner: foe.holder, radius: 0.3, gravity: 0, homing: 0, pierce: 0, bounces: 0, struck: new Set(), land() { throw new Error('the rocket got through'); } });
+    w.shots.push({ id: w.nextId++, look: 'rocket', element: null, pos: vec(0, 4, -12), prev: vec(0, 4, -12), vel: vec(0, 0, 40), until: w.tick + 300, owner: foe.holder, radius: 0.3, gravity: 0, homing: 0, pierce: 0, bounces: 0, weight: 0, struck: new Set(), land() { throw new Error('the rocket got through'); } });
     pass(w, 2);
     expect(titan.hp).toBe(900);
     expect(lost(foe)).toBe(240);

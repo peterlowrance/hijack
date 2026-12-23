@@ -1,7 +1,7 @@
 // What a person, or a bot, did during one tick. src/app/ turns DOM events into this.
 
 export const Btn = {
-  fire: 1, alt: 2, jump: 4, dash: 8, slide: 16, use: 32, code: 64, reload: 128, swap: 256, melee: 512,
+  fire: 1, alt: 2, jump: 4, dash: 8, slide: 16, use: 32, code: 64, reload: 128, swap: 256, melee: 512, gun1: 1024, gun2: 2048,
 } as const;
 export type Button = keyof typeof Btn;
 /** One letter of a titan's code. */

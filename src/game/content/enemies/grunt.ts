@@ -6,7 +6,7 @@ import type { Mind } from '../../enemies/mind';
 const SPEED = 45;
 
 export default enemy({
-  name: 'Rifle Grunt', kind: 'trooper', hp: 30, speed: 5.5, cost: 1, from: 'shipyard',
+  name: 'Rifle Grunt', kind: 'trooper', hp: 30, speed: 5.5, cost: 1, from: 'anywhere',
   weapon: {
     // Rifle rounds barely mark a titan.
     trigger: 'auto', rate: 6, damage: 4, proc: 1,

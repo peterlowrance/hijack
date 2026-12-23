@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { Poster, sitterOf } from '../../src/app/poster';
+import { backdropOf, Poster, sitterOf } from '../../src/app/poster';
 import { layoutArena } from '../../src/game/arena/layout';
 import { middle } from '../../src/game/collision/capsule';
 import { Content } from '../../src/game/core/registry';
 import { dist } from '../../src/game/core/vec';
 import { eyeOf } from '../../src/game/core/world';
-import { hatchOf } from '../../src/game/player';
 
 describe('the title', () => {
-  it('has a clear view of a titan facing you in every arena, and Play ends at its hatch', () => {
+  it('has a clear view of a titan facing you in every arena, and Play runs you in between its feet', () => {
     for (const a of Content.arenas.all) {
       const p = new Poster(layoutArena(a), { id: 'minigun', name: '', stolen: 0 }), { world: w } = p, t = w.actors.find((x) => x.titan), { pilot } = w.player;
       expect(w.solids.clear(eyeOf(pilot), middle(t)), a.id).toBe(true);
@@ -16,12 +15,17 @@ describe('the title', () => {
       expect(-Math.sin(t.yaw) * (pilot.pos.x - t.pos.x) - Math.cos(t.yaw) * (pilot.pos.z - t.pos.z), a.id).toBeGreaterThan(away * 0.6);
       let begun = 0;
       p.frame(1 / 60);
-      p.leap(() => begun++);
+      p.dash(() => begun++);
       for (let i = 0; i < 60; i++) p.frame(1 / 60);
       expect(begun).toBe(1);
-      expect(dist(eyeOf(pilot), hatchOf(t))).toBeLessThan(1.7);
-      expect(dist(eyeOf(pilot), hatchOf(t))).toBeGreaterThan(1.3);
+      expect(dist(pilot.pos, t.pos), a.id).toBeLessThan(1.8);
+      expect(pilot.pos.y - t.pos.y, a.id).toBeLessThan(1);
     }
+  });
+  it('uses the place the run ended in, and the boss arena ahead when that was a sprint', () => {
+    const own = layoutArena(Content.arenas.all[0]), boss = Content.arenas.all.find((a) => !a.waves.length);
+    expect(backdropOf({ arena: own, sprint: null }, { arena: boss.id })).toBe(own);
+    expect(backdropOf({ arena: own, sprint: {} as never }, { arena: boss.id }).id).toBe(boss.id);
   });
   it('shows a titan you steal a lot, or the first one', () => {
     expect(sitterOf({ stolen: {} }, 0.9)).toMatchObject({ id: 'minigun', stolen: 0 });

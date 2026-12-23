@@ -37,7 +37,7 @@ export default titan({
     strike: impact,
   },
   ai: { prefer: [12, 28], burst: 1.4, rest: 0.8 },
-  unlock: { how: 'Steal four titans in a row without touching the ground.', when: (career) => career.bestChain >= 4 },
+  unlock: { how: 'Hack four titans in a row without touching the ground.', when: (career) => career.bestChain >= 4 },
 });
 
 /** Over their heads to where you are looking, dropping a string of bombs on the way. */

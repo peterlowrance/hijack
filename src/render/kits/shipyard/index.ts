@@ -6,7 +6,7 @@ import { drift, strokes } from '../shapes';
 import { createSeededRandom } from '../../../game/random';
 import type { ArenaPlan, Kit, Look } from '../types';
 import { DOOR_TRAVEL, backdrop, doorFrame, doorLeaf, doorLight, doorSign } from './backdrop';
-import { wallrun } from './run';
+import { runway, wallrun } from './run';
 import { deckhouse, hull } from './ships';
 import { anchor, bollard, cableReel, cables, chains, crane, floodlight, gantry, ice, icicleRow, keelblock, paintIce, propeller, snowdrift } from './yard';
 
@@ -15,6 +15,18 @@ const floor: Look = (pen, { w, h, d }) => {
   pen.as(1, () => pen.quad([-w / 2, h, d / 2], [w / 2, h, d / 2], [w / 2, h, -d / 2], [-w / 2, h, -d / 2]));
   pen.ink('main', -0.1);
   pen.box(w, h, d, 0, 0, 0, { skip: 'Yy' });
+};
+
+/** A ship's rail: posts and wires on a low kerb. What passes outside has to show between them. */
+const rail: Look = (pen, { w, h, d }) => {
+  const long = Math.max(w, d), n = Math.max(1, Math.round(long / 2.25));
+  pen.at(0, 0, 0, () => {
+    pen.ink('main', -0.26);
+    for (let i = 0; i <= n; i++) pen.box(0.12, h, 0.16, -long / 2 + 0.06 + ((long - 0.12) * i) / n, 0, 0, { skip: 'y' });
+    for (const [y, t] of [[h - 0.1, 0.13], [h * 0.7, 0.05], [h * 0.45, 0.05]]) pen.box(long, t, t, 0, y, 0);
+    pen.ink('main', 0.3);
+    pen.box(long, 0.22, 0.42, 0, 0, 0, { skip: 'y' });
+  }, w >= d ? 0 : Math.PI / 2);
 };
 
 /** Snow gathered against anything heavy that stands on the ground. */
@@ -112,7 +124,8 @@ export const SHIPYARD: Kit = {
   paintAtlas: (atlas) => { paintIndustrial(atlas, createSeededRandom(31)); paintIce(atlas, createSeededRandom(32)); },
   paintGround,
   solids: {
-    floor, ramp, wallrun, pillar, ice, deckhouse,
+    floor, ramp, wallrun, runway, pillar, ice, deckhouse, rail,
+    footing: bulkhead(WINTER),
     block: settled(bulkhead(WINTER)),
     bulkhead: settled(bulkhead(WINTER)),
     quay: settled(masonry(WINTER)),

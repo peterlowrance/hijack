@@ -296,7 +296,7 @@ describe('getting out', () => {
     p.tick(2);
     expect(p.w.timeScale).toBeLessThan(0.5);
     expect(p.tap('dash').tick(2).w.timeScale).toBe(1);
-    expect(p.saw('eject')[0].vel.y).toBeGreaterThan(26);
+    expect(p.saw('eject')[0].vel.y ** 2 / (2 * PILOT.launchGravity)).toBeGreaterThan(PILOT.launchHeight * 1.15);
   });
   it('holding E climbs out, a tap does not, and no eject bonus is paid', () => {
     const p = play(), t = titan(p, vec(0, 0, -15));
@@ -387,6 +387,17 @@ describe('guns', () => {
     p.tick(90);
     expect(p.saw('fired').length).toBeGreaterThan(shots);
     expect(p.p.guns[0].ammo).toBe(45);
+  });
+  it('1 and 2 pick a gun outright, and picking the one in hand does nothing', () => {
+    const p = play();
+    giveGun(p.w, 'shotgun'); giveGun(p.w, 'nailgun'); p.tick(20);
+    p.tap('gun1').tick(20);
+    expect(p.p.hand).toBe(0);
+    const swaps = p.saw('swap').length;
+    p.tap('gun1').tick(20);
+    expect(p.saw('swap')).toHaveLength(swaps);
+    p.tap('gun2').tick(20);
+    expect(p.p.hand).toBe(1);
   });
   it('an empty gun clicks and stays empty until you press reload', () => {
     const p = play();

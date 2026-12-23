@@ -54,6 +54,8 @@ export interface Breakable {
 export type BitKind = 'metal' | 'ice' | 'concrete';
 
 export interface BackdropContext {
+  /** The arena's. */
+  id: string;
   size: Xyz;
   doors: ArenaPlan['doors'];
   rnd: () => number;

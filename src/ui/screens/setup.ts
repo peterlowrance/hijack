@@ -55,7 +55,7 @@ export function setupScreen(d: SetupData): Screen {
   const el = h('section.screen.sheet.setup', heading('Before you go'),
     h('div.setup-cols',
       h('div', h('h3', 'Your first gun'), h('div.pick-guns', ...guns)),
-      h('div', h('h3', `Bring up to ${d.slots} extras`), h('div.picks', ...helps),
+      h('div', h('h3', `Bring up to ${d.slots} boosts`), h('div.picks', ...helps),
         h('h3', 'Difficulty'), h('div.steps', ...modes), about,
         d.trophy && h('p.trophy', `Your ${d.trophy} from the last win is bolted on for this run.`))),
     h('footer.foot', button('Back', d.onBack, 'back'), start));

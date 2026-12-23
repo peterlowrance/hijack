@@ -47,7 +47,7 @@ export class Nav {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, top = 0;
     for (const s of g.solids) {
       top = Math.max(top, s.max.y);
-      if (s.tag !== 'ground') continue;
+      if (s.tag !== 'ground' || !s.alive) continue;
       x0 = Math.min(x0, s.min.x); z0 = Math.min(z0, s.min.z); x1 = Math.max(x1, s.max.x); z1 = Math.max(z1, s.max.z);
     }
     if (x0 > x1) x0 = z0 = x1 = z1 = 0;
@@ -278,11 +278,20 @@ export class Nav {
   }
 }
 
-// One map per set of boxes. Only adding boxes can close a way, so breaking cover never rebuilds it.
-const maps = new WeakMap<SolidGrid, { boxes: number; nav: Nav }>();
+// One map per set of boxes. Breaking cover never makes a new one: a titan goes through it anyway.
+interface Maps { shape: number; nav: Nav; /** Being drawn, while the old one stays in use. */ next: Nav | null }
+const maps = new WeakMap<SolidGrid, Maps>();
 export function navOf(w: World): Nav {
-  const boxes = w.solids.solids.length;
-  let m = maps.get(w.solids);
-  if (!m || m.boxes !== boxes) maps.set(w.solids, (m = { boxes, nav: new Nav(w.solids) }));
+  const { solids } = w;
+  let m = maps.get(solids);
+  if (!m) maps.set(solids, (m = { shape: solids.shape, nav: new Nav(solids), next: null }));
+  else if (m.shape !== solids.shape) { m.shape = solids.shape; m.next = new Nav(solids); }
   return m.nav;
+}
+/** Draw a little more of it, once a tick. */
+export function buildNav(w: World): void {
+  const nav = navOf(w), m = maps.get(w.solids);
+  nav.build();
+  m.next?.build();
+  if (m.next?.ready) { m.nav = m.next; m.next = null; }
 }

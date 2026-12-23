@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Cold Feet',
-  text: 'Frozen enemies count as airborne: land within {radius} metres of one, or steal a frozen titan, and your steal chain carries on.',
+  text: 'Frozen enemies count as airborne: land within {radius} metres of one, or hack a frozen titan, and your hack chain carries on.',
   values: { radius: per(12, 4, 24) },
   needs: ['frozen'],
   change: {

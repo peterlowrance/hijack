@@ -14,7 +14,7 @@ function patch(pen: Pen, x0: number, x1: number, y0: number, y1: number, slant: 
 }
 
 /** Where a limb was torn off, on a wall that faces +z: black, ragged, wires hanging out. */
-function hole(pen: Pen, x: number, y: number, r: number, rnd: Rnd): void {
+export function hole(pen: Pen, x: number, y: number, r: number, rnd: Rnd): void {
   socket(pen, x, y, r, rnd, 5);
   pen.ink('main', -0.02);
   const bone: V2[] = [];
@@ -313,7 +313,7 @@ export const hand: Look = (pen, { w, h, d, rnd }) => {
 };
 
 /** A pad of the palm: a plate cut to an outline seen from above, x along the hand and z across it. */
-function pad(pen: Pen, h: number, outline: readonly V2[], value: number, rnd: Rnd): void {
+export function pad(pen: Pen, h: number, outline: readonly V2[], value: number, rnd: Rnd): void {
   pen.at(0, h, 0, () => {
     const out = outline.map(([x, z]): V2 => [x, -z]);
     pen.ink('main', value);
@@ -325,7 +325,7 @@ function pad(pen: Pen, h: number, outline: readonly V2[], value: number, rnd: Rn
   }, 0, -Math.PI / 2);
 }
 /** An outline with its corners rounded off by `r`. */
-function rounded(points: readonly V2[], r: number): V2[] {
+export function rounded(points: readonly V2[], r: number): V2[] {
   return points.flatMap((p, i) => {
     const a = points[(i + points.length - 1) % points.length], b = points[(i + 1) % points.length];
     const toward = (q: V2): V2 => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.min(r, l * 0.45) / l; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
@@ -415,8 +415,17 @@ const inward = (h: number, occupied: LookContext['occupied']): number => {
  * A rib as tall as a house. The part inside the box is upright, because that is what you run into.
  * Above it, where nobody walks, the bone goes on in a curve over the hollow and ends in a point or a break.
  */
-export const rib: Look = (pen, { w, h, d, rnd, occupied }) => {
-  const lean = inward(h, occupied), n = Math.max(2, Math.round(h / 4.4)), short = rnd() < 0.24, over = lean ? (short ? 0.45 : 1) : 0, steps = Math.round(7 * over);
+export const rib: Look = (pen, box) => {
+  const lean = inward(box.h, box.occupied), short = box.rnd() < 0.24;
+  bone(pen, box, lean, lean ? (short ? 0.45 : 1) : 0);
+};
+/** The same without its curved end, which has snapped off. */
+export const fallenRib: Look = (pen, box) => bone(pen, box, 0, 0, false, 0.25);
+/** Only that curved end, where it was: it leans to `side` along z. */
+export const ribTip = (pen: Pen, box: Pick<LookContext, 'w' | 'h' | 'd' | 'rnd'>, side: number): void => bone(pen, box, side, 1, true);
+
+function bone(pen: Pen, { w, h, d, rnd }: Pick<LookContext, 'w' | 'h' | 'd' | 'rnd'>, lean: number, over: number, tip = false, ragged = 1): void {
+  const n = Math.max(2, Math.round(h / 4.4)), steps = Math.round(7 * over);
   /** Flat at the back, a blunt ridge at the front, like a bone. `size` 1 fills the box. */
   const ring = (y: number, z: number, size: number, turn: number, tilt: number): V3[] => {
     const a = (w / 2) * size, b = (d / 2) * size, c = Math.cos(turn), s = Math.sin(turn);
@@ -436,7 +445,7 @@ export const rib: Look = (pen, { w, h, d, rnd, occupied }) => {
     pen.fan(high);
   });
   const cuts = Array.from({ length: n + 1 }, (_, i) => (i === 0 || i === n ? i / n : (i + between(rnd, -0.14, 0.14)) / n) * h);
-  for (let i = 0; i < n; i++) wrap(ring(cuts[i], 0, 1, 0, i ? 0.5 : 0), ring(cuts[i + 1], 0, 0.965, 0, i === n - 1 && !steps ? 0 : 0.5), i % 2 ? -0.1 : -0.17);
+  if (!tip) for (let i = 0; i < n; i++) wrap(ring(cuts[i], 0, 1, 0, i ? 0.5 : 0), ring(cuts[i + 1], 0, 0.965, 0, i === n - 1 && !steps ? 0 : 0.5), i % 2 ? -0.1 : -0.17);
   const size = (t: number) => 0.95 * Math.pow(1 - t, 0.72) + 0.07;
   let end = ring(h, 0, 0.965, 0, steps ? 0.5 : 0);
   for (let i = 0; i < steps; i++) {
@@ -448,12 +457,12 @@ export const rib: Look = (pen, { w, h, d, rnd, occupied }) => {
   // Snapped: marrow in a ragged pale edge
   const mid = [0, 1, 2].map((k) => end.reduce((m, p) => m + p[k], 0) / 8), way = steps ? arc(steps / 7).turn : 0, up: V3 = [0, Math.cos(way), Math.sin(way) * lean];
   end.forEach((p, i) => {
-    const q = end[(i + 1) % 8], t = between(rnd, 0.3, 1.1), m = p.map((v, k) => (v + q[k]) / 2 * 0.94 + mid[k] * 0.06 + up[k] * t) as unknown as V3;
+    const q = end[(i + 1) % 8], t = between(rnd, 0.3, 1.1) * ragged, m = p.map((v, k) => (v + q[k]) / 2 * 0.94 + mid[k] * 0.06 + up[k] * t) as unknown as V3;
     pen.ink('main', 0.08); pen.fan([p, q, m]); pen.fan([q, p, m]);
   });
   pen.ink('accent', -0.5);
   pen.fan(end.map((p) => p.map((v, k) => mid[k] + (v - mid[k]) * 0.72 + up[k] * 0.03) as unknown as V3));
-};
+}
 
 /** The grip and pommel of that sword, for a box of 1.2 x 6 x 1.2 standing on it. */
 export const grip: Look = (pen) => {

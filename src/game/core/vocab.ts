@@ -6,10 +6,14 @@ export const BIOMES = ['shipyard', 'refinery', 'skycity', 'graveyard'] as const;
 export const BOSSES = ['icebreaker', 'distiller', 'stormcaller', 'colossus'] as const;
 export const TITANS = ['minigun', 'railgun', 'furnace', 'artillery', 'duelist', 'bulwark', 'tesla', 'bomber'] as const;
 export const GUNS = ['shotgun', 'burst', 'handcannon', 'nailgun', 'grenade', 'bow'] as const;
-export const ENEMIES = ['grunt', 'shield', 'climber', 'rocket', 'drone', 'sniper', 'engineer'] as const;
+export const ENEMIES = ['grunt', 'shield', 'climber', 'rocket', 'drone', 'sniper', 'engineer', 'jetpack', 'harpooner'] as const;
 
-/** How a glory kill is done. Only looks different: from above it is a stomp, a drone is torn in two, and the rest take turns. */
-export type Finisher = 'punch' | 'uppercut' | 'throw' | 'stomp' | 'tear';
+/**
+ * How a finisher is done. They only look different. Where you both stand picks some: from above a stomp, from behind a
+ * snap of the neck, with his back to a wall into the wall. A drone is torn in two, and the rest take turns.
+ * `jack` plugs your cable into his helmet.
+ */
+export type Finisher = 'punch' | 'uppercut' | 'throw' | 'stomp' | 'tear' | 'snap' | 'wall' | 'slam' | 'combo' | 'backhand' | 'jack';
 
 export type Action = (typeof ACTIONS)[number];
 /** What dealt a blow. Ults and fists have no boons of their own. */
@@ -46,7 +50,10 @@ export const STATS = {
   /** On top of that, for the person and not for a titan. */
   'pilot.taken': { min: 0.1, max: 3 },
   // Absolute counts: pass the base yourself.
-  'dash.charges': { min: 1, max: 5 },
+  'health.most': { min: 25, max: 250 },
+  /** Health a second for the person, once nothing has hurt them for a while. See TUNING.regenAfter. */
+  'health.regen': { min: 0, max: 10 },
+  'dash.charges': { min: 0, max: 5 },
   'stun.seconds': { min: 1, max: 12 },
 } as const;
 export type StatId = keyof typeof STATS;

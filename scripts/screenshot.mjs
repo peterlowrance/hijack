@@ -48,6 +48,8 @@ const TOUR = [
   'cockpit&titan=furnace&ticks=120',
   ...['icebreaker', 'distiller', 'stormcaller', 'colossus'].map((b) => `boss&boss=${b}&ticks=400`),
   'arena&bot=expert&seed=7&ticks=9000',
+  // The run up to a boss, from its start to the gate, and an arena that changes.
+  'sprint&bot=expert&ticks=1900', 'arena&arena=shipyard.drydock&change=now&ticks=900',
   'clear&room=0&ticks=400', 'clear&room=3&ticks=260', 'clear&room=15&ticks=400',
   'stress&ticks=300',
 ];

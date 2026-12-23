@@ -7,7 +7,7 @@ const SPREAD = 0.15;
 export default part({
   boss: 'icebreaker', slot: 'arm',
   name: 'Broadside',
-  text: 'Every titan you steal gets a row of ship cannons: {balls} cannonballs at once, bouncing along the ground and bowling soldiers over.',
+  text: 'Every titan you hack gets a row of ship cannons: {balls} cannonballs at once, bouncing along the ground and bowling soldiers over.',
   values: { balls: per(5, 2, 9), damage: per(60, 20) },
   weapon: {
     trigger: 'auto', rate: 0.5, damage: 60, proc: 0.6,

@@ -7,12 +7,23 @@ import { fracture, type Chunk } from './fracture';
 import { Pen, bucketGeometry } from './pen';
 import type { ArenaPlan, BitKind, Kit, Look, PlanSolid, Prop, Surface, Xyz } from './types';
 
-export interface ArenaOptions { seed?: number; debris?: DebrisLimits }
+export interface ArenaOptions {
+  seed?: number; debris?: DebrisLimits; dressing?: SetDressing;
+  /** Boxes, by index, that will move or go during the fight. They are left out of every mesh here: whoever moves them draws them with `sketch`. */
+  loose?: ReadonlySet<number>;
+  /** Boxes that stay but look different once a loose one beside them has gone. Left out as well. */
+  redrawn?: ReadonlySet<number>;
+}
+/** What a place that is not an ordinary arena wears instead of its kit's floor paint and backdrop. */
+export interface SetDressing {
+  paintGround: Kit['paintGround'];
+  backdrop: Kit['backdrop'];
+}
 
 /** Longest stretch of building between two breaths, in milliseconds. */
 const SLICE = 10;
 
-const reach = new THREE.Sphere();
+const reach = new THREE.Sphere(), STILL = new THREE.Matrix4();
 type Batched = 'main' | 'accent';
 interface Piece { key: string; place: THREE.Matrix4 }
 
@@ -69,13 +80,19 @@ export class ArenaView {
   private doorLights: THREE.InstancedMesh;
   private readonly owned: { dispose(): void }[] = [];
   private readonly pens = new Map<string, Pen>();
+  /** Boxes that rubble falls straight through: broken, or gone some other way. */
   private readonly broken = new Set<number>();
   private readonly boxes: { m: THREE.Matrix4; inv: THREE.Matrix4; s: PlanSolid }[];
+  private readonly loose: ReadonlySet<number>;
+  private seed = 0;
+  /** Set once it is built: see `Floor` in sprint/stage.ts. */
+  floor: { ink: THREE.ShaderMaterial; paint(g: THREE.BufferGeometry, place: THREE.Matrix4): void };
 
   /** Builds everything at once, which blocks for a few frames. In the game, use `load`. */
   constructor(readonly plan: ArenaPlan, private readonly assets: KitAssets, options: ArenaOptions = {}, atOnce = true) {
     // The edge walls have no look: the backdrop is what you see there.
     this.boxes = plan.solids.slice(0, plan.looks.length).map((s) => { const m = placeOf(s); return { m, inv: m.clone().invert(), s }; });
+    this.loose = options.loose ?? new Set();
     if (atOnce) for (const _ of this.assemble(options));
   }
 
@@ -94,7 +111,7 @@ export class ArenaView {
   /** The whole build. Every yield is a point where it may pause. */
   private *assemble(options: ArenaOptions): Generator<void> {
     const { plan, assets } = this, { kit, atlas } = assets;
-    const seed = options.seed ?? hash(plan.id);
+    const seed = (this.seed = options.seed ?? hash(plan.id));
     const rnd = createSeededRandom(seed);
     const baked = new Pen(atlas), far = new Pen(atlas);
     const chunkSets = new Map<string, Chunk[]>();
@@ -116,7 +133,7 @@ export class ArenaView {
       yield;
       const look = plan.looks[i], size = { w: s.h.x * 2, h: s.h.y * 2, d: s.h.z * 2 };
       const place = this.boxes[i].m;
-      const occupied = (x: number, y: number, z: number): boolean => this.occupied(i, x, y, z);
+      if (this.loose.has(i) || options.redrawn?.has(i)) continue;
       if (s.hp !== undefined) {
         const def = kit.breakables[look] ?? kit.breakables.crate;
         if (!kit.breakables[look]) this.miss(look);
@@ -131,10 +148,8 @@ export class ArenaView {
         this.bySolid.set(i, { piece, rubble, chunks: chunkSets.get(key), bits: def.bits });
         continue;
       }
-      const draw: Look = kit.solids[look] ?? kit.solids.block;
       if (!kit.solids[look]) this.miss(look);
-      const own = createSeededRandom(seed + i * 7919);
-      put(`solid${i}`, place, drawn((pen) => draw(pen, { ...size, rnd: own, atlas, occupied })));
+      put(`solid${i}`, place, drawn(this.sketch(i)));
     }
 
     for (const p of plan.props) {
@@ -142,7 +157,7 @@ export class ArenaView {
       const draw = kit.props[p.look];
       if (!draw) { this.miss(p.look); continue; }
       const key = `prop|${p.look}|${Math.floor(rnd() * 3)}`, own = createSeededRandom(hash(key));
-      put(key, new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.at.x, p.at.y, p.at.z), drawn((pen) => draw(pen, { rnd: own, atlas })), true);
+      this.props.push({ look: p.look, at: p.at, piece: put(key, new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.at.x, p.at.y, p.at.z), drawn((pen) => draw(pen, { rnd: own, atlas })), true) });
     }
 
     for (const d of plan.doors) {
@@ -173,10 +188,10 @@ export class ArenaView {
       if (!sections.has(section)) sections.set(section, new Pen(atlas));
       return sections.get(section);
     };
-    yield* kit.backdrop({ size: plan.size, doors: plan.doors, rnd: createSeededRandom(seed + 1), atlas, near, far });
-    for (const [name, pen] of sections) put(`edge|${name}`, new THREE.Matrix4(), () => pen);
+    yield* (options.dressing ?? kit).backdrop({ id: plan.id, size: plan.size, doors: plan.doors, rnd: createSeededRandom(seed + 1), atlas, near, far });
+    for (const [name, pen] of sections) this.edges.set(name, put(`edge|${name}`, new THREE.Matrix4(), () => pen));
 
-    yield* this.build(baked, far, rnd);
+    yield* this.build(baked, far, rnd, options.dressing);
     const air = kit.air?.(plan.size);
     if (air) { this.group.add(air); this.owned.push(air.geometry, air.material); }
     this.debris = new Debris(chunkSets.values(), atlas, assets.materials, this.groundAt, options.debris ?? { chunks: 220, bits: 420 });
@@ -185,6 +200,38 @@ export class ArenaView {
     for (const b of this.bySolid.values()) this.show(b.rubble, false);
     this.setDoors(0);
     this.pens.clear();
+  }
+
+  private readonly props: { look: string; at: Xyz; piece: number }[] = [];
+  private readonly edges = new Map<string, number>();
+  /** Hides a prop, or shows it again. Which ones: by look, and where they are if that matters. What glows on them stays. */
+  showProps(look: string, on: boolean, near: (at: Xyz) => boolean = () => true): void {
+    for (const p of this.props) if (p.look === look && near(p.at)) this.show(p.piece, on);
+  }
+  /** The same for a named section of the backdrop, a dock gate for one. */
+  showEdge(name: string, on: boolean): void {
+    if (this.edges.has(name)) this.show(this.edges.get(name), on);
+  }
+
+  /** Draws box `i` as it stands in this arena, from its own foot. `whole`: as if nothing around it will ever go. */
+  sketch(i: number, whole = false): (pen: Pen) => void {
+    const { s } = this.boxes[i], { solids } = this.assets.kit, look = solids[this.plan.looks[i]] ?? solids.block;
+    return (pen) => look(pen, {
+      w: s.h.x * 2, h: s.h.y * 2, d: s.h.z * 2, rnd: createSeededRandom(this.seed + i * 7919), atlas: this.assets.atlas,
+      occupied: (x, y, z) => this.occupied(i, x, y, z, whole),
+    });
+  }
+  /** Where box `i` stands: the middle of its foot. */
+  placeOf(i: number): THREE.Matrix4 {
+    return this.boxes[i].m;
+  }
+  /** Rubble no longer lands on box `i`; it does on `s`, once something has come to rest there. */
+  opened(i: number): void {
+    this.broken.add(i);
+  }
+  landed(s: PlanSolid): void {
+    const m = placeOf(s);
+    this.boxes.push({ m, inv: m.clone().invert(), s });
   }
 
   private miss(look: string): void {
@@ -201,7 +248,7 @@ export class ArenaView {
     }
   }
 
-  private *build(baked: Pen, far: Pen, rnd: () => number): Generator<void> {
+  private *build(baked: Pen, far: Pen, rnd: () => number, dressing?: SetDressing): Generator<void> {
     const { materials } = this.assets;
     for (let i = 0; i < this.pieces.length; i++) this.ids.push({});
     for (const surface of ['main', 'accent'] as const) {
@@ -238,7 +285,6 @@ export class ArenaView {
       const g = bucketGeometry(b);
       if (surface === 'ground') {
         this.projectGround(g);
-        g.attributes.inkPart.array.fill(0); // snow lies on ice without a line between them
       }
       const mesh = new THREE.Mesh(g, material);
       mesh.receiveShadow = shadow;
@@ -248,10 +294,11 @@ export class ArenaView {
       this.group.add(mesh);
     };
     yield;
-    const paper = this.paintGround(rnd);
+    const paper = this.paintGround(rnd, dressing);
     yield;
     const ground = inkMaterial('armour', { ramp: 'ground', map: paper, mapStrength: 1, parts: true, patch: 0.3 });
     this.owned.push(paper, ground);
+    this.floor = { ink: ground, paint: (g, place) => this.projectGround(g, place) };
     weld(baked, 'ground', ground, true);
     weld(baked, 'lamp', materials.lamp, false);
     yield;
@@ -263,8 +310,9 @@ export class ArenaView {
   /** Metres of painted floor beyond the arena on each side. */
   private static readonly MARGIN = 6;
 
-  private paintGround(rnd: () => number): THREE.CanvasTexture {
-    const { size } = this.plan, w = size.x + ArenaView.MARGIN * 2, d = size.z + ArenaView.MARGIN * 2, scale = 2048 / Math.max(w, d);
+  private paintGround(rnd: () => number, dressing?: SetDressing): THREE.CanvasTexture {
+    // A long narrow place gets a long picture, or its paint would be a blur.
+    const { size } = this.plan, w = size.x + ArenaView.MARGIN * 2, d = size.z + ArenaView.MARGIN * 2, scale = (dressing ? 4096 : 2048) / Math.max(w, d);
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(w * scale);
     canvas.height = Math.round(d * scale);
@@ -272,7 +320,7 @@ export class ArenaView {
     g.fillStyle = 'rgb(128,128,128)';
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
-    this.assets.kit.paintGround(g, this.plan, rnd);
+    (dressing ?? this.assets.kit).paintGround(g, this.plan, rnd);
     // The outermost pixels repeat for ever, so they must be plain.
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.strokeStyle = 'rgb(128,128,128)';
@@ -286,16 +334,19 @@ export class ArenaView {
   }
 
   /** Floor and drifts share one painting seen from above. */
-  private projectGround(g: THREE.BufferGeometry): void {
+  private projectGround(g: THREE.BufferGeometry, place = STILL): void {
     const { size } = this.plan, w = size.x + ArenaView.MARGIN * 2, d = size.z + ArenaView.MARGIN * 2;
-    const p = g.attributes.position, uv = g.attributes.uv;
-    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, 0.5 + p.getZ(i) / d);
+    const p = g.attributes.position, uv = g.attributes.uv, at = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { at.fromBufferAttribute(p, i).applyMatrix4(place); uv.setXY(i, at.x / w + 0.5, 0.5 + at.z / d); }
+    g.attributes.inkPart.array.fill(0); // snow lies on ice without a line between them
   }
 
-  private occupied(self: number, x: number, y: number, z: number): boolean {
+  private occupied(self: number, x: number, y: number, z: number, whole = false): boolean {
     const p = new THREE.Vector3(x, y, z).applyMatrix4(this.boxes[self].m), q = new THREE.Vector3();
     return this.boxes.some(({ inv, s }, i) => {
-      if (i === self) return false;
+      // What is not there for good fills no gap: a road has to have an edge once the piece beside it has fallen.
+      // A deck that was built to end under a railing keeps its clean side without it.
+      if (i === self || (!whole && this.loose.has(i) && this.plan.looks[i] !== 'parapet')) return false;
       q.copy(p).applyMatrix4(inv);
       return Math.abs(q.x) <= s.h.x + 0.05 && Math.abs(q.z) <= s.h.z + 0.05 && q.y >= -0.05 && q.y <= s.h.y * 2 + 0.05;
     });
@@ -358,8 +409,8 @@ export class ArenaView {
   /** Puts every broken prop back, for a restart. */
   reset(): void {
     for (const i of this.broken) {
-      this.show(this.bySolid.get(i).piece, true);
-      this.show(this.bySolid.get(i).rubble, false);
+      const b = this.bySolid.get(i);
+      if (b) { this.show(b.piece, true); this.show(b.rubble, false); }
     }
     this.broken.clear();
     this.debris.clear();

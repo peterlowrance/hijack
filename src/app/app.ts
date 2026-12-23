@@ -10,12 +10,12 @@ import { readSave, type Save } from '../game/run/save';
 import { readSettings, type Settings } from '../ui';
 import { CREW, ELEMENT } from '../ui/look';
 import { View } from '../render/view';
-import { Voice, type Speaker } from '../voice';
+import { readMemory, Voice, type Speaker } from '../voice';
 import { Clock } from './clock';
 import { Controls } from './controls';
 import { FeatReader, freezeFor } from './feel';
 import { Listener } from './mouse';
-import { Poster, sitterOf } from './poster';
+import { backdropOf, Poster, sitterOf } from './poster';
 import { isShow, stage, startOf, type Ask } from './scenarios';
 import { Shell } from './shell';
 import { Sound } from './sound';
@@ -67,6 +67,7 @@ export class App {
     this.save = readSave(text);
     this.settings = readSettings(this.save.settings);
     this.save.settings.taught ??= {};
+    const memory = this.save.settings.story = readMemory(this.save.settings.story);
     // Scenarios are for looking at things. They never touch the player's save.
     this.game = new Session(this.save, (t) => { if (!isShow(ask)) localStorage.setItem(SAVE_KEY, t); });
     this.controls = new Controls(this.settings);
@@ -74,7 +75,7 @@ export class App {
     this.listener = new Listener(this.view.renderer.domElement, this.controls);
     this.listener.onLost = () => this.pause();
     this.shell = new Shell(overlay, this);
-    this.voice = new Voice(this.sound.engine, { say: (line) => { this.keyRadio(line.seconds); this.shell.say(line); }, hush: () => { this.keyRadio(0); this.shell.hush(); }, runs: this.save.career.runs, seed: ask.seed ?? freshSeed() });
+    this.voice = new Voice(this.sound.engine, { say: (line) => { this.keyRadio(line.seconds); this.shell.say(line); }, hush: () => { this.keyRadio(0); this.shell.hush(); }, career: this.save.career, memory, keep: () => this.game.keep(), seed: ask.seed ?? freshSeed() });
     this.view.onFootfall = (who, at) => this.sound.footfall(who, at);
     this.applySettings();
     addEventListener('resize', () => { this.view.resize(); this.refresh(); });
@@ -114,12 +115,12 @@ export class App {
     this.sound.title();
     this.shell.title(this.poster.sitter);
   }
-  /** From the title into a run: at the hatch first, then behind the curtain. */
+  /** From the title into a run: a dash between its legs first, then behind the curtain. */
   launch(start?: Omit<Start, 'seed'>): void {
     if (!this.poster) { this.begin(undefined, start); return; }
     this.shell.bare();
-    this.sound.engine.play('grapple_fire');
-    this.poster.leap(() => this.begin(undefined, start));
+    this.sound.engine.play('dash');
+    this.poster.dash(() => this.begin(undefined, start));
   }
 
   private get playsAtOnce(): boolean {
@@ -150,7 +151,7 @@ export class App {
     const asked = startOf(this.ask, seed);
     this.game.begin({ ...asked, ...start, seed });
     this.bot = this.ask.bot && new Bot(this.ask.bot, seed);
-    this.everyTick = this.ask.scenario ? stage(this.ask, this.game) : null;
+    this.everyTick = this.ask.scenario || this.ask.change ? stage(this.ask, this.game) : null;
     this.paused = false;
     this.takeOver();
   }
@@ -182,8 +183,8 @@ export class App {
     this.game.quit();
   }
   toTitle(): void {
-    // Where the run ended is where the next titan is waiting. It is built already.
-    const { arena } = this.shown;
+    // Where the run ended is where the next titan is waiting.
+    const arena = backdropOf(this.shown, this.game.run);
     this.game.toTitle();
     this.paused = false;
     this.letGo();
@@ -203,8 +204,8 @@ export class App {
 
   change(settings: Settings): void {
     this.settings = settings;
-    // What the player has been taught lives beside the settings, so nobody is taught twice.
-    this.save.settings = { ...settings, taught: this.shell.taught };
+    // What the player has been taught lives beside the settings, so nobody is taught twice. So does what the crew remembers.
+    this.save.settings = { ...settings, taught: this.shell.taught, story: this.voice.director.memory };
     this.game.keep();
     this.applySettings();
     this.shell.apply(settings);
@@ -264,12 +265,19 @@ export class App {
     for (const ev of events) {
       this.events.push(ev);
       if (ev.t === 'shrugged') this.faceBack(ev.titan);
+      if (ev.t === 'fell') this.faceOn(w);
       if (ev.t === 'mode') this.turnFor(ev.to, w);
     }
     const stop = freezeFor(events, w);
     if (stop) this.clock.freeze(stop);
     this.everyTick?.(w);
     if (this.game.world === w) this.view.scenery.doorsOpen = this.game.phase === 'doors';
+  }
+
+  /** Back from a fall, with the eyes on the way on instead of down where it went wrong. */
+  private faceOn(w: World): void {
+    const { ways, reached } = w.sprint, next = ways[reached + 1];
+    if (next) this.controls.face(yawOf(sub(next.at, w.player.pilot.pos)));
   }
 
   /** Being hauled round to face a hatch, or into a seat, turns your head as well. */
@@ -297,6 +305,7 @@ export class App {
     if (poster) {
       if (w !== poster.world) return;
       const { alpha, ...look } = poster.frame(dt);
+      this.voice.idle(dt);
       this.view.sync(w, alpha, dt, look);
       this.view.draw(this.seconds);
       this.frames++;
@@ -346,11 +355,12 @@ export class App {
     if (!news.length) return;
     for (const n of news) {
       if (n.t === 'room') this.sound.place(n.biome, n.boss);
+      if (n.t === 'sprint') this.sound.place(n.biome, null);
       if (n.t === 'cards') { this.letGo(); this.shell.cards(); }
       if (n.t === 'over') { this.letGo(); this.sound.ending(n.won); this.shell.results(); }
     }
     this.shell.hear(news);
-    this.voice.news(news);
+    this.voice.news(news, this.game.results);
   }
 
   /** Builds the next room behind a curtain. */
@@ -388,7 +398,8 @@ export class App {
       if (!w) break;
       if (!game.running) { this.readNews(); this.botInMenu(); continue; }
       while (this.entering) await new Promise((done) => setTimeout(done, 5));
-      if (w !== this.shown) await this.show(w);
+      // What happened in the last room means nothing in this one.
+      if (w !== this.shown) { this.events = []; await this.show(w); }
       this.controls.update(STEP);
       this.tick(w);
     }

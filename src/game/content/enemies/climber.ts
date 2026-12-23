@@ -8,7 +8,7 @@ import type { Mind } from '../../enemies/mind';
 const GRAVITY = 24;
 
 export default enemy({
-  name: 'Climber', kind: 'swarm', hp: 12, speed: 8.5, cost: 0.4, from: 'shipyard',
+  name: 'Climber', kind: 'swarm', hp: 12, speed: 8.5, cost: 0.4, from: 'anywhere',
   weapon: {
     trigger: 'auto', rate: 1.4, damage: 3, proc: 1,
     fire({ do: act, find, muzzle, damage, proc }) {

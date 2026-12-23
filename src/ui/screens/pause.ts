@@ -1,16 +1,17 @@
 import type { Card } from '../../game/run/offers';
+import type { BiomeId } from '../../game/core/vocab';
 import type { PartSlot } from '../../game/core/types';
 import { h } from '../dom';
 import { icon } from '../icons';
 import { upgradeFace } from '../look';
-import { runMap } from './doors';
+import { runMap, type Here } from './doors';
 import { button, heading, type Screen } from './stack';
 
 /** An upgrade the player has, ready to print. */
 export type Held = Pick<Card, 'id' | 'kind' | 'name' | 'text' | 'elements' | 'action' | 'level'> & { slot?: PartSlot };
 
 export interface PauseData {
-  room: number;
+  here: Here; order: readonly BiomeId[];
   build: readonly Held[];
   onResume(): void; onSettings(): void; onQuit(): void;
 }
@@ -40,7 +41,7 @@ export function pauseScreen(d: PauseData): Screen {
       h('div.pause-cols', h('nav.menu', button('Keep playing', d.onResume, 'first big'), button('Settings', d.onSettings), quit),
         h('div.pause-build', h('h3', 'Your upgrades', h('span', String(d.build.length))),
           d.build.length ? list : h('p.empty', 'None yet. Clear this fight to pick your first one.'))),
-      runMap(d.room)),
+      runMap(d.order, d.here)),
     back: d.onResume,
   };
 }

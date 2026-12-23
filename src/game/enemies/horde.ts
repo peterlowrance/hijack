@@ -4,6 +4,7 @@ import type { Solid, SolidGrid } from '../collision/solids';
 import type { Actor } from '../core/types';
 import { forward } from '../core/vec';
 import type { World } from '../core/world';
+import { floods } from '../director/liquid';
 import { FAR, Field, Nav, survey } from './nav';
 import type { TokenKind } from './rig';
 
@@ -107,7 +108,7 @@ export class Horde {
   }
   private start(): Generator<void, Nav> {
     const looks = this.w.arena?.looks;
-    return survey(this.w.solids, (id) => looks?.[id] === 'acid');
+    return survey(this.w.solids, (id, at) => looks?.[id] === 'acid' || floods(this.w, at));
   }
 
   /** Keeps both ways up to date, a slice at a time, taking turns. A newer map takes over once both are known on it. */

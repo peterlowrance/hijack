@@ -149,7 +149,7 @@ export class AudioEngine {
   async load(base = 'audio/sfx/'): Promise<string[]> {
     const bank: Record<string, { file: string }> = await (await fetch(`${base}bank.json`)).json();
     const failed: string[] = [];
-    const names = (Object.keys(SFX) as SfxId[]).flatMap(filesFor);
+    const names = [...new Set((Object.keys(SFX) as SfxId[]).flatMap(filesFor))];
     await Promise.all(names.map(async (name) => {
       try {
         const res = await fetch(base + bank[name].file);
@@ -230,7 +230,7 @@ export class AudioEngine {
   /** Returns false when the voice limits dropped it (or the bank is not loaded). */
   play(id: SfxId, o: PlayOptions = {}): boolean {
     const def: SfxDef = SFX[id];
-    let name: string = id;
+    let name: string = def.file ?? id;
     if (def.variants > 1) {
       const n = ((this.variant.get(id) ?? 0) % def.variants) + 1;
       this.variant.set(id, n);

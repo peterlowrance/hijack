@@ -45,6 +45,8 @@ export class SolidGrid {
   readonly solids: Solid[] = [];
   /** Goes up whenever a box is added or broken, so paths know to update. */
   version = 0;
+  /** The same without anything that can be broken: only then does a titan need a new map. */
+  shape = 0;
   private readonly cells = new Map<number, Solid[]>();
   private stamp = 0;
 
@@ -54,7 +56,7 @@ export class SolidGrid {
 
   /** Returns the new ids. */
   add(defs: readonly SolidDef[]): number[] {
-    this.version++;
+    this.version++; this.shape++;
     return defs.map((def) => {
       const s = toSolid(def, this.solids.length);
       this.solids.push(s);
@@ -72,7 +74,11 @@ export class SolidGrid {
   remove(id: number): void {
     this.solids[id].alive = false;
     this.version++;
+    if (this.solids[id].hp === undefined) this.shape++;
   }
+
+  /** Something that is not a box has changed where anybody would want to walk: paths have to be drawn again. */
+  touch(): void { this.version++; this.shape++; }
 
   /** Standing boxes that touch an upright box. */
   query(min: Vec, max: Vec, out: Solid[] = []): Solid[] {

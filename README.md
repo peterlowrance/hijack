@@ -2,7 +2,7 @@
 
 **[Play it in your browser](https://peterlowrance.github.io/hijack/)** (desktop, keyboard and mouse)
 
-Steal giant war machines. Wreck everything. Eject into the next one.
+Hack giant war machines. Wreck everything. Eject into the next one.
 
 ![The title screen: a giant red war machine with a minigun for an arm](docs/screenshots/title.webp)
 
@@ -11,7 +11,7 @@ fragile. Stun a titan, grapple onto it, rip the hatch off and throw out the pilo
 until it blows up. Before it does, type its eject code: that fires its biggest attack, destroys the
 titan, and launches you at the next one.
 
-A full run takes 25 to 30 minutes: four places, four bosses, eight kinds of titan to steal, and
+A full run takes 25 to 30 minutes: four places, four bosses, eight kinds of titan to hack, and
 upgrades that stack.
 
 | In a titan | Fighting a boss |
@@ -28,10 +28,11 @@ upgrades that stack.
 | Space | Jump, double jump | Stomp |
 | Shift | Dash | Dash |
 | C | Slide | |
-| F | Melee, and glory kills on flashing enemies | Boss arms, once you have some |
-| E | Rip the hatch, open doors | Hold to climb out |
+| F | Melee, and finishers on flashing enemies, which heal you | Boss arms, once you have some |
+| E | Rip the hatch | Hold to climb out |
 | Q | | Hold, then type the arrows with WASD to eject |
-| R, wheel | Reload, swap weapon | |
+| R | Reload | |
+| 1, 2, wheel | Switch weapon | |
 
 All of them can be changed in the settings, along with screen shake, flashes and sharpness.
 

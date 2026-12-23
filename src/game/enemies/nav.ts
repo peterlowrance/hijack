@@ -3,6 +3,7 @@
 // One spreading search from the target then tells everybody which way to go, so
 // forty soldiers cost no more than one.
 import type { Solid, SolidGrid } from '../collision/solids';
+import type { Vec } from '../core/vec';
 
 /** Fits a soldier: tallest step, headroom, and the furthest it will jump down. */
 const STEP = 0.45, HEAD = 1.7, DROP = 16;
@@ -240,9 +241,9 @@ class Columns {
 
 /**
  * Builds the map. Stops for breath often, so a wall breaking mid-fight never
- * costs a frame. `nasty` names boxes nobody would choose to walk on, like acid.
+ * costs a frame. `nasty` names places nobody would choose to walk: a box, like acid, or a floor under water.
  */
-export function* survey(g: SolidGrid, nasty: (solid: number) => boolean = () => false): Generator<void, Nav> {
+export function* survey(g: SolidGrid, nasty: (solid: number, at: Vec) => boolean = () => false): Generator<void, Nav> {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const s of g.solids) {
     if (s.tag !== 'ground' || !s.alive) continue;
@@ -277,7 +278,8 @@ export function* survey(g: SolidGrid, nasty: (solid: number) => boolean = () => 
       let twice = false;
       for (let n = first[c]; n < x.length; n++) twice ||= Math.abs(y[n] - top) < 0.05;
       if (twice) continue;
-      x.push(((c % w) + i0 + 0.5) * cell); y.push(top); z.push((Math.floor(c / w) + k0 + 0.5) * cell); on.push(g.solids[solid.solid[i]]); avoid.push(nasty(solid.solid[i]));
+      x.push(((c % w) + i0 + 0.5) * cell); y.push(top); z.push((Math.floor(c / w) + k0 + 0.5) * cell); on.push(g.solids[solid.solid[i]]);
+      avoid.push(nasty(solid.solid[i], { x: x[x.length - 1], y: top, z: z[z.length - 1] }));
     }
     if (c % 1500 === 1499) yield;
   }

@@ -1,14 +1,14 @@
 // Finds every content file by itself. Adding a file adds the content; there is
 // no list to edit. The file name is the id.
 import type { Career } from '../run/state';
-import type { ArenaDef, BossDef, EnemyDef, GunDef, PartDef, TitanDef, Unlock, UpgradeDef } from './types';
+import type { ArenaDef, BossDef, ChangeDef, EnemyDef, GunDef, PartDef, SprintDef, TitanDef, Unlock, UpgradeDef } from './types';
 import { BIOMES, BOSSES, ENEMIES, GUNS, TITANS } from './vocab';
 
 type Def = { id: string };
 /** Folder name to the first part of the file name it must use, if that is a closed list. */
 const FOLDERS: Record<string, readonly string[] | null> = {
   boons: null, duos: null, glue: null, gambles: null,
-  elites: TITANS, parts: BOSSES, titans: TITANS, weapons: GUNS, enemies: ENEMIES, bosses: BOSSES, arenas: BIOMES,
+  elites: TITANS, parts: BOSSES, titans: TITANS, weapons: GUNS, enemies: ENEMIES, bosses: BOSSES, arenas: BIOMES, sprints: BIOMES, changes: BIOMES,
 };
 
 /** Exported so tests can feed it bad files. Throws an error naming the file. */
@@ -28,6 +28,7 @@ export function register(files: Record<string, { default?: Def }>): Record<strin
   const upgrades = ['boons', 'duos', 'glue', 'parts', 'elites', 'gambles'].flatMap((f) => [...found[f].keys()]);
   const twice = upgrades.find((id, i) => upgrades.indexOf(id) !== i);
   if (twice) throw new Error(`two upgrades are called "${twice}": rename one of the files`);
+  for (const id of found.changes.keys()) if (!found.arenas.has(id)) throw new Error(`content/changes/${id}.ts: there is no arena called "${id}"`);
   return found;
 }
 
@@ -57,6 +58,9 @@ export const Content = {
   enemies: new Shelf<EnemyDef>('enemy', 'enemies'),
   bosses: new Shelf<BossDef>('boss', 'bosses'),
   arenas: new Shelf<ArenaDef>('arena', 'arenas'),
+  sprints: new Shelf<SprintDef>('sprint', 'sprints'),
+  /** Called after the arena they change. */
+  changes: new Shelf<ChangeDef>('change', 'changes'),
 };
 
 export const unlocked = <T extends { unlock?: Unlock }>(defs: readonly T[], career: Career): T[] =>

@@ -5,16 +5,17 @@ import type { Look, V2 } from '../types';
 /**
  * What you run on in the shipyard: a length of hull plate waiting for its ship. Riveted strakes above
  * and below the band, frames up its back that stand out over the top, and one end raked like a bow.
+ * `oneWay`: its arrows all point to where it was built towards.
  */
-export const wallrun: Look = (pen, { w, h, d, rnd, occupied }) => {
+const plate = (oneWay: boolean): Look => (pen, { w, h, d, rnd, occupied }) => {
   const band = bandOf(h), bow = rnd() < 0.5 ? 1 : -1, frames = Math.max(2, Math.round(d / 3.2)), rivets = pen.atlas.cell('rivets');
   const at = (i: number, l: number) => -l / 2 + 0.5 + ((l - 1) * i) / frames;
-  runSides(pen, w, d, (l) => {
+  runSides(pen, w, d, (l, side) => {
     // Boot-top below, bare strakes above, each lapped over the one under it
     plating(pen, l, band.low, [band.low], () => `low${Math.floor(rnd() * 2)}`, rnd, 6, 2);
     const over = h - band.high, rows = over > 1.7 ? 2 : 1;
     pen.at(0, band.high, 0, () => plating(pen, l, over, Array(rows).fill(over / rows), () => `plate${Math.floor(rnd() * 6)}`, rnd, 5, 3));
-    runBand(pen, l, band, rnd);
+    runBand(pen, l, band, rnd, 'main', oneWay ? side : 0);
     pen.ink('main');
     const n = Math.round(l / 2.4);
     for (const y of [band.low - 0.5, band.high + 0.08, h - 0.5]) pen.one(() => { for (let i = 0; i < n; i++) pen.quad([-l / 2 + (l * i) / n, y, 0.045], [-l / 2 + (l * (i + 1)) / n, y, 0.045], [-l / 2 + (l * (i + 1)) / n, y + 0.42, 0.045], [-l / 2 + (l * i) / n, y + 0.42, 0.045], rivets); });
@@ -41,3 +42,4 @@ export const wallrun: Look = (pen, { w, h, d, rnd, occupied }) => {
     }
   }, Math.PI / 2);
 };
+export const wallrun = plate(false), runway = plate(true);

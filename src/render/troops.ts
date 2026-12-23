@@ -5,9 +5,11 @@ import { INFANTRY_KINDS, InfantryView, type InfantryAction, type InfantryInput, 
 import { between, findBody, floorUnder, playerBody, type Body, type Frame, type ViewPart } from './part';
 import { launch, type Launch } from './throws';
 
-const ACTIONS: ReadonlySet<string> = new Set<InfantryAction>(['idle', 'run', 'aim', 'fire', 'reload', 'hit', 'frozen', 'thrown']);
+const ACTIONS: ReadonlySet<string> = new Set<InfantryAction>(['idle', 'run', 'aim', 'fire', 'reload', 'hit', 'frozen', 'thrown', 'kneel']);
 /** How long the visible shot lasts after a trigger pull, seconds. */
 const SHOT = 0.22;
+/** How far somebody on a jetpack leans into it, per metre a second. */
+const LEAN = 0.055;
 
 interface Notes { firedAt: number; warnUntil: number; seen: number }
 
@@ -83,8 +85,14 @@ export class TroopsView implements ViewPart {
     i.pitch = a.pitch;
     i.speed = Math.hypot(a.vel.x, a.vel.z);
     i.moveYaw = i.speed > 0.3 ? Math.atan2(a.vel.x, a.vel.z) : undefined;
-    i.warn = w.tick < n.warnUntil;
+    // Whoever holds you on a cable stands out like somebody about to strike.
+    i.warn = w.tick < n.warnUntil || a.troop.state === 'haul';
     i.up = undefined;
+    i.aloft = a.troop.jet.lit && !a.grounded;
+    if (i.aloft) {
+      i.up = this.up.set(a.vel.x * LEAN, 1, a.vel.z * LEAN);
+      i.speed = 0;
+    }
     if (a.troop.clingTo !== null) {
       const host = findBody(w, a.troop.clingTo);
       if (host) {
@@ -97,7 +105,7 @@ export class TroopsView implements ViewPart {
     const since = (at: number) => (w.tick + alpha - at) / 60;
     let action: InfantryAction = 'idle', time = 0, length: number | undefined;
     if (a.status.has('frozen')) action = 'frozen';
-    else if (a.tow || (!a.grounded && a.kind !== 'drone' && a.troop.clingTo === null && Math.hypot(i.speed, a.vel.y) > 9)) action = 'thrown';
+    else if (a.tow || (!a.grounded && !i.aloft && a.kind !== 'drone' && a.troop.clingTo === null && Math.hypot(i.speed, a.vel.y) > 9)) action = 'thrown';
     else if (since(n.firedAt) < SHOT) { action = 'fire'; time = since(n.firedAt); length = SHOT; }
     else if (ACTIONS.has(a.act.id) && a.act.id !== 'run') {
       action = a.act.id as InfantryAction;

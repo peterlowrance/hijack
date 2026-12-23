@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { SimEvent } from '../game/core/events';
 import type { Vec } from '../game/core/vec';
 import type { WorldView } from '../game/core/world';
+import { covers, levelOf, type Liquid } from '../game/director/liquid';
 import { PILOT } from '../game/player/tuning';
 
 /** One body as the view sees it: read only. */
@@ -59,12 +60,16 @@ export function inside(w: WorldView): boolean {
 
 const from = { x: 0, y: 0, z: 0 };
 const DOWN = { x: 0, y: -1, z: 0 };
-/** Height of the ground under a point, or `miss` when there is none within 40 m. */
+/** Height of the ground under a point, or `miss` when there is none within 40 m. Somebody wading stands under the water: then it is the surface, where a ring can be seen. */
 export function floorUnder(w: WorldView, x: number, y: number, z: number, miss = y): number {
   from.x = x; from.y = y + 0.6; from.z = z;
-  const hit = w.solids.ray(from, DOWN, 40);
-  return hit ? from.y - hit.dist : miss;
+  const hit = w.solids.ray(from, DOWN, 40), floor = hit ? from.y - hit.dist : miss, l = w.fight?.change?.liquid;
+  if (!l || l.from === null || w.tick < l.from || !covers(l.def, x, z)) return floor;
+  const level = levelOf(l as Liquid, w.tick);
+  return level > floor && level < y + WADE ? level : floor;
 }
+/** Metres from a wader's feet up to the surface, at most. */
+const WADE = 2;
 
 /** Metres a shot along `aim` goes before something stops it, for hooks and chains that have to be drawn that long. */
 export function shotReach(w: WorldView, at: Readonly<Vec>, aim: Readonly<Vec>, by: number, most = 60): number {

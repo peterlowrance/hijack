@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { inkMaterial } from '../ink';
 import { shared } from '../ink/material';
 import { SurfaceClass } from '../ink/shaders';
+import { GEAR, VISOR } from './models/pen';
 import type { PoseSet } from './poses';
 
 /** Height above the hips that the upper body tilts around when aiming up or down. */
@@ -79,6 +80,9 @@ flat varying vec4 vLook;
 flat varying float vSmall, vFlat, vMeek, vLoud, vDetail, vShade, vHaze;
 varying vec3 vMark;`;
 
+/** Hazard yellow, in display colours, and the paint values between which it and a visor are told apart. */
+const YELLOW = 'vec3(1.0, 0.77, 0.1)', SPECIAL = ((1 + VISOR) / 2).toFixed(1), GEARED = ((VISOR + GEAR) / 2).toFixed(1);
+
 /** Replaces text in the ink shader and says so if the ink shader has moved on. */
 function patch(source: string, swaps: [find: string, put: string][]): string {
   for (const [find, put] of swaps) {
@@ -129,7 +133,7 @@ export function crowdMaterials(set: PoseSet, texture: THREE.DataTexture, clock: 
     ['varying vec3 vViewPos;', `${crowdVaryings}\nuniform vec3 uGround[4];\nvarying vec3 vViewPos;`],
     ['float cls = uClass;', `float cls = vMark.z < -0.5 ? CLASS_SCENERY : mix(${(SurfaceClass.quiet / 255).toFixed(4)}, uClass, vLoud);`],
     // Far off, dark cloth lightens and folds stop drawing creases, so enemies stay red instead of black.
-    ['+ uValue;', '+ uValue + (vMark.x < 1.5 ? vMark.x * (vMark.x > -0.5 ? 1.0 - 0.55 * smoothstep(7.0, 15.0, vSmall) : 1.0) : 0.0);\n    tone = max(tone, 0.0);'],
+    ['+ uValue;', `+ uValue + (vMark.x < ${SPECIAL} ? vMark.x * (vMark.x > -0.5 ? 1.0 - 0.55 * smoothstep(7.0, 15.0, vSmall) : 1.0) : 0.0);\n    tone = max(tone, 0.0);`],
     ['inkOct(N)', 'inkOct(normalize(mix(N, vec3(0.0, 0.0, 1.0), smoothstep(6.0, 12.0, vSmall) * 0.85)))'],
     // Highlights go first, then the blacks, then the shade: what is left is one flat ink.
     ['inkPrint(D, toMid));', 'max(inkPrint(D, toMid), max(vMeek, vFlat)));'],
@@ -137,7 +141,11 @@ export function crowdMaterials(set: PoseSet, texture: THREE.DataTexture, clock: 
     ['black * (1.0 - clamp(fog, 0.0, 1.0))', 'black * (1.0 - max(vFlat, 0.6 * vMeek))'],
     ['lineStrength = 1.0 - fog;', 'lineStrength = (1.0 - fog) * vDetail;'],
     ['col = mix(col, uKey, max(uFlash, 1.0 - vInstance.r));', `
-    if (vMark.x > 1.5) col = mix(uRamp[0], uKey, step(0.5, vMark.z));
+    float geared = step(${GEARED}, vMark.x);
+    if (geared > 0.5) {
+      float lit = dot(col, vec3(0.3, 0.59, 0.11));
+      col = mix(uRamp[0], mix(${YELLOW} * 0.7, ${YELLOW}, max(vFlat, smoothstep(0.3, 0.5, lit))), step(0.1, lit));
+    } else if (vMark.x > ${SPECIAL}) col = mix(uRamp[0], uKey, step(0.5, vMark.z));
     // A status repaints the body in two tones of its colour and leaves the blacks alone.
     float lum = dot(col, vec3(0.3, 0.59, 0.11));
     vec3 dyed = mix(vLook.rgb * mix(0.62, 0.82, max(vMeek, vFlat)), mix(vLook.rgb, vec3(1.0), 0.65), smoothstep(0.45, 0.6, lum));
@@ -145,9 +153,9 @@ export function crowdMaterials(set: PoseSet, texture: THREE.DataTexture, clock: 
     if (vLook.a < 0.0) dyed = mix(uRamp[0], mix(vLook.rgb, vec3(1.0, 0.95, 0.6), 0.5 + 0.5 * vLook.a), smoothstep(0.5, 0.58, lum));
     col = mix(col, dyed, (vLook.a < 0.0 ? 1.0 : vLook.a) * step(0.1, lum));
     // One flat ink is not quite the same from body to body, so a far-off squad stays a number of people.
-    col = mix(col, uRamp[1], vFlat * vShade * (1.0 - min(abs(vLook.a) * 3.0, 1.0)));
+    col = mix(col, uRamp[1], vFlat * vShade * (1.0 - geared) * (1.0 - min(abs(vLook.a) * 3.0, 1.0)));
     // Air between here and there, and vermin a little duller than soldiers at any distance.
-    col = mix(col, mix(uFogColor, uKey, 0.4), max(vHaze, 0.42 * vMeek));
+    col = mix(col, mix(uFogColor, uKey, 0.4), max(vHaze * (1.0 - 0.6 * geared), 0.42 * vMeek));
     // The dead print in the inks of the ground they lie on.
     if (vMark.z < 0.0) col = mix(col, lum > 0.5 ? uGround[2] : lum > 0.12 ? uGround[1] : uGround[0], -vMark.z);
     col = mix(col, uKey, vMark.y);`],

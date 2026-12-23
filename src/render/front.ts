@@ -6,6 +6,7 @@ import { stat } from '../game/core/stats';
 import type { Actor, Holder } from '../game/core/types';
 import { TITANS } from '../game/core/vocab';
 import type { WorldView } from '../game/core/world';
+import { harpoonedBy } from '../game/enemies/cable';
 import { PILOT } from '../game/player/tuning';
 import { codeOf } from '../game/titan';
 import { FirstPerson, GUN_IDS, type CockpitId, type CockpitInput, type GunId, type HandsInput } from './firstperson';
@@ -214,7 +215,7 @@ export class FrontView {
     i.yaw = look.yaw; i.pitch = look.pitch;
     i.hull = clamp01(t.hp / t.maxHp);
     i.heat = rig.weapon.reloadUntil > w.tick ? 1 : clamp01(rig.weapon.heat);
-    i.dash = ready(rig.dashReadyAt, w.tick, def?.dashCooldown ?? 2.5);
+    i.dash = harpoonedBy(w, t.id) ? 0 : ready(rig.dashReadyAt, w.tick, def?.dashCooldown ?? 2.5);
     i.power = ready(rig.powerReadyAt, w.tick, def?.power.cooldown ?? 10);
     const s = Math.sin(look.yaw), c = Math.cos(look.yaw), { moveX, moveZ } = t.intent;
     i.moveX = moveX * c - moveZ * s;

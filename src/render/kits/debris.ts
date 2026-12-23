@@ -113,6 +113,9 @@ export class Debris {
     this.group.visible = false;
   }
 
+  /** Share of the usual weight things have. */
+  weight = 1;
+
   /** Pieces on screen right now. */
   get live(): number {
     return this.chunks.live + this.bits.live;
@@ -200,7 +203,7 @@ export class Debris {
         }
         continue;
       }
-      b.vel[k + 1] -= GRAVITY * dt;
+      b.vel[k + 1] -= GRAVITY * this.weight * dt;
       const x = b.pos[k] + b.vel[k] * dt, z = b.pos[k + 2] + b.vel[k + 2] * dt;
       if ((this.tick + i) % 3 === 0) {
         const g = this.groundAt(x, b.pos[k + 1], z);

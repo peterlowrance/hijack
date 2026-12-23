@@ -22,6 +22,8 @@ export const FX_COLORS = {
   shockwave: 0xffb63a,
   laser: 0xff2a1c,
   cable: 0xe8e0cc,
+  /** A harpooner's: seen from anywhere, and nothing else is this yellow and this straight. */
+  harpoon: 0xffc21e,
 } as const;
 
 export interface FxOptions {
@@ -36,7 +38,7 @@ const SCENERY = -1, GROUND = -2, SOOT = -3;
 const UP: Vec = { x: 0, y: 1, z: 0 };
 const STILL: Vec = { x: 0, y: 0, z: 0 };
 const LASTING = 0, BRIEF = 1, HELD = 2;
-const HELD_LINES = 24;
+const HELD_LINES = 48;
 
 /**
  * Every effect in the world. Call spawn functions at any time, then `update` once
@@ -195,6 +197,24 @@ export class Fx {
     }
   }
 
+  /** Water or snow thrown along `dir`, that rises and falls back. `size` is one puff in metres. */
+  spray(at: Vec, dir: Vec, size: number, count: number, speed: number, spread = 0.3, color: number = GROUND): void {
+    for (let i = 0; i < count; i++) {
+      this.cone(dir, spread);
+      const v = speed * (0.55 + this.random() * 0.6);
+      this.scatter(at, size * 0.6);
+      this.set(this.s, this.d.x * v, this.d.y * v, this.d.z * v);
+      this.sprite(BRIEF, Sprite.smoke, this.q, this.s, 0.7 + this.random() * 0.7, size * (0.5 + this.random() * 0.6), 1.7, color, 0, 0.5, 13);
+    }
+  }
+
+  /** A lump of snow coming loose and breaking up as it drops. */
+  shed(at: Vec, size: number): void {
+    this.scatter(at, size);
+    this.set(this.s, (this.random() - 0.5) * 1.5, -1, (this.random() - 0.5) * 1.5);
+    this.sprite(BRIEF, Sprite.smoke, this.q, this.s, 0.9 + this.random() * 0.4, size * (0.5 + this.random() * 0.5), 1.6, GROUND, 0, 0.2, 9);
+  }
+
   /** Low ring of ground dust, for footsteps, landings and stomps. */
   dust(at: Vec, size = 1, count = 7): void {
     const turn = this.random() * 6.28;
@@ -290,6 +310,11 @@ export class Fx {
   ambientDust(count = 60, wind: Vec = { x: 0.5, y: -0.25, z: 0.2 }): void {
     if (this.motes) return;
     this.motes = true;
+    this.drift(count, wind);
+  }
+
+  /** More flakes on top of those, moving another way. They stay until `clear` as well. */
+  drift(count: number, wind: Vec): void {
     for (let i = 0; i < count; i++) {
       this.set(this.q, this.random() * 26, this.random() * 14, this.random() * 26);
       const at = this.sprites.claim(LASTING, this.time.value, 1e6);
@@ -350,8 +375,8 @@ export class Fx {
   }
 
   /** Call every frame. `slack` 1 = just fired and whipping, 0 = pulled tight. */
-  grapple(from: Vec, to: Vec, slack = 0, color: number = FX_COLORS.cable): void {
-    this.hold(Ribbon.cable, from, to, 0.013, slack * 0.35, color, 1.5, slack);
+  grapple(from: Vec, to: Vec, slack = 0, color: number = FX_COLORS.cable, width = 0.013): void {
+    this.hold(Ribbon.cable, from, to, width, slack * 0.35, color, 1.5, slack);
   }
 
   /** Call every frame. `charge` 0..1: broken line while aiming, solid just before the shot. */
@@ -533,12 +558,12 @@ export class Fx {
   }
 
   /** Long splinters of ice thrown up in a fountain. `size` is the length of one in metres. */
-  splinters(at: Vec, count: number, size: number, speed: number, floor = 0): void {
+  splinters(at: Vec, count: number, size: number, speed: number, floor = 0, color: number = ELEMENT_COLORS.frost): void {
     for (let i = 0; i < count; i++) {
       this.cone(UP, 0.6);
       const v = speed * (0.5 + this.random() * 0.6), k = size * (0.5 + this.random());
       this.set(this.s, this.d.x * v, this.d.y * v, this.d.z * v);
-      this.solid(BRIEF, Solid.shard, at, this.s, 1 + this.random() * 0.8, k, k * 0.24, ELEMENT_COLORS.frost, 0, 0.3, 22, floor);
+      this.solid(BRIEF, Solid.shard, at, this.s, 1 + this.random() * 0.8, k, k * 0.24, color, 0, 0.3, 22, floor);
     }
   }
 

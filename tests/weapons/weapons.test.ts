@@ -100,22 +100,21 @@ describe('Hooked Shotgun', () => {
 });
 
 describe('Burst Rifle', () => {
-  it('puts three rounds out per pull, and the third explodes on the one they all hit', () => {
+  it('puts three rounds out per pull, all where you aim, and nothing explodes', () => {
     const s = arm('burst'), t = soldier(s.w, 0, -20, 200), beside = soldier(s.w, 2, -20, 200);
     aim(s, middle(t));
     pull(s);
     wait(s, 0.3);
-    expect(lost(beside)).toBe(22);
-    expect(lost(t)).toBe(33 + 22);
+    expect([lost(t), lost(beside)]).toEqual([51, 0]);
     expect(s.gun.ammo).toBe(9);
   });
-  it('does not explode if a round goes elsewhere', () => {
-    const s = arm('burst'), t = soldier(s.w, 0, -20, 200), beside = soldier(s.w, 2, -20, 200);
+  it('follows your aim within a pull', () => {
+    const s = arm('burst'), t = soldier(s.w, 0, -20, 200);
     aim(s, middle(t));
     pull(s);
     aim(s, vec(0, 30, -20));
     wait(s, 0.3);
-    expect([lost(t), lost(beside)]).toEqual([11, 0]);
+    expect(lost(t)).toBe(17);
   });
 });
 
@@ -196,4 +195,13 @@ describe('Explosive Bow', () => {
     wait(s, 1.2);
     expect(lost(t)).toBe(100);
   });
+});
+
+it('a gun of a higher mark hits harder', () => {
+  const s = arm('burst'), t = soldier(s.w, 0, -20, 500);
+  s.gun.mark = 3;
+  aim(s, middle(t));
+  pull(s);
+  wait(s, 0.3);
+  expect(lost(t)).toBeCloseTo(17 * 1.5 * 3, 5);
 });

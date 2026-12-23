@@ -15,6 +15,8 @@ const SPLAY = [1.9, 1.75] as const;
 const STRIDE = 22, LIFT = 8, PERIOD = 8.4, AIR = 0.25;
 const SPEED = STRIDE / (PERIOD * (1 - AIR));
 const PUFFS = 7, DECK = HIP + 6;
+/** How much bigger it is than on the horizon once it walks right over you. */
+export const NEAR = 1.25;
 
 /** The walking fortress, with the boss's outline: a keep amidships, one great gun, funnels over the stern. Front is +z. */
 function hull(p: Pen): void {
@@ -47,8 +49,8 @@ const shin = (p: Pen): void => {
   p.at(0, 0, 0, () => { p.ink('main', -0.06); p.lathe([[3.4, -4.2], [4.3, -3.4], [4.3, 3.4], [3.4, 4.2]], 12); }, 0, 0, Math.PI / 2);
   shaft(p, [0, -2, 0], [0, -SHIN * 0.4, 0], 6, 7.4, -0.2);
   shaft(p, [0, -SHIN * 0.4, 0], [0, -SHIN + 4, 0], 6.4, 3.6, -0.14);
-  shaft(p, [0, -SHIN + 5, 0], [0, -SHIN, 0], 4.4, 12, -0.26);
 };
+const sole = (p: Pen): void => { shaft(p, [0, -SHIN + 5, 0], [0, -SHIN, 0], 4.4, 12, -0.26); };
 const puff = (p: Pen): void => { p.ink('main', 0.05); p.one(() => p.lathe([[0.01, -1], [0.62, -0.78], [0.97, -0.2], [0.93, 0.32], [0.55, 0.84], [0.01, 1]], 9, false)); };
 
 const hip = new THREE.Vector3(), foot = new THREE.Vector3(), knee = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), back = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
@@ -62,23 +64,23 @@ export class HorizonColossus {
   readonly group = new THREE.Group();
   /** Metres from the middle of the arena. Set it from COLOSSUS_DISTANCE, or let it creep closer. */
   distance: number;
-  private readonly mesh: THREE.BatchedMesh;
-  private readonly legs: { hip: V3; phase: number; thigh: number; shin: number }[];
+  readonly mesh: THREE.BatchedMesh;
+  private readonly legs: { hip: V3; phase: number; thigh: number; shin: number; sole: number }[];
   private readonly hull: number;
   private readonly puffs: number[];
 
   constructor(assets: KitAssets, distance: number = COLOSSUS_DISTANCE[0]) {
     this.distance = distance;
-    const shapes = [hull, thigh, shin, puff].map((draw) => {
+    const shapes = [hull, thigh, shin, sole, puff].map((draw) => {
       const pen = new Pen(assets.atlas);
       draw(pen);
       return bucketGeometry(pen.buckets.get('main')); // one ink: from here it is a cut-out, not a machine
     });
-    const count = 1 + 8 + STACKS.length * PUFFS;
+    const count = 1 + 12 + STACKS.length * PUFFS;
     this.mesh = new THREE.BatchedMesh(count, shapes.reduce((n, g) => n + g.attributes.position.count, 0), shapes.reduce((n, g) => n + g.index.count, 0), assets.materials.main);
-    const [body, upper, lower, smoke] = shapes.map((g) => { const id = this.mesh.addGeometry(g); g.dispose(); return id; });
+    const [body, upper, lower, flat, smoke] = shapes.map((g) => { const id = this.mesh.addGeometry(g); g.dispose(); return id; });
     this.hull = this.mesh.addInstance(body);
-    this.legs = [[1, 1, 0], [-1, -1, 0.25], [-1, 1, 0.5], [1, -1, 0.75]].map(([x, z, phase]) => ({ hip: [x * WIDE, HIP, z * LONG * HIPS], phase, thigh: this.mesh.addInstance(upper), shin: this.mesh.addInstance(lower) }));
+    this.legs = [[1, 1, 0], [-1, -1, 0.25], [-1, 1, 0.5], [1, -1, 0.75]].map(([x, z, phase]) => ({ hip: [x * WIDE, HIP, z * LONG * HIPS], phase, thigh: this.mesh.addInstance(upper), shin: this.mesh.addInstance(lower), sole: this.mesh.addInstance(flat) }));
     this.puffs = Array.from({ length: STACKS.length * PUFFS }, () => this.mesh.addInstance(smoke));
     this.mesh.frustumCulled = false;
     this.mesh.name = 'horizon-colossus';
@@ -92,23 +94,56 @@ export class HorizonColossus {
     // Bearing 0 is east; it falls as it walks south, so its front (+z) is simply turned by the same angle
     this.group.position.set(Math.cos(turn) * this.distance, 0, -Math.sin(turn) * this.distance);
     this.group.rotation.y = turn;
+    this.group.scale.setScalar(1);
     const beat = seconds / PERIOD, sway = Math.sin(beat * Math.PI * 8) * 0.5;
     this.mesh.setMatrixAt(this.hull, m.makeRotationZ(Math.sin(beat * Math.PI * 4) * 0.018).setPosition(0, sway, 0));
     for (const l of this.legs) {
       const t = (((beat + l.phase) % 1) + 1) % 1, air = t < AIR, k = air ? t / AIR : (t - AIR) / (1 - AIR), ease = k * k * (3 - 2 * k);
       hip.set(l.hip[0], l.hip[1] + sway, l.hip[2]);
       foot.set(l.hip[0] * SPLAY[0], air ? Math.sin(Math.PI * k) * LIFT : 0, l.hip[2] * SPLAY[1] + (air ? ease - 0.5 : 0.5 - k) * STRIDE);
-      way.subVectors(foot, hip);
-      const far = Math.min(THIGH + SHIN - 0.1, way.length());
-      way.normalize();
-      // Front knees bend forwards and back knees backwards: it is seen from the side, where a knee bent outwards does not show
-      side.set(Math.sign(l.hip[0]) * 0.35, 0.6, Math.sign(l.hip[2]));
-      side.addScaledVector(way, -side.dot(way)).normalize();
-      const along = (THIGH * THIGH - SHIN * SHIN + far * far) / (2 * far), high = Math.sqrt(Math.max(0, THIGH * THIGH - along * along));
-      knee.copy(hip).addScaledVector(way, along).addScaledVector(side, high);
-      this.bone(l.thigh, hip, knee);
-      this.bone(l.shin, knee, foot);
+      this.leg(l);
     }
+    this.smoke(seconds);
+  }
+
+  /** Leg number `leg` ends at the ankle: somebody else draws a better foot. */
+  bare(leg: number): void {
+    this.mesh.setVisibleAt(this.legs[leg].sole, false);
+  }
+
+  /** Takes it off its round and puts it somewhere for one picture, facing along `yaw`: its middle, how far it sinks, and where in the world each foot is. */
+  stand(x: number, z: number, yaw: number, sway: number, feet: readonly THREE.Vector3[], seconds: number): void {
+    const { group, legs } = this;
+    group.position.set(x, 0, z);
+    group.rotation.y = yaw;
+    group.scale.setScalar(NEAR);
+    group.updateMatrixWorld();
+    this.mesh.setMatrixAt(this.hull, m.makeRotationZ(sway * 0.02).setPosition(0, sway, 0));
+    for (let i = 0; i < legs.length; i++) {
+      const l = legs[i];
+      hip.set(l.hip[0], l.hip[1] + sway, l.hip[2]);
+      group.worldToLocal(foot.copy(feet[i]));
+      this.leg(l);
+    }
+    this.smoke(seconds);
+  }
+
+  /** Bends a leg so that it reaches from `hip` to `foot`. */
+  private leg(l: HorizonColossus['legs'][number]): void {
+    way.subVectors(foot, hip);
+    const far = Math.min(THIGH + SHIN - 0.1, way.length());
+    way.normalize();
+    // Front knees bend forwards and back knees backwards: it is seen from the side, where a knee bent outwards does not show
+    side.set(Math.sign(l.hip[0]) * 0.35, 0.6, Math.sign(l.hip[2]));
+    side.addScaledVector(way, -side.dot(way)).normalize();
+    const along = (THIGH * THIGH - SHIN * SHIN + far * far) / (2 * far), high = Math.sqrt(Math.max(0, THIGH * THIGH - along * along));
+    knee.copy(hip).addScaledVector(way, along).addScaledVector(side, high);
+    this.bone(l.thigh, hip, knee);
+    this.bone(l.shin, knee, foot);
+    this.bone(l.sole, knee, foot);
+  }
+
+  private smoke(seconds: number): void {
     STACKS.forEach(([x, z, h], s) => {
       for (let i = 0; i < PUFFS; i++) {
         const age = (((seconds / 9 + i / PUFFS + s * 0.37) % 1) + 1) % 1, r = (1.7 + age * 8.5) * (0.75 + 0.5 * ((i * 0.618) % 1)) * Math.min(1, (1 - age) * 5);

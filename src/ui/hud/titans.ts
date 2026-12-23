@@ -26,7 +26,7 @@ export function titanWidget(): Widget {
         if (!t) return;
         const down = t.kneel !== null, going = t.doom !== null, state = `${t.id}${down}`;
         // On the roof the style sheet has its place.
-        p.root.at(t.roof ? 0.5 : t.x, t.roof ? 0 : t.y).flag('faced', t.faced).flag('roof', t.roof).flag('down', down);
+        p.root.at(t.roof ? 0.5 : t.x, t.roof ? 0 : t.y).flag('faced', t.faced).flag('roof', t.roof).flag('down', down).flag('clear', t.clear);
         p.name.text(t.name);
         p.doom.show(going);
         if (going) p.doom.text(`Explodes in ${Math.ceil(t.doom)}`);
@@ -40,23 +40,27 @@ export function titanWidget(): Widget {
 }
 
 export function goalWidget(): Widget {
-  const el = h('div.goal.slab.cut-d', icon('steal', 'goal-icon'), h('div', h('strong', 'Goal: steal a titan'), h('span', 'Shoot it until it is stunned, grapple on, rip the hatch off'))), root = live(el);
+  const el = h('div.goal.slab.cut-d', icon('steal', 'goal-icon'), h('div', h('strong', 'Goal: hack a titan'), h('span', 'Shoot it until it is stunned, grapple on, rip the hatch off'))), root = live(el);
   return { el, update(d) { root.show(d.goal); } };
 }
 
-/** One small line that never leaves during a fight: what ends the room, and how far along that is. */
+/** One small line that never leaves while there is something to do: what ends the room, or what to run for, and how far along that is. */
 export function roomWidget(): Widget {
-  const far = live(h('span.room-far')), el = h('div.room', h('b', 'Clear the area'), far.el, h('div.bar.room-bar', h('i'))), root = live(el);
+  const goal = live(h('b')), far = live(h('span.room-far')), el = h('div.room', goal.el, far.el, h('div.bar.room-bar', h('i'), h('i.gone'))), root = live(el);
   let said = '';
   return {
     el,
     update(d) {
-      root.show(!!d.room && d.place !== 'dead');
+      root.show(!!(d.room || d.way) && d.place !== 'dead');
+      far.show(!!d.room);
+      if (d.way) { goal.text(d.way.goal); root.amount('--v', d.way.done).flag('ending', false); }
+      root.amount('--gone', d.way?.gone ?? 0);
       if (!d.room) { said = ''; return; }
+      goal.text('Clear the area');
       const words = goalWords(d.room);
       far.text(words);
       root.amount('--v', d.room.done).flag('ending', d.room.left !== null);
-      if (words !== said && said) play(far.el, [{ transform: 'scale(1.5)' }, { transform: 'none' }], 320);
+      if (words !== said && said) play(far.el, [{ color: 'var(--mint)' }, { color: 'var(--mint)', offset: 0.6 }, {}], 1200);
       said = words;
     },
   };

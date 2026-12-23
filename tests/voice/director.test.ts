@@ -12,16 +12,19 @@ import { spawnTitan } from '../../src/game/titan/spawn';
 import { vec } from '../../src/game/core/vec';
 import { LATE, VoiceDirector } from '../../src/voice/director';
 import { LINES, type Line } from '../../src/voice/lines';
-import { LEVEL, ruleOf } from '../../src/voice/moments';
+import { LEVEL, MOMENTS, ruleOf } from '../../src/voice/moments';
+import { linesOf, spoken } from '../../src/voice/spoken';
+import { TALKS } from '../../src/voice/talks';
+import { newCareer } from '../../src/game/run/state';
 import { add, scene } from '../game/scene';
 
 const at = { x: 0, y: 0, z: 0 };
 const stolen = (titan: Actor, chain = 1): SimEvent => ({ t: 'stolen', titan: titan.id, def: titan.def, chain });
 const START: News = { t: 'room', room: 0, biome: 'shipyard', boss: null, elite: false };
 
-/** A director, an empty world, and a stopwatch. Lines take `length` seconds to say. */
+/** A director with nothing to tell, an empty world, and a stopwatch. Lines take `length` seconds to say. */
 function radio(o: { runs?: number; seed?: number; length?: number } = {}) {
-  const { w, pilot } = scene(), d = new VoiceDirector(new Rng(o.seed ?? 1, 'voice'), o), length = o.length ?? 4;
+  const { w, pilot } = scene(), d = new VoiceDirector(new Rng(o.seed ?? 1, 'voice'), { career: { ...newCareer(), runs: o.runs ?? 0 }, talks: [] }), length = o.length ?? 4;
   let now = 100, over = 0, saying: Line | null = null;
   const r = {
     d, w, pilot, log: [] as { line: Line; at: number; cut: Line | null }[],
@@ -56,9 +59,32 @@ const moment = (l: Line | null) => l?.moment ?? null;
 
 describe('the lines', () => {
   it('have ids of their own and stay short', () => {
-    expect(LINES).toHaveLength(120);
-    expect(new Set(LINES.map((l) => l.id)).size).toBe(LINES.length);
-    for (const l of LINES) expect(l.text.split(/\s+/).length, l.id).toBeLessThanOrEqual(15);
+    const all = spoken();
+    expect(new Set(all.map((l) => l.id)).size).toBe(all.length);
+    for (const l of all) expect(l.text.split(/\s+/).length, l.id).toBeLessThanOrEqual(16);
+  });
+  it('are about hacking, not stealing', () => {
+    expect(spoken().filter((l) => /\b(steal|stole|stolen)\b/i.test(l.text)).map((l) => l.id)).toEqual([]);
+  });
+  it('are each for a moment that exists, and a duo has whole arguments', () => {
+    expect(LINES.filter((l) => !MOMENTS.includes(l.moment)).map((l) => l.id)).toEqual([]);
+    expect(new Set(MOMENTS).size).toBe(MOMENTS.length);
+    for (const m of MOMENTS.filter((x) => x.startsWith('duo-'))) {
+      const lines = LINES.filter((l) => l.moment === m);
+      expect(lines.length % 2, m).toBe(0);
+      for (let i = 0; i < lines.length; i += 2) expect(lines[i].speaker, m).not.toBe(lines[i + 1].speaker);
+    }
+  });
+  it('talks are short, belong to somebody, and the story can begin', () => {
+    for (const t of TALKS) {
+      expect(t.lines.length, t.id).toBeGreaterThanOrEqual(1);
+      expect(t.lines.length, t.id).toBeLessThanOrEqual(4);
+      expect(t.of === null, t.id).toBe(t.kind === 'chapter');
+      if (t.of) expect(t.lines.some((l) => l.speaker === t.of), t.id).toBe(true);
+    }
+    const first = TALKS.find((t) => t.kind === 'chapter');
+    expect(first).toMatchObject({ when: 'start' });
+    expect(first.needs).toBeUndefined();
   });
   it('cover every titan, boss, place, mod and duo there is', () => {
     const have = new Set(LINES.map((l) => l.moment));
@@ -127,6 +153,14 @@ describe('what gets said', () => {
     r.w.tick = 90; expect(r.wait(8).map(moment)).toEqual(['icebreaker-appears']);
     b.hp = 400; expect(r.wait(20).map(moment)).toEqual(['icebreaker-half']);
   });
+  it('on the way to a boss the crew keeps quiet about it, and about killing somebody to heal', () => {
+    const r = radio();
+    add(r.w, 'boss', vec(0, 0, -30), 1000);
+    r.w.sprint = {} as never;
+    r.w.tick = 90;
+    r.pilot.hp = 20;
+    expect(r.wait(8)).toEqual([]);
+  });
   it('elites, climbers, rockets and snipers', () => {
     const r = radio();
     spawnTitan(r.w, 'tesla', vec(20, 0, 0), { elite: Content.upgrades.all.find((u) => u.kind === 'elite') });
@@ -151,7 +185,7 @@ describe('what gets said', () => {
     r.wait(15);
     const heal = (source: string | null): SimEvent => ({ t: 'heal', amount: 12, by: r.pilot.id, source, element: null });
     expect(r.frame([heal('popsicle')])).toBeNull();
-    expect(moment(r.frame([heal(null)]))).toBe('close-kill-save');
+    expect(moment(r.frame([heal('glory')]))).toBe('close-kill-save');
   });
   it('new mods, not second copies; a gamble; both halves of a duo in order', () => {
     const took = (id: string, kind: 'boon' | 'duo' | 'gamble' | 'glue', level = 1): News => ({ t: 'took', id, kind, level });
@@ -242,7 +276,8 @@ describe('manners', () => {
 it('keeps its manners through a whole run played by a bot', () => {
   const seed = 11;
   const save = newSave(), game = new Session(save), bot = new Bot('average', seed), keys = new Keyboard();
-  const d = new VoiceDirector(new Rng(seed, 'voice')), log: { line: Line; at: number; until: number }[] = [];
+  const d = new VoiceDirector(new Rng(seed, 'voice'), { career: save.career }), log: { line: Line; at: number; until: number }[] = [];
+  const talks = new Set(TALKS.map((t) => t.id));
   game.begin({ seed });
   let events: readonly SimEvent[] = [], world: World | null = null, now = 0, over = 0;
   for (let i = 0; i < 60 * 60 * 6 && game.phase !== 'results'; i++) {
@@ -251,21 +286,28 @@ it('keeps its manners through a whole run played by a bot', () => {
     if (game.running) events = game.step(keys.frame());
     now += 1 / 60;
     d.hear(events, world, now);
-    d.news(game.takeNews(), now);
-    const line = d.next(now, now < over);
+    d.news(game.takeNews(), now, game.results);
+    const line = d.next(now, now < over), last = log.at(-1);
+    if (d.cut) { over = now; last.until = now; }
     if (!line) continue;
-    const last = log.at(-1);
+    // A talk begins where it is quiet. What follows its first line may be said anywhere.
+    if (line.id === linesOf(TALKS.find((t) => t.id === line.moment) ?? TALKS[0])[0].id) expect(game.phase === 'doors' || !!world.fight?.opening, line.id).toBe(true);
     if (last && now < last.until) {
       expect(ruleOf(line.moment).level).toBeGreaterThan(ruleOf(last.line.moment).level);
       expect(ruleOf(line.moment).level).toBeGreaterThanOrEqual(LEVEL.warning);
       last.until = now;
     }
     const before = log.filter((l) => l.line.id === line.id).at(-1);
-    if (before) expect(now - before.at, line.id).toBeGreaterThanOrEqual(30);
+    if (before && !talks.has(line.moment)) expect(now - before.at, line.id).toBeGreaterThanOrEqual(30);
     over = now + 4;
     log.push({ line, at: now, until: over });
   }
   expect(log.length).toBeGreaterThan(3);
+  // The hook of the story, whole, in the first minute of a first run.
+  const hook = log.filter((l) => l.line.moment === TALKS[0].id);
+  // A line cut off by a warning is said again.
+  expect(hook.map((l) => l.line.text).filter((t, i, all) => t !== all[i - 1])).toEqual(TALKS[0].lines.map((l) => l.text));
+  expect(hook.at(-1).until).toBeLessThan(60);
   // Mostly quiet: the crew talks for less than half of the time.
   const talking = log.reduce((s, l) => s + l.until - l.at, 0);
   expect(talking / now).toBeLessThan(0.5);

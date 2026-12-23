@@ -7,6 +7,7 @@ export type { CrewId } from './look';
 export { defaultSettings, readSettings, keyName, type KeyAction, type Keys, type Settings } from './settings';
 export { createScreens, type Screen, type Screens, type UiSound } from './screens/stack';
 export { loadingScreen, titleScreen } from './screens/title';
+export { introScreen } from './screens/intro';
 export { setupScreen } from './screens/setup';
 export { cardScreen } from './screens/cards';
 export { doorSign, partSign, placeName } from './screens/doors';

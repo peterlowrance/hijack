@@ -26,6 +26,8 @@ export type SimEvent =
   | ({ t: 'hit'; target: number; at: Vec; amount: number; weak: boolean; dot: boolean; action: BlowAction | null } & Made)
   /** A shield stopped a shot, or a deflecting body sent it back. */
   | { t: 'blocked'; who: number; at: Vec; deflected: boolean }
+  /** The player has shot a shield aside: its holder is open for a moment. */
+  | { t: 'guardBroken'; who: number; at: Vec; titan: boolean }
   | ({ t: 'died'; target: number; kind: Kind; def: string; at: Vec; vel: Vec; frozen: boolean; action: BlowAction | null; how: How } & Made)
   | { t: 'status'; target: number; status: StatusId; on: boolean }
   | { t: 'kneel'; titan: number; seconds: number }
@@ -64,12 +66,37 @@ export type SimEvent =
   | { t: 'revived'; at: Vec }
   // Movement and warnings.
   | { t: 'move'; who: number; what: 'jump' | 'double' | 'dash' | 'slide' | 'wallrun' | 'mantle' | 'land'; speed: number }
+  /** A soldier's jetpack: about to go, off the ground, and out again wherever he is by then. */
+  | { t: 'jet'; who: number; stage: 'light' | 'up' | 'out' }
   | { t: 'footstep'; who: number; at: Vec; weight: number }
   | { t: 'stomp'; who: number; at: Vec; radius: number }
   /** This body is about to attack. Show it on the body, on the ground or as a laser. */
   | { t: 'warn'; who: number; seconds: number; at: Vec; aim: Vec; radius: number }
   /** Something is falling from the sky and lands here. */
-  | { t: 'pod'; id: number; at: Vec; seconds: number; radius: number; titan: boolean }
+  | { t: 'pod'; id: number; at: Vec; seconds: number; radius: number; titan: boolean; elite: boolean }
   // The room.
   | { t: 'spawned'; who: number; def: string; at: Vec }
-  | { t: 'arena'; stage: 'start' | 'clear' };
+  | { t: 'arena'; stage: 'start' | 'clear' }
+  // The arena changes before its last wave: see director/change.ts. Its pieces send `piece`, like those of a sprint.
+  /** The siren goes, it begins, it is over. `at` is where to look, `seconds` how long this stage lasts. */
+  | { t: 'change'; stage: 'warn' | 'moves' | 'done'; at: Vec; seconds: number }
+  /** A box of the arena that nothing could break is not there any more. A piece may have taken its place. */
+  | { t: 'gone'; solid: number; look: string; at: Vec }
+  /** A vent is about to blow, and blows. */
+  | { t: 'vent'; stage: 'hisses' | 'blows'; at: Vec; radius: number; high: number; seconds: number }
+  // The stretch before a boss: see src/game/sprint.
+  /** The player got to this way point for the first time. */
+  | { t: 'way'; n: number; of: number; at: Vec }
+  /** One of its big pieces begins to move, or comes to rest. */
+  | { t: 'piece'; id: string; look: string; stage: 'moves' | 'rests'; at: Vec }
+  /** The boss shows itself, raises its fists over the player, brings them down, swings at them as they fly past, and goes. */
+  | { t: 'cameo'; who: number; stage: 'enters' | 'aims' | 'slams' | 'swings' | 'leaves'; at: Vec }
+  /** The place begins to come apart behind the player; something blows up beside them, for show; it has caught up with them. */
+  | { t: 'chase'; stage: 'starts' | 'blasts' | 'bites'; at: Vec }
+  | { t: 'pickup'; at: Vec; amount: number }
+  /** Fell, and is back at the last way point, or `over` on the far side after too many tries. */
+  | { t: 'fell'; at: Vec; over: boolean }
+  /** The whole place sets off, reaches the bottom of the slope, and runs into something. See sprint/ride.ts. */
+  | { t: 'ride'; stage: 'slides' | 'splash' | 'hits' }
+  /** At the gate. The boss is next. */
+  | { t: 'sprintDone' };

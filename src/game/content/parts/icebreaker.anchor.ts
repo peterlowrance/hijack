@@ -11,7 +11,7 @@ const THICK = 0.6;
 export default part({
   boss: 'icebreaker', slot: 'arm',
   name: 'Anchor Swing',
-  text: 'Every titan you steal gets an anchor on a chain. It swings in a full circle, {radius} metres out, and hurls soldiers away. Double damage to titans.',
+  text: 'Every titan you hack gets an anchor on a chain. It swings in a full circle, {radius} metres out, and hurls soldiers away. Double damage to titans.',
   values: { radius: per(10, 2, 16), damage: per(80, 25) },
   weapon: {
     trigger: 'auto', rate: 0.4, damage: 80, proc: 1,

@@ -82,7 +82,7 @@ export function stepHook(w: World): void {
   if (take(w, Btn.jump, P.buffer)) { b.vel.y = Math.max(b.vel.y, 0) * 0.5 + P.hookHop; return letGo(w, P.hookRestPoint); }
   if (pressed(w, Btn.dash, P.buffer) && p.dashes < stat(p.holder, 'dash.charges', 1)) return letGo(w, P.hookRestPoint);
   if (age < P.hookTravel) {                            // the spike is still in the air
-    b.vel.y -= p.gravity * DT;
+    b.vel.y -= p.gravity * w.gravity * DT;
     moveCapsule(w.solids, b);
     return;
   }
@@ -105,7 +105,7 @@ export function stepHook(w: World): void {
 function arrive(w: World, body: Actor | null): void {
   const { vel } = w.player.pilot;
   if (body?.size === 'titan') return latch(w, body);
-  if (body?.size === 'infantry') { vel.x *= 0.3; vel.z *= 0.3; vel.y = 3; return letGo(w, P.hookRestBody); }
+  if (body?.size === 'infantry') { const [keep, hop] = body.grounded ? P.hookStop : P.hookStopAir; vel.x *= keep; vel.z *= keep; vel.y = hop; return letGo(w, P.hookRestBody); }
   if (!body && hangOnPart(w)) return;
   // A small hop carries you over the edge you aimed at.
   vel.y = Math.max(0, Math.min(vel.y, 14)) * 0.5 + P.hookHop;

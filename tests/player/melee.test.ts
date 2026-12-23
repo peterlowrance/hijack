@@ -43,8 +43,9 @@ describe('melee', () => {
   });
   it('looks different each time, stomps from above and tears drones apart, and always kills', () => {
     const p = play(), moves: (string | null)[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 8; i++) {
       const foe = trooper(p, vec(p.me.pos.x, 0, p.me.pos.z - 2.5));
+      foe.yaw = Math.PI;
       wear(p, foe);
       p.tap('melee').tick(PILOT.gloryTicks + 2);
       expect(foe.alive).toBe(false);
@@ -56,7 +57,18 @@ describe('melee', () => {
     p.look({ ...under.pos, y: 1 }).tap('melee').tick(PILOT.gloryTicks + 2);
     expect(under.alive).toBe(false);
     for (const e of p.saw('melee')) moves.push(e.glory);
-    expect(moves).toEqual(['punch', 'uppercut', 'throw', 'punch', 'stomp']);
+    expect(moves).toEqual(['punch', 'jack', 'uppercut', 'slam', 'throw', 'combo', 'backhand', 'punch', 'stomp']);
+  });
+  it('goes by where you both stand: from behind, and with his back to a wall', () => {
+    const p = play([{ c: vec(0, 2, -4.5), h: vec(3, 2, 0.2), tag: 'wall' }]);
+    for (const [yaw, move] of [[0, 'snap'], [Math.PI, 'wall']] as const) {
+      const foe = trooper(p, vec(p.me.pos.x, 0, -3));
+      foe.yaw = yaw;
+      wear(p, foe);
+      p.tap('melee').tick(PILOT.gloryTicks + 2);
+      expect([foe.alive, p.saw('melee').at(-1).glory]).toEqual([false, move]);
+      p.until(() => p.me.grounded, 2);
+    }
   });
   it('holds the gun back while the fist is out', () => {
     const p = play();

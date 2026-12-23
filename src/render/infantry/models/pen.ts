@@ -11,6 +11,8 @@ export type Caps = 'both' | 'top' | 'bottom' | 'none';
 
 /** Paint value of a visor: black, and lit while its owner takes aim. */
 export const VISOR = 2;
+/** Paint value of the gear that tells a rare soldier from a rifleman: hazard yellow at any distance, when all else has run together into one red. */
+export const GEAR = 3;
 
 const v = () => new THREE.Vector3();
 

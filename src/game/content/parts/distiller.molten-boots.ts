@@ -4,9 +4,9 @@ import type { Vec } from '../../core/vec';
 import { ignite, wading } from './distiller.kit/kit';
 
 /** Metres a second. An ordinary jump comes down at 9.5. */
-const HARD = 8;
+const HARD = 7;
 /** Hitting the ground this fast is worth a full-sized eruption. */
-const FULL = 14;
+const FULL = 12;
 const BURNS = 2.5;
 
 const values = { radius: per(5, 1, 9), damage: per(35, 15) };

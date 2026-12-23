@@ -7,7 +7,13 @@ import { containers, doors, EAST, floorWith, kerbs, rail, slope, spawns, walkway
 export default arena({
   biome: 'skycity', name: 'The Expressway', size: vec(180, 44, 88),
   build(b) {
-    floorWith(b, vec(), { x: 152, z: 26 }, [{ x: -24, z: -8, w: 13, d: 10.02 }, { x: 24, z: 8, w: 13, d: 10.02 }]);
+    for (const s of [1, -1]) {
+      floorWith(b, vec(s * 45), { x: 62, z: 26 }, [{ x: s * 24, z: s * 8, w: 13, d: 10.02 }]);
+      // The middle is laid in pieces, because some of it may fall: changes/skycity.expressway.ts.
+      for (const x of [-10.5, -3.5, 3.5, 10.5]) b.floor(vec(x, 0, s * 9), vec(7, 2, 8));
+      b.floor(vec(s * 10.5), vec(7, 2, 10));
+    }
+    b.floor(vec(), vec(14, 2, 10));
     // Landing pads hang off the sides, each on two short bridges.
     const pads = [{ x: -24, z: -28, s: -1 }, { x: 24, z: 28, s: 1 }, { x: -58, z: 27, s: 1 }, { x: 58, z: -27, s: -1 }];
     for (const { x, z, s } of pads) {
@@ -43,12 +49,12 @@ export default arena({
       b.block(vec(x + 2.7, 0, 11), vec(2.6, 6.2, 2.6), 'platform');
     }
     // Piers down the middle, as wide as a titan and no wider.
-    for (const [x, z] of [[-42, -3], [-8, 2], [10, -2], [60, -2]]) b.block(vec(x, 0, z), vec(5, 7.5, 3.4), 'tower');
+    for (const [x, z] of [[-42, -3], [-10, 2], [10, -2], [60, -2]]) b.block(vec(x, 0, z), vec(5, 7.5, 3.4), 'tower');
     b.block(vec(-24, 0, -31), vec(7, 7, 6), 'tower');
     b.block(vec(24, 0, 31), vec(7, 7, 6), 'tower');
 
     containers(b, [[-66, 8, 1], [-38, 8, 1], [-12, -8, 1], [14, 8, 1], [38, -7, 1], [68, 7, 1]], 'truck', vec(7, 3.2, 2.6), 90);
-    for (const [x, z, yaw] of [[-48, -5, 0.3], [-34, 3, 1.2], [-18, 9, 0.1], [-6, 7, 0.6], [4, -6, 2.8], [18, -4, 0.2], [34, 4, 1.8], [46, 6, 0.4], [64, -6, 2.9], [-66, 24, 0.5], [66, -24, 0.4]]) b.breakable(vec(x, 0, z), vec(4.4, 1.5, 2), 40, 'car', yaw);
+    for (const [x, z, yaw] of [[-48, -5, 0.3], [-34, 3, 1.2], [-18, 9, 0.1], [-4, 6, 0.6], [4, -6, 2.8], [18, -4, 0.2], [34, 4, 1.8], [46, 6, 0.4], [64, -6, 2.9], [-66, 24, 0.5], [66, -24, 0.4]]) b.breakable(vec(x, 0, z), vec(4.4, 1.5, 2), 40, 'car', yaw);
 
     b.prop('flag', vec(-74, 0, 11), 0);
     b.prop('flag', vec(74, 0, 11), 0);

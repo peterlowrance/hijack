@@ -12,7 +12,7 @@ export default gun({
   text: 'Hold to draw, release to shoot. A fully drawn arrow sticks to what it hits, even a titan, then explodes.',
   trigger: 'charge', rate: 1.1, mag: 5, reload: 1.2, damage: 100, proc: 1,
   unlock: {
-    how: 'Steal 10 titans, over any number of runs.',
+    how: 'Hack 10 titans, over any number of runs.',
     when: (career) => Object.values(career.stolen).reduce((sum, n) => sum + n, 0) >= 10,
   },
   fire({ do: act, muzzle, aim, charge, damage, proc }) {

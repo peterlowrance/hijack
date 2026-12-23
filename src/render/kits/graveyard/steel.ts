@@ -150,9 +150,9 @@ export function dusting(pen: Pen, w: number, d: number, y: number, rnd: Rnd, amo
   pen.ink('ground');
   const long = Math.max(w, d), wide = Math.min(w, d), n = Math.max(1, Math.round((long / 7) * amount));
   for (let i = 0; i < n; i++) {
-    const l = Math.min(long * 0.8, between(rnd, 3, 8)), x = (rnd() - 0.5) * (long - l), deep = wide * between(rnd, 0.2, 0.42), out: V2[] = [[-l / 2, 0], [l / 2, 0]], m = 6;
+    const l = Math.min(long * 0.8, between(rnd, 3, 8)), x = (rnd() - 0.5) * (long - l), deep = Math.min(3.2, wide * between(rnd, 0.2, 0.42)), side = rnd() < 0.5 ? 1 : -1, out: V2[] = [[-l / 2, 0], [l / 2, 0]], m = 6;
     for (let k = m - 1; k > 0; k--) out.push([-l / 2 + (l * k) / m + (rnd() - 0.5) * 0.4, deep * Math.sin((Math.PI * k) / m) * between(rnd, 0.65, 1.1)]);
-    pen.at(0, y + 0.02 + i * 0.003, 0, () => pen.at(x, 0, rnd() < 0.5 ? wide / 2 : -wide / 2, () => pen.shape(out)), w >= d ? 0 : Math.PI / 2);
+    pen.at(0, y + 0.02 + i * 0.003, 0, () => pen.at(x, 0, (side * wide) / 2, () => pen.shape(out), side > 0 ? 0 : Math.PI, -Math.PI / 2), w >= d ? 0 : Math.PI / 2);
   }
 }
 

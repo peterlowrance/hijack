@@ -9,7 +9,7 @@ import type { Actor, EnemyDef } from '../core/types';
 import { set, vec } from '../core/vec';
 import type { World } from '../core/world';
 import { hordeOf, insideSolid, type Horde } from './horde';
-import { turnTo, wrap } from './mind';
+import { light, turnTo, wrap } from './mind';
 import { awake, defOf, enter } from './think';
 
 const GRAVITY = 24;
@@ -19,6 +19,8 @@ const TURN = 11;
 const LUNGE = 11;
 const CLIMB = 6.5;
 const DIVE = 25, DRONE_ACCEL = 22;
+/** A jetpack: slower than you run, and slow to turn, so you can see where he is going. Limp in it, he only sinks. */
+const JET = 7.5, THRUST = 22, LIMP = 0.4;
 /** Falling, or being thrown into a wall, hurts above this speed: so much per m/s over it. */
 const HARD = 11, BRUISE = 3.5;
 /** Turning faster than this in a titan, in radians a second, starts to throw climbers off. A quick shake left and right does it. */
@@ -47,7 +49,8 @@ export function move(w: World): void {
     if (rig.clingTo !== null) hang(w, a, swing);
     else {
       if (!frozen && (w.tick + a.id) % 4 === 0) keepApart(a, def, horde);
-      if (def.kind === 'drone' && !frozen && rig.state !== 'hit') fly(w, a, def, horde);
+      if (rig.jet.lit) burn(w, a);
+      else if (def.kind === 'drone' && !frozen && rig.state !== 'hit') fly(w, a, def, horde);
       else walk(w, a, def, frozen, horde);
     }
     // None of their weapons heat up, charge or reload, so there is nothing to step in between.
@@ -66,7 +69,7 @@ function swinging(w: World): Swing {
 
 /** Only gravity and whatever pushed it. */
 function drift(w: World, a: Actor, falls: boolean): void {
-  a.vel.y = falls ? a.vel.y - GRAVITY * DT : a.vel.y * 0.9;
+  a.vel.y = falls ? a.vel.y - GRAVITY * w.gravity * DT : a.vel.y * 0.9;
   if (a.grounded || !falls) {
     const v = Math.hypot(a.vel.x, a.vel.z), k = v > SKID * DT ? 1 - (SKID * DT) / v : 0;
     a.vel.x *= k; a.vel.z *= k;
@@ -105,11 +108,11 @@ function walk(w: World, a: Actor, def: EnemyDef, frozen: boolean, horde: Horde):
     vel.x += dx * k; vel.z += dz * k;
     if (def.kind === 'swarm' && a.wall && intent.moveX * a.wall.normal.x + intent.moveZ * a.wall.normal.z < -0.2 && landsBehind(w, a)) {
       // Straight up it, leaning in so as not to lose touch.
-      vel.y = CLIMB + GRAVITY * DT;
+      vel.y = CLIMB + GRAVITY * w.gravity * DT;
       vel.x -= a.wall.normal.x * 2; vel.z -= a.wall.normal.z * 2;
     } else if (a.grounded) mindTheEdge(w, a, horde);
   }
-  vel.y -= GRAVITY * DT;
+  vel.y -= GRAVITY * w.gravity * DT;
   moveCapsule(w.solids, a);
 }
 
@@ -193,6 +196,18 @@ function fly(w: World, a: Actor, def: EnemyDef, horde: Horde): void {
     vel.x += dx * k; vel.y += dy * k; vel.z += dz * k;
   }
   moveCapsule(w.solids, a);
+}
+
+/** A jetpack carries him in a straight line and brakes in time. Dazed, he hangs in the straps while it lets him down. */
+function burn(w: World, a: Actor): void {
+  const { intent, troop: rig, vel, pos } = a, { jet } = rig, limp = rig.state === 'dazed', to = limp ? jet.land : jet.to;
+  if (!limp) a.yaw = turnTo(a.yaw, intent.yaw, TURN * DT);
+  const x = to.x - pos.x, y = to.y - (limp ? 0.8 : 0) - pos.y, z = to.z - pos.z, far = Math.hypot(x, y, z) || 1;
+  const fast = Math.min(JET * Math.min(1, quickness(a)) * (limp ? LIMP : 1), far * 3);
+  const dx = (x / far) * fast - vel.x, dy = (y / far) * fast - vel.y, dz = (z / far) * fast - vel.z, d = Math.hypot(dx, dy, dz), k = d > THRUST * DT ? (THRUST * DT) / d : 1;
+  vel.x += dx * k; vel.y += dy * k; vel.z += dz * k;
+  moveCapsule(w.solids, a);
+  if (limp && a.grounded) light(w, a, false);
 }
 
 /** A climber on the player's titan. It crawls up to where it wants to chew, unless it is shaken, scraped or dashed off. */

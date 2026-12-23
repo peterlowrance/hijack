@@ -5,14 +5,14 @@ import { resync, thrownOut } from './exit';
 import { stepFoot } from './foot';
 import { startHook, stepHook } from './hook';
 import { stepGuns } from './guns';
-import { die, stepDead, stepPit } from './life';
+import { die, mend, stepDead, stepPit } from './life';
 import { startMelee, stepGlory } from './melee';
 import { endSlow } from './mode';
 import { remember } from './press';
 import { sit, startRip, stepBoarding, stepLatched, stepRipPart } from './steal';
 
 export { codeOf } from '../titan/spawn';
-export { giveGun } from './guns';
+export { giveGun, gunName } from './guns';
 export { findHook, isBody } from './hook';
 export { pressed, take } from './press';
 export { dazed, findMelee } from './melee';
@@ -59,6 +59,7 @@ export function stepPlayer(w: World, f: InputFrame): void {
   const k = p.mode.k;
   if (k === 'titan' || k === 'climbout' || k === 'ult') sit(w, p.pilot.seat);
   if (k !== 'dead') {
+    mend(w);
     stepPit(w);
     stepGuns(w, f, !p.glory && (k === 'foot' || k === 'hooked'));
   }

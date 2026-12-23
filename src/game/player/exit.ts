@@ -75,7 +75,7 @@ function leave(w: World, t: Actor): void {
 function launch(w: World, height: number, forward: number, gravity: number): void {
   const { player: p } = w, { pilot } = p;
   p.gravity = gravity;
-  pilot.vel = vec(-Math.sin(pilot.yaw) * forward, Math.sqrt(2 * gravity * height), -Math.cos(pilot.yaw) * forward);
+  pilot.vel = vec(-Math.sin(pilot.yaw) * forward, Math.sqrt(2 * gravity * w.gravity * height), -Math.cos(pilot.yaw) * forward);
 }
 const smallBlast = (w: World, at: Vec): void => {
   blastOf(w, 'crash', null).burst(copy(at), P.wreckRadius, P.wreckDamage, { push: 8, proc: 0 });

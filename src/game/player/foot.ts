@@ -63,7 +63,7 @@ function fall(w: World): void {
   if (o.rising && vel.y <= 0) o.rising = false;
   // Letting go of Space early makes a smaller jump.
   if (o.rising && !p.pilot.intent.jump && w.tick - o.jumpedAt > 3) { vel.y *= 0.5; o.rising = false; }
-  vel.y = Math.max(-P.maxFall, vel.y - p.gravity * DT);
+  vel.y = Math.max(-P.maxFall, vel.y - p.gravity * w.gravity * DT);
 }
 
 // ---------- running ----------
@@ -165,8 +165,8 @@ function slide(w: World): void {
     vel.x = x * c - z * s; vel.z = x * s + z * c;
   }
   const slower = Math.max(0, 1 - (P.slideFriction * stat(p.holder, 'slide.friction') * DT) / now);
-  vel.x = vel.x * slower + p.gravity * n.y * n.x * DT;
-  vel.z = vel.z * slower + p.gravity * n.y * n.z * DT;
+  vel.x = vel.x * slower + P.slopePull * w.gravity * n.y * n.x * DT;
+  vel.z = vel.z * slower + P.slopePull * w.gravity * n.y * n.z * DT;
 }
 
 function shape(w: World): void {

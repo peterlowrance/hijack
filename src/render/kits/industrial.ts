@@ -149,8 +149,9 @@ export function runSides(pen: Pen, w: number, d: number, draw: (l: number, side:
  * chevrons between two heavy dark rails. What carries it is each biome's own: a ship's plate, a bank
  * of pipes, a billboard, a dead titan's armour. Chevrons and rails carry light of their own, because
  * in shade pale and dark print nearly the same. Nothing else may be drawn on the band.
+ * `way`: 1 or -1 where only one direction is right, and then every chevron points there.
  */
-export function runBand(pen: Pen, l: number, { low, high }: Band, rnd: () => number, surface: 'main' | 'accent' = 'main'): void {
+export function runBand(pen: Pen, l: number, { low, high }: Band, rnd: () => number, surface: 'main' | 'accent' = 'main', way: 1 | -1 | 0 = 0): void {
   const rail = 0.3, tall = high - low - rail * 2, cy = (low + high) / 2, s = tall * 0.34;
   const n = Math.max(1, Math.round(l / 7)), step = l / n, cell = () => pen.atlas.cell(`run${Math.floor(rnd() * 4)}`);
   for (let i = 0; i < n; i++) {
@@ -158,7 +159,7 @@ export function runBand(pen: Pen, l: number, { low, high }: Band, rnd: () => num
     pen.ink(surface);
     pen.tiled([x, low + rail, 0.02], [x + step, low + rail, 0.02], [x + step, high - rail, 0.02], [x, high - rail, 0.02], 2.1, cell, rnd);
     // Chevrons lean away from the middle of the wall, so either way along it reads as "go".
-    const a = mid < -0.01 ? -s : s;
+    const a = way ? way * s : mid < -0.01 ? -s : s;
     for (const k of [-0.75, 0.75]) {
       const cx = mid + k * s * 1.3, arrow = (t: number, z: number): void => {
         pen.shape([[cx - a * (0.8 - t), cy + s - Math.abs(t)], [cx - a * (0.05 + t), cy + s - Math.abs(t)], [cx + a * (0.85 - t * 1.6), cy], [cx - a * (0.05 + t), cy - s + Math.abs(t)], [cx - a * (0.8 - t), cy - s + Math.abs(t)], [cx + a * (0.1 + t * 0.9), cy]], z);
@@ -173,6 +174,21 @@ export function runBand(pen: Pen, l: number, { low, high }: Band, rnd: () => num
   for (const y of [low, high - rail]) pen.box(l, rail, 0.14, 0, y, 0.05, { skip: 'z' });
   pen.ink('lamp');
   for (const y of [low + rail, high - rail - 0.09]) pen.box(l - 0.5, 0.09, 0.05, 0, y, 0.05, { skip: 'zxX' });
+}
+
+/**
+ * The chevrons of a wall-run, painted on something to walk on: the same mark for the same promise. They run along z and point to -z,
+ * the high end of a ramp, or with `back` to +z, the high end of something `flat`. `y` is the height of the surface.
+ */
+export function arrows(pen: Pen, w: number, d: number, y: number, back = false, step = 4.4): void {
+  const s = Math.min(1.15, w * 0.24), n = Math.max(1, Math.floor((d - 2) / step));
+  for (let i = 0; i < n; i++) pen.at(0, y, ((i + 0.5) / n - 0.5) * (d - 1.6), () => {
+    // Drawn long, because you see them from low down.
+    const arrow = (t: number, z: number): void => pen.shape(([[-s + t, -s * 0.9 + t], [0, s * 0.75 + t], [s - t, -s * 0.9 + t], [s - t, s * 0.1 - t * 0.9], [0, s * 1.75 - t * 1.3], [-s + t, s * 0.1 - t * 0.9]] as V2[]), z);
+    pen.ink('main', -0.5); arrow(-0.16, 0.02);
+    // They carry light of their own, as on the walls: in shade pale and dark print nearly the same.
+    pen.ink('lamp'); arrow(0.08, 0.035);
+  }, back ? Math.PI : 0, -Math.PI / 2);
 }
 
 /** Steel ramp: grated tread with cleats between two stringers. Runs along z. */

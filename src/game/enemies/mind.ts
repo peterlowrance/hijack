@@ -34,6 +34,14 @@ export function show(w: World, a: Actor, id: string, seconds = 0, again = false)
   act.id = id; act.at = w.tick; act.ticks = long;
 }
 
+/** Start a jetpack, or put it out. Out in the air, he drops. */
+export function light(w: World, a: Actor, lit: boolean): void {
+  const { jet } = a.troop;
+  if (jet.lit === lit) return;
+  jet.lit = lit;
+  out(w, { t: 'jet', who: a.id, stage: lit ? 'up' : 'out' });
+}
+
 export class Mind {
   body: Actor = null; target: Actor = null; intent: Intent = null; rig: TroopRig = null; def: EnemyDef = null;
   range = 0;
@@ -314,7 +322,7 @@ export class Mind {
     vel.x = (x - pos.x) / seconds; vel.z = (z - pos.z) / seconds;
     const fast = Math.hypot(vel.x, vel.z) / FASTEST_LEAP;
     if (fast > 1) { vel.x /= fast; vel.z /= fast; }
-    vel.y = (y - pos.y) / seconds + (gravity * seconds) / 2;
+    vel.y = (y - pos.y) / seconds + (gravity * this.w.gravity * seconds) / 2;
     body.grounded = false;
     this.intent.yaw = yawOf(vel);
   }

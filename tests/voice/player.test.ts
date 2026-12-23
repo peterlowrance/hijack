@@ -100,6 +100,21 @@ describe('the voice player', () => {
   });
 });
 
+it('goes quiet in the middle of a word when a talk has to end', async () => {
+  await withClips();
+  vi.stubGlobal('document', { createElement: () => new FakeVideo() });
+  const said: string[] = [], talks = [{ id: 't', kind: 'chapter', of: null, when: 'doors', lines: [{ speaker: 'static', text: 'One.' }, { speaker: 'cinder', text: 'Two.' }] }] as const;
+  const voice = new Voice(radio, { say: (l) => said.push(l.text), hush: () => said.push('hush'), seed: 1, talks }), { w } = scene();
+  const pass = (seconds: number) => { for (let i = 0; i < seconds * 20; i++) voice.frame(0.05, false, [], w); };
+  voice.news([{ t: 'doors' }]);
+  pass(2);
+  expect(said).toEqual(['One.']);
+  voice.news([{ t: 'room', room: 3, biome: 'shipyard', boss: 'icebreaker', elite: false }]);
+  pass(5);
+  expect(said).toEqual(['One.', 'hush']);
+  expect(voice.player.speaking).toBe(false);
+});
+
 it('is heard on foot and seen only in a titan, with subtitles either way', async () => {
   await withClips();
   vi.stubGlobal('document', { createElement: () => new FakeVideo() });

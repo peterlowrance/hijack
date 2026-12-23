@@ -5,7 +5,7 @@
 //   wider, and anything it walks under starts at 7 m.
 // - A pilot reaches 3.6 m with a double jump, so ways up climb 3 m at a time.
 // - `rail` (1.4 m) keeps titans and soldiers on a deck. Pilots jump it.
-import type { ArenaBuilder } from '../core/types';
+import type { ArenaBuilder, Pose } from '../core/types';
 import { add, dist, scale, vec, yawOf, sub, type Vec } from '../core/vec';
 
 export interface Hole { x: number; z: number; w: number; d: number }
@@ -37,6 +37,18 @@ export function slope(b: ArenaBuilder, low: Vec, high: Vec, width: number, thick
   const dir = sub(high, low), long = dist(low, high), yaw = yawOf(dir), pitch = Math.asin(dir.y / long);
   const up = vec(Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), Math.cos(yaw) * Math.sin(pitch));
   b.ramp(add(scale(add(low, high), 0.5), up, -thick / 2), vec(width, thick, long), yaw, pitch);
+}
+
+/** Where a piece `thick` metres deep ends up when it lies with its top between two points: its foot at the low one. Its `size.y` is how far apart they are. */
+export function lying(low: Vec, high: Vec, thick: number): Pose {
+  const dir = sub(high, low), yaw = Math.atan2(dir.x, dir.z), pitch = Math.acos(dir.y / dist(low, high)), c = Math.cos(pitch);
+  return { at: add(low, vec(Math.sin(yaw) * c, -Math.sin(pitch), Math.cos(yaw) * c), thick / 2), yaw, pitch, roll: 0 };
+}
+
+/** The same for something that lies along its `size.z` already, `thick` high: a slab or a finger that tips up. Under a metre thick, titans find their way over it as over any ramp. */
+export function sloping(low: Vec, high: Vec, thick: number): Pose {
+  const dir = sub(high, low), yaw = yawOf(dir), pitch = Math.asin(dir.y / dist(low, high)), s = Math.sin(pitch);
+  return { at: add(scale(add(low, high), 0.5), vec(Math.sin(yaw) * s, Math.cos(pitch), Math.cos(yaw) * s), -thick), yaw, pitch, roll: 0 };
 }
 
 /** A raised way to run along, its surface at the height of the two points. */

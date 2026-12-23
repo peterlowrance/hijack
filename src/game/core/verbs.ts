@@ -1,5 +1,6 @@
 // Everything an upgrade, weapon or ult can do. Each verb already knows what
 // caused it, and tells the view what to draw.
+import { strain } from './guard';
 import { middle } from '../collision/capsule';
 import { cast, shielded, type Hit } from '../collision/cast';
 import { heal, hurtSolid, strike } from './damage';
@@ -73,7 +74,7 @@ export class Verbs {
     const dir = norm(aim), reached = foes(this.w, this.h, at, o.range)
       .filter((a) => dot(norm(sub(middle(a), at)), dir) >= Math.cos(o.angle) && this.w.solids.clear(at, middle(a)));
     const struck = reached.filter((a) => !shielded(this.w, a, at));
-    for (const t of reached) if (!struck.includes(t)) out(this.w, { t: 'blocked', who: t.id, at: middle(t), deflected: false });
+    for (const t of reached) if (!struck.includes(t)) { out(this.w, { t: 'blocked', who: t.id, at: middle(t), deflected: false }); if (this.h.isPlayer) strain(this.w, t, o.amount, at); }
     for (const t of struck) this.hit(t, o.amount, { proc: o.proc, spread: struck.length });
     out(this.w, { t: 'cone', at: copy(at), aim: dir, range: o.range, angle: o.angle, ...this.tag });
     return struck;
@@ -92,7 +93,7 @@ export class Verbs {
       const hits = cast(this.w, from, add(from, dir, o.range), { team: this.h.team, radius: (o.radius ?? 0) + p.homing * 0.15, pierce: p.pierce, breach: o.breach });
       const last = hits[hits.length - 1];
       if (last?.solid != null) hurtSolid(this.w, last.solid, this.made.wreck ?? 0, dir);
-      if (last?.shield) out(this.w, { t: 'blocked', who: last.shield.id, at: last.at, deflected: false });
+      if (last?.shield) { out(this.w, { t: 'blocked', who: last.shield.id, at: last.at, deflected: false }); if (this.h.isPlayer) strain(this.w, last.shield, this.made.wreck ?? 0, from); }
       out(this.w, { t: 'tracer', from: copy(from), to: last?.at ?? add(from, dir, o.range), ...this.tag });
       return hits;
     });
@@ -107,7 +108,7 @@ export class Verbs {
       this.w.shots.push({
         id: this.w.nextId++, look: this.made.source ?? '', element: this.made.element,
         pos: copy(from), prev: copy(from), vel: scale(dir, p.speed), until: this.w.tick + ticks(o.seconds ?? 3), owner: this.h,
-        radius: o.radius ?? 0.2, gravity: o.gravity ?? 0, homing: p.homing, pierce: p.pierce, bounces: o.bounces ?? 0, struck: new Set(),
+        radius: o.radius ?? 0.2, gravity: o.gravity ?? 0, homing: p.homing, pierce: p.pierce, bounces: o.bounces ?? 0, struck: new Set(), weight: this.made.wreck ?? 0,
         land: this.onLanding(o.land),
       });
     }

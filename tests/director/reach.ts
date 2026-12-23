@@ -12,27 +12,28 @@ export const SOLDIER: Mover = { radius: 0.4, height: 1.8, step: 0.45, up: 0, lea
 export const TITAN: Mover = { radius: 1.6, height: 6, step: 1.2, up: 0, leap: 0 };
 export const BOSS: Mover = { radius: 3, height: 11, step: 1.6, up: 0, leap: 0 };
 
-interface Node { x: number; y: number; z: number; tilt: boolean }
+export interface Node { x: number; y: number; z: number; tilt: boolean }
 const DOWN = vec(0, -1, 0);
 
 export class Reach {
   readonly grid: SolidGrid;
   private readonly columns = new Map<number, Node[]>();
   private readonly fence: { x: number; z: number };
-  constructor(readonly arena: ArenaLayout, readonly m: Mover) {
+  /** `deep`: how far below the usual floor there may be something to stand on. */
+  constructor(readonly arena: ArenaLayout, readonly m: Mover, private readonly deep = 5) {
     this.grid = new SolidGrid(arena.solids);
     this.fence = { x: arena.size.x / 2 - m.radius, z: arena.size.z / 2 - m.radius };
   }
 
   /** Every height at which this body can stand in one column. */
-  private column(i: number, k: number): Node[] {
+  column(i: number, k: number): Node[] {
     const key = (i + 200) * 1000 + k + 200;
     let nodes = this.columns.get(key);
     if (nodes) return nodes;
     this.columns.set(key, nodes = []);
     if (Math.abs(i) > this.fence.x || Math.abs(k) > this.fence.z) return nodes;
     for (let y = 60, n = 0; n < 12; n++) {
-      const hit = this.grid.ray(vec(i, y, k), DOWN, y + 5);
+      const hit = this.grid.ray(vec(i, y, k), DOWN, y + this.deep);
       if (!hit) break;
       y = y - hit.dist;
       // On a slope the round foot touches a little uphill of its middle, so it stands a little higher.
@@ -54,8 +55,8 @@ export class Reach {
     return best;
   }
 
-  /** Everywhere reachable from here. */
-  from(at: Vec): Set<Node> {
+  /** Everywhere reachable from here. `enough` stops the search at the first place it likes, which is then the last one in the set. */
+  from(at: Vec, enough: (n: Node) => boolean = () => false): Set<Node> {
     const start = this.near(at), seen = new Set<Node>(), todo: Node[] = [];
     if (!start) return seen;
     const go = (n: Node): void => { if (!seen.has(n)) { seen.add(n); todo.push(n); } };
@@ -63,6 +64,7 @@ export class Reach {
     const { step, up, leap, height, radius } = this.m;
     while (todo.length) {
       const a = todo.pop();
+      if (enough(a)) { seen.delete(a); return seen.add(a); }
       let edge = false;
       for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
         if (!dx && !dz) continue;
@@ -107,6 +109,30 @@ export class Reach {
     const n = this.near(to);
     return !!n && from.has(n);
   }
+}
+
+/** Deep enough for whatever an arena opens up. */
+export const PIT = 40;
+
+/** Everywhere a pilot can get stuck: firm places, every few metres, with no way to any door by walking, jumping, grappling or along a wall. */
+export function trapped(a: ArenaLayout, every: number): Node[] {
+  const r = new Reach(a, PILOT, PIT), doors = new Set(a.doors.map((d) => r.near(d.at))), good = new Set<Node>(), bad: Node[] = [], x = Math.floor(a.size.x / 2), z = Math.floor(a.size.z / 2);
+  const free = (n: Node): boolean => doors.has(n) || good.has(n);
+  for (let i = -x; i <= x; i += every) for (let k = -z; k <= z; k += every) for (const n of r.column(i, k)) {
+    const here = [...r.from(n, free)], end = here[here.length - 1];
+    if (free(end)) good.add(n); else bad.push(n);
+  }
+  // A grapple catches whatever is in the open, and pulls you up on to the edge of it. A wall-run ends in a jump and carries further than a jump alone.
+  for (let again = true; again;) {
+    again = false;
+    for (const n of [...bad]) {
+      const near = [...r.from(n)].filter((_, i) => i % 5 === 0);
+      if (![...good].some((g) => near.some((f) => Math.hypot(f.x - g.x, f.y - g.y, f.z - g.z) < 28 && r.grid.clear(vec(f.x, f.y + 1.65, f.z), vec(g.x, g.y + 0.6, g.z))))) continue;
+      good.add(n); bad.splice(bad.indexOf(n), 1);
+      again = true;
+    }
+  }
+  return bad;
 }
 
 /** Wall-run walls as the pilot sees them: where one can be left and another joined. */

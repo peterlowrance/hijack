@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { SimEvent } from '../game/core/events';
 import type { Finisher } from '../game/core/vocab';
 import type { WorldView } from '../game/core/world';
+import { aloft } from './jets';
 import { playerBody } from './part';
 
 /** What pulls a body down once it is only a picture, metres per second squared. See `InfantryView`. */
@@ -12,6 +13,8 @@ const BLIND = 9;
 /** Where each finisher sends them: on, to the left and up in metres per second, and turns a second. Null flattens them where they are. */
 const GLORY: Record<Finisher, readonly [number, number, number, number] | null> = {
   punch: [16, 0, 4.5, 1.2], uppercut: [3.5, 0, 14, 2.2], throw: [5, 17, 5.5, 1.7], tear: [4, 7, 3, 2.5], stomp: null,
+  // Drops where he stands; a jolt that leaves him nowhere to go but up; and past you to the left.
+  snap: [1.5, -2.5, 1.5, 0.35], wall: [21, 0, 2, 0.5], slam: null, combo: [13, 5, 3.5, 1.9], backhand: [5, 16, 4, 2.6], jack: [2.5, 0, 9, 2.9],
 };
 
 export interface Launch { from: THREE.Vector3; vel: THREE.Vector3; spin: number }
@@ -51,6 +54,13 @@ export function launch(ev: Died, w: WorldView, out: Launch): boolean {
   way.set(ev.at.x - me.pos.x, 0, ev.at.z - me.pos.z);
   const away = way.length() || 1;
   way.divideScalar(away);
+  if (aloft(ev, w)) {
+    // The pack runs away with him: up, and off to one side.
+    vel.copy(way).multiplyScalar(4).setY(13);
+    vel.x += -way.z * (n % 2 ? 8 : -8); vel.z += way.x * (n % 2 ? 8 : -8);
+    out.spin = 2.3;
+    return true;
+  }
   if (ev.action === 'eject' || ev.action === 'ult' || ev.how === 'blast') {
     // The blast itself says which way. Ejecting, you hang above it and they come up at you.
     const push = Math.hypot(ev.vel.x, ev.vel.z);

@@ -13,8 +13,8 @@ export function crosshair(): Widget {
   const hook = live(h('div.cross-hook', icon('steal'))), hit = h('div.cross-hit', h('i'), h('i'), h('i'), h('i')), kill = h('div.cross-kill', h('i'), h('i'), h('i'), h('i'));
   const ring = live(h('div.cross-ring'));
   const reloadKey = h('span.key-slot'), reload = live(h('div.cross-ask', reloadKey, 'Reload'));
-  const gloryKey = h('span.key-slot'), glory = live(h('div.cross-ask.glory', gloryKey, 'Glory kill'));
-  const stealKey = h('span.key-slot'), steal = live(h('div.cross-ask.steal', stealKey, 'Steal'));
+  const gloryKey = h('span.key-slot'), glory = live(h('div.cross-ask.glory', gloryKey, 'Finish', icon('heal')));
+  const stealKey = h('span.key-slot'), steal = live(h('div.cross-ask.steal', stealKey, 'Hack'));
   const el = h('div.cross', h('div.cross-ticks', h('i'), h('i'), h('i'), h('i'), h('b')), ring.el, hit, kill, hook.el, reload.el, glory.el, steal.el);
   const root = live(el), marks = live(hit);
   let hits = 0, weak = 0, kills = 0, key = '', fist = '', use = '';
@@ -50,7 +50,7 @@ export function chainWidget(): Widget {
       main.show(d.chain > 0);
       if (d.chain > 0) {
         count.text(`×${d.chain}`);
-        what.text(d.chain === 1 ? 'Titan stolen' : 'Titans in a row');
+        what.text(d.chain === 1 ? 'Titan hacked' : 'Titans in a row');
         bonus.text(`+${Math.round(d.bonus * 100)}% damage`);
         main.set('--size', Math.min(1, 0.55 + d.chain * 0.09)).flag('hot', d.chain >= 5);
         if (d.chain > shown) play(count.el, [{ transform: 'scale(2.2) rotate(-14deg)', opacity: 0.3 }, { transform: 'scale(.92) rotate(2deg)', opacity: 1, offset: 0.6 }, { transform: 'none' }], 380, 'ease-out');
@@ -151,12 +151,29 @@ export function markerWidget(): Widget {
         const m = d.markers[i];
         p.root.show(!!m);
         if (!m) return;
-        p.root.at(m.x, m.y).flag('edge', m.edge).flag('steal', m.kind === 'steal' || m.kind === 'find').flag('blast', m.kind === 'blast').amount('--urgent', m.urgency);
+        p.root.at(m.x, m.y).flag('edge', m.edge).flag('steal', m.kind === 'steal' || m.kind === 'find').flag('blast', m.kind === 'blast').flag('way', m.kind === 'way').amount('--urgent', m.urgency);
         if (p.icon !== m.icon) { p.icon = m.icon; setIcon(p.art, m.icon); }
         const angle = Math.round((m.angle * 180) / Math.PI / 3) * 3;
         if (m.edge && p.angle !== angle) { p.angle = angle; p.arrow.style.rotate = `${angle}deg`; }
-        p.word.text(m.kind === 'steal' ? 'Steal' : m.name);
+        p.word.text(m.kind === 'steal' ? 'Hack' : m.name);
       });
+    },
+  };
+}
+
+/** Much bigger than any marker: the place itself is about to change, over there. */
+export function lookWidget(): Widget {
+  const arrow = h('span.look-arrow', icon('arrow')), el = h('div.look', h('div.look-in', arrow, h('b', 'Look'))), root = live(el);
+  let turned = 0;
+  return {
+    el,
+    update(d) {
+      const s = d.look;
+      root.show(!!s);
+      if (!s) return;
+      root.at(s.x, s.y);
+      const angle = Math.round((s.angle * 180) / Math.PI / 3) * 3;
+      if (turned !== angle) { turned = angle; arrow.style.rotate = `${angle}deg`; }
     },
   };
 }

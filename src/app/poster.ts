@@ -1,11 +1,10 @@
 import { layoutArena } from '../game/arena/layout';
 import { Content } from '../game/core/registry';
 import type { Actor } from '../game/core/types';
-import { add, len, scale, sub, vec, yawOf, pitchOf, type Vec } from '../game/core/vec';
-import { createWorld, eyeOf, type World } from '../game/core/world';
+import { add, len, scale, sub, vec, yawOf, type Vec } from '../game/core/vec';
+import { createWorld, type World } from '../game/core/world';
 import { standing } from '../game/director/places';
-import { hatchOf } from '../game/player';
-import type { Career } from '../game/run/state';
+import type { Career, RunState } from '../game/run/state';
 import { wake } from '../game/titan/body';
 import { spawnTitan } from '../game/titan/spawn';
 
@@ -13,12 +12,14 @@ import { spawnTitan } from '../game/titan/spawn';
 const AWAY = 7.4, LOW = 0.95;
 /** How far right of the middle the titan stands and how far up the view looks, in radians. The menu needs the left. */
 const ASIDE = 0.42, UP = 0.29;
-/** Seconds from pressing Start to the hatch. */
-const LEAP = 0.55;
-/** Metres from the hatch it ends at. */
-const ARM = 1.5;
+/** Seconds the run between its legs takes, from pressing Start. */
+const DASH = 0.55;
+/** Metres short of its middle where the curtain takes over. */
+const SHORT = 1.6;
 
 type Arena = ReturnType<typeof layoutArena>;
+/** What stands behind the title after this world: its own arena, built already. A sprint has nowhere for a titan to stand, so then it is the boss's arena at the end of it. */
+export const backdropOf = (w: Pick<World, 'arena' | 'sprint'>, run: Pick<RunState, 'arena'>): Arena => (w.sprint ? layoutArena(Content.arenas.get(run.arena)) : w.arena);
 export interface Sitter { id: string; name: string; stolen: number }
 
 /** Who is on the title: one of the three titans you have stolen most, or the first one there is. */
@@ -37,7 +38,7 @@ export class Poster {
   private readonly front: number;
   private time = 0;
   private spare = 0;
-  private leapt = -1;
+  private left = -1;
   private then: (() => void) | null = null;
   /** Where the mouse is, -1..1 from the middle. The picture leans after it. */
   readonly mouse = { x: 0, y: 0 };
@@ -58,9 +59,9 @@ export class Poster {
     this.place(from);
   }
 
-  /** Off to the hatch, and then on with `then`. */
-  leap(then: () => void): void {
-    this.leapt = this.time;
+  /** Off between its feet and into the place, on foot as the run begins, and then on with `then`. */
+  dash(then: () => void): void {
+    this.left = this.time;
     this.then = then;
   }
 
@@ -76,16 +77,15 @@ export class Poster {
     t.intent.pitch = -0.08 + Math.sin(s * 0.53) * 0.08;
     const k = 1 - Math.exp(-dt * 3);
     lean.x += (mouse.x - lean.x) * k; lean.y += (mouse.y - lean.y) * k;
-    const u = this.leapt < 0 ? 0 : Math.min(1, (s - this.leapt) / LEAP), go = u * u * u;
+    const u = this.left < 0 ? 0 : Math.min(1, (s - this.left) / DASH), go = u * u * u;
     const right = vec(Math.cos(look.yaw), 0, -Math.sin(look.yaw)), sway = Math.sin(s * 0.21) * 0.35 + lean.x * 0.3;
     const still = add(add(this.eye, right, sway), vec(0, Math.sin(s * 0.33) * 0.08 - lean.y * 0.12));
-    // To an arm's length from the hatch, where the curtain takes over.
-    const hatch = hatchOf(t), line = sub(still, add(hatch, vec(0, -LOW))), left = Math.max(ARM / len(line), 1 - go);
-    this.place(add(add(hatch, vec(0, -LOW)), line, left));
+    const line = sub(still, t.pos), left = Math.max(SHORT / len(line), 1 - go);
+    this.place(add(t.pos, line, left));
     if (u >= 1 && this.then) { const { then } = this; this.then = null; then(); }
-    const to = sub(hatch, eyeOf(w.player.pilot)), turn = Math.min(1, u * 1.8);
+    const turn = Math.min(1, u * 1.8);
     const yaw = look.yaw - lean.x * 0.05 - sway * 0.02, pitch = look.pitch - lean.y * 0.03;
-    return { yaw: yaw + wrap(yawOf(to) - yaw) * turn, pitch: pitch + (pitchOf(to) - pitch) * turn, alpha: this.spare };
+    return { yaw: yaw + wrap(yawOf(scale(line, -1)) - yaw) * turn, pitch: pitch * (1 - turn), alpha: this.spare };
   }
 
   private place(at: Vec): void {

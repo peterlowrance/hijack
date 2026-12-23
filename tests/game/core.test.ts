@@ -243,7 +243,7 @@ describe('damage and statuses', () => {
 
   it('every stat starts inside its own range', () => {
     const { me } = scene();
-    for (const id of Object.keys(STATS) as StatId[]) expect(stat(me, id), id).toBe(1);
+    for (const id of Object.keys(STATS) as StatId[]) if (id === 'health.most') expect(stat(me, id, 100)).toBe(100); else expect(stat(me, id, id === 'health.regen' ? 0 : 1), id).toBe(id === 'health.regen' ? 0 : 1);
   });
 
   it('an enemy titan mostly staggers under pilot guns, then kneels', () => {

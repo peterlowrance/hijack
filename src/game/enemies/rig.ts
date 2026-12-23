@@ -4,6 +4,16 @@ import { vec, type Vec } from '../core/vec';
 /** Attacks only so many enemies may make at once. See TOKENS in horde.ts. */
 export type TokenKind = 'gun' | 'heavy' | 'snipe' | 'dive' | 'melee' | 'leap';
 
+/** A soldier's jetpack and the flight it is on. */
+export interface Jet {
+  /** Burning: he goes to `to` and nothing pulls him down. */
+  lit: boolean;
+  /** Where he is going right now, where he hangs in the air, and where he comes down again: his feet, all three. */
+  to: Vec; hover: Vec; land: Vec;
+  /** He comes down on this tick. */
+  until: number;
+}
+
 /** What only infantry, climbers and drones have. Owned by the enemies module; the view may read it. */
 export interface TroopRig {
   /** Current brain state and the tick it began. */
@@ -17,8 +27,12 @@ export interface TroopRig {
   /** A sniper's laser: 0 is off, 1 is about to fire. It ends at `laserEnd`. */
   charge: number;
   laserEnd: Vec;
+  /** The titan a harpooner's cable is stuck in. It holds only while its brain is in `haul`: see enemies/cable.ts. */
+  hooked: number | null;
   /** The tick an announced attack lands, 0 when none is coming. Light the visor until then. */
   warnUntil: number;
+  /** Never lit on anyone but a jetpack trooper. */
+  jet: Jet;
 
   // ---------- private to this module ----------
   /** Its definition, looked up once. Null for a dummy no content file describes. */
@@ -51,7 +65,7 @@ export interface TroopRig {
 
 export const newTroopRig = (start: string): TroopRig => ({
   state: start, since: 0, weapon: null, clingTo: null, clingAngle: 0, clingHeight: 0, grip: 1,
-  charge: 0, laserEnd: vec(), warnUntil: 0,
+  charge: 0, laserEnd: vec(), hooked: null, warnUntil: 0, jet: { lit: false, to: vec(), hover: vec(), land: vec(), until: 0 },
   def: undefined, born: 0, squad: 0, flanking: false, token: null, tokenUntil: 0, wants: null, wantsFor: 0, askedAt: 0, wantedAt: 0,
   sees: false, seenAt: 0, pathX: 0, pathZ: 0, pathAt: 0, lookAt: 0, route: new Float32Array(96), routeLength: 0, routeAt: 0,
   hpBefore: 0, flinchAfter: 0, braveUntil: 0, pace: 1, height: 3, apartX: 0, apartZ: 0, stuckX: 0, stuckZ: 0, detourUntil: 0, detour: 0,

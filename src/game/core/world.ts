@@ -1,9 +1,11 @@
+import { newGuard } from './guard';
 import { SolidGrid } from '../collision/solids';
 import { newBossRig } from '../boss/rig';
 import type { Fight } from '../director/fight';
 import { newTroopRig } from '../enemies/rig';
 import { newPlayer, type PlayerState } from '../player/state';
 import { Rng } from '../random';
+import type { Sprint } from '../sprint/state';
 import { newTitanRig } from '../titan/rig';
 import { newHolder } from './holder';
 import type { SimEvent } from './events';
@@ -23,6 +25,8 @@ export interface Shot {
   homing: number;
   pierce: number; bounces: number;
   struck: Set<number>;
+  /** What it does to a wall or a shield that stops it. */
+  weight: number;
   land: Land;
 }
 
@@ -59,11 +63,15 @@ export interface World {
   player: PlayerState;
   /** The fight in this arena. Null before `startFight`; only the director changes it. */
   fight: Fight | null;
+  /** The stretch before a boss, while it is being run. Then there is no fight. Only src/game/sprint changes it. */
+  sprint: Sprint | null;
   shots: Shot[]; zones: Zone[]; marks: Mark[];
   timers: { at: number; owner: Holder; run: () => void }[];
   queue: Queued[];
   /** Game speed the rules ask for. The frame loop runs fewer ticks; a tick is always 1/60 s. */
   timeScale: number;
+  /** Share of the usual weight everybody has. An arena that changes may lower it for its last wave. */
+  gravity: number;
   events: SimEvent[];
   /** Answers upgrades have given while this tick is being settled. */
   answers: number;
@@ -115,7 +123,7 @@ export function spawn(w: World, o: SpawnOptions): Actor {
     ...s, id: w.nextId++, kind: o.kind, size: SIZE[o.kind], def: o.def, team: o.team,
     pos: copy(o.at), prev: copy(o.at), vel: vec(), grounded: false, groundTicks: 0, airTicks: 0, groundNormal: vec(0, 1, 0), wall: null, lip: null,
     yaw: o.yaw ?? 0, pitch: 0, volumes: o.volumes ?? [body],
-    hp: o.hp, maxHp: o.hp, alive: true, safeUntil: 0, stagger: 0, kneelUntil: 0, dazedUntil: 0, doomAt: null, ultAt: null, deflect: null, lastBlow: null,
+    hp: o.hp, maxHp: o.hp, alive: true, safeUntil: 0, hurtAt: -Infinity, stagger: 0, kneelUntil: 0, dazedUntil: 0, doomAt: null, ultAt: null, deflect: null, guard: newGuard(), lastBlow: null,
     status: new Map(), buildup: {}, resist: {}, holder: null, fitted: o.fitted ?? [], intent: newIntent(), seat: null, tow: null,
     act: { id: 'idle', at: w.tick, ticks: 0 },
     titan: o.kind === 'titan' || o.kind === 'boss' ? newTitanRig(o.def) : null,
@@ -133,7 +141,7 @@ export function createWorld(o: { seed: number; arena?: ArenaLayout; pilotAt?: Ve
     tick: 0, nextId: 1,
     rng: { combat: new Rng(o.seed, 'combat'), ai: new Rng(o.seed, 'ai'), spawn: new Rng(o.seed, 'spawn') },
     solids: new SolidGrid(o.arena?.solids), arena: o.arena ?? null,
-    actors: [], player: null, fight: null, shots: [], zones: [], marks: [], timers: [], queue: [], timeScale: 1, events: [], answers: 0, muted: 0, peak: 0,
+    actors: [], player: null, fight: null, sprint: null, shots: [], zones: [], marks: [], timers: [], queue: [], timeScale: 1, gravity: 1, events: [], answers: 0, muted: 0, peak: 0,
   };
   const at = o.pilotAt ?? o.arena?.spawns.pilot[0] ?? vec();
   w.player = newPlayer(spawn(w, { kind: 'pilot', def: 'pilot', team: 'player', at, hp: o.hp ?? 100 }));

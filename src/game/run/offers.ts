@@ -1,12 +1,14 @@
 // What the doors promise and which cards get dealt. Everything here is a pure
 // function of the run and one random stream, so a seed always deals the same.
+import { powerOf } from '../core/firing';
 import { cardText, Content } from '../core/registry';
 import { valueAt } from '../core/triggers';
 import type { Owned, PartDef, Scale, UpgradeDef, UpgradeKind } from '../core/types';
 import { BOSSES, ELEMENTS, type BossId, type Element, type Tag } from '../core/vocab';
+import { gunName } from '../player/guns';
 import type { Rng } from '../random';
 import { rulesOf } from './modes';
-import { biomeOf, bossOf, isBossRoom, pickArenas, roll } from './rooms';
+import { biomeOf, bossOf, isBossRoom, pickArenas, roll, stageOf } from './rooms';
 import type { Career, Door, Reward, RunState } from './state';
 import { open } from './unlocks';
 
@@ -90,13 +92,18 @@ function toCard(run: RunState, d: UpgradeDef): Card {
     worksWith: mine(run).filter((o) => linked(o, d)).map((o) => o.name),
   };
 }
+/** Guns come out better the further into the run you find them: one mark for every place. */
+export const markOf = (run: RunState): number => stageOf(run.room) + 1;
 const gunCard = (run: RunState, id: string): Card => {
-  const { name, text } = Content.weapons.get(id);
+  const { text } = Content.weapons.get(id), mark = markOf(run), old = run.guns.find((g) => g.id === id) ?? (run.guns.length > 1 ? run.guns[run.hand] : null);
   return {
-    id, kind: 'gun', name, text, elements: [], action: null, level: 1, now: null, worksWith: [],
-    replaces: run.guns.length > 1 ? Content.weapons.get(run.guns[run.hand]).name : null,
+    id, kind: 'gun', name: gunName({ id, mark }), text: mark > 1 ? `${text} Hits ${Math.round((powerOf(mark) - 1) * 100)}% harder than a first one.` : text,
+    elements: [], action: null, level: mark, now: null, worksWith: [], replaces: old ? gunName(old) : null,
   };
 };
+/** Guns that would be news to you: ones you do not carry, and better ones of those you do. */
+const newGuns = (run: RunState, career: Career, mark = markOf(run)): string[] =>
+  open(Content.weapons.all, career).map((g) => g.id).filter((id) => !run.guns.some((g) => g.id === id && g.mark >= mark));
 
 export const CARDS = 3;
 const pool = (run: RunState, career: Career, kind: UpgradeKind): UpgradeDef[] =>
@@ -121,8 +128,7 @@ export function deal(run: RunState, career: Career, reward: Reward, rng: Rng, sh
   }
   if (reward.kind === 'glue') return rng.sample([...pool(run, career, 'glue'), ...pool(run, career, 'duo')], CARDS, weight).map((d) => toCard(run, d));
   if (reward.kind === 'gun') {
-    const guns = open(Content.weapons.all, career).map((g) => g.id).filter((id) => !run.guns.includes(id));
-    return rng.sample(guns, CARDS, (id) => (shown.includes(id) ? 0.01 : 1)).map((id) => gunCard(run, id));
+    return rng.sample(newGuns(run, career), CARDS, (id) => (shown.includes(id) ? 0.01 : 1)).map((id) => gunCard(run, id));
   }
   if (reward.kind === 'gamble') return [toCard(run, Content.upgrades.get(reward.id))];
   if (reward.kind === 'part') return reward.parts.map((id) => toCard(run, Content.upgrades.get(id)));
@@ -140,7 +146,7 @@ export function take(run: RunState, id: string): number {
 const pays = (run: RunState, career: Career, r: Reward): boolean => {
   if (r.kind === 'boon') return pool(run, career, 'boon').some((d) => d.elements[0] === r.element);
   if (r.kind === 'glue') return pool(run, career, 'glue').length > 1;
-  if (r.kind === 'gun') return open(Content.weapons.all, career).some((g) => !run.guns.includes(g.id));
+  if (r.kind === 'gun') return newGuns(run, career, stageOf(run.room + 1) + 1).length > 0;
   return true;
 };
 
@@ -148,7 +154,7 @@ const pays = (run: RunState, career: Career, r: Reward): boolean => {
 export function dealDoors(run: RunState, career: Career): Door[] {
   const room = run.room + 1, rng = roll(run, `doors.${room}`);
   if (isBossRoom(room)) {
-    const boss = bossOf(room);
+    const boss = bossOf(run, room);
     return [{ reward: { kind: 'part', boss, parts: run.bossParts[boss] }, elite: false, arena: pickArenas(run, room, 1, rng)[0] }];
   }
   const held = elementsOf(run), hurt = 1 - run.hp / run.maxHp;
@@ -162,7 +168,8 @@ export function dealDoors(run: RunState, career: Career): Door[] {
   const others: { r: Reward; w: number }[] = [
     ...boons.slice(1, 3).map((r, i) => ({ r, w: i ? 3 : 5 })),
     { r: { kind: 'glue' }, w: 2.5 },
-    { r: { kind: 'gun' }, w: 1.2 },
+    // Likelier while both of yours are from an earlier place.
+    { r: { kind: 'gun' }, w: run.guns.every((g) => g.mark <= stageOf(room)) ? 2.4 : 1 },
     { r: { kind: 'heal' }, w: hurt < 0.15 ? 0 : 1 + hurt * 7 },
     ...(gambles.length && room > 1 ? [{ r: { kind: 'gamble', id: rng.sample(gambles, 1, (d) => d.weight ?? 1)[0].id } as Reward, w: 1.6 }] : []),
   ];
@@ -201,7 +208,7 @@ export function rollParts(run: Pick<RunState, 'seed' | 'mode'>, career: Career):
 
 /** Door text for someone who has never played: what is behind it and what it pays. */
 export function doorText(run: RunState, door: Door): { title: string; text: string } {
-  const r = door.reward, elite = door.elite ? ' An elite titan guards it: harder to steal, and it pays a passive upgrade as well.' : '';
+  const r = door.reward, elite = door.elite ? ' An elite titan guards it: harder to hack, and it pays a passive upgrade as well.' : '';
   const names: Record<Element, string> = { shock: 'Shock', fire: 'Fire', frost: 'Frost', magnet: 'Magnet', overdrive: 'Overdrive' };
   const jobs: Record<Element, string> = {
     shock: 'damage that jumps from enemy to enemy', fire: 'flames that keep burning', frost: 'freezing enemies solid',
@@ -209,13 +216,16 @@ export function doorText(run: RunState, door: Door): { title: string; text: stri
   };
   if (r.kind === 'boon') return { title: `${names[r.element]} upgrade`, text: `Win the fight, then pick one of three upgrades about ${jobs[r.element]}.${elite}` };
   if (r.kind === 'glue') return { title: 'Passive upgrade', text: `Win the fight, then pick one of three upgrades that help the ones you have work together.${elite}` };
-  if (r.kind === 'gun') return { title: 'New weapon', text: `Win the fight, then pick one of three guns${run.guns.length > 1 ? ' to replace the one in your hand' : ' to carry as your second'}.${elite}` };
+  if (r.kind === 'gun') {
+    const mark = stageOf(run.room + 1) + 1;
+    return { title: mark > 1 ? `New weapon, Mk ${mark}` : 'New weapon', text: `Win the fight, then pick one of three guns${run.guns.length > 1 ? ' to replace the one in your hand' : ' to carry as your second'}.${mark > 1 ? ` They hit ${Math.round((powerOf(mark) - 1) * 100)}% harder than your first.` : ''}${elite}` };
+  }
   if (r.kind === 'heal') return { title: 'Healing', text: `Win the fight, then get back ${healing(run)} health.${elite}` };
   if (r.kind === 'gamble') {
     const card = toCard(run, Content.upgrades.get(r.id));
     return { title: `Gamble: ${card.name}`, text: `${card.text} It starts the moment you walk through, and lasts the whole run.` };
   }
-  const boss = Content.bosses.has(r.boss) ? Content.bosses.get(r.boss).name : biomeOf(run.room + 1);
+  const boss = Content.bosses.has(r.boss) ? Content.bosses.get(r.boss).name : biomeOf(run, run.room + 1);
   if (r.boss === 'colossus') return { title: `Last boss: ${boss}`, text: 'Destroy it to win the run. The part you tear off it comes with you into the next one.' };
   return { title: `Boss: ${boss}`, text: `Kill it, then tear off one of its parts to keep: ${r.parts.map((id) => Content.upgrades.get(id).name).join(', ')}.` };
 }
@@ -223,7 +233,7 @@ export function doorText(run: RunState, door: Door): { title: string; text: stri
 /** Heading for a set of cards. */
 export function offerText(run: RunState, r: Reward): string {
   if (r.kind === 'part') return 'Take one piece of it. It will be bolted on at the start of your next run.';
-  if (r.kind === 'gun') return run.guns.length > 1 ? 'Pick a gun to replace the one in your hand.' : 'Pick a second gun. Scroll the wheel to swap.';
+  if (r.kind === 'gun') return run.guns.length > 1 ? 'Pick a gun to replace the one in your hand.' : 'Pick a second gun. Press 1 or 2 to switch.';
   return r.kind === 'glue' ? 'Pick a passive upgrade.' : 'Pick an upgrade.';
 }
 

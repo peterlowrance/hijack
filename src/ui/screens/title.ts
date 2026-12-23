@@ -21,10 +21,10 @@ export function titleScreen(d: TitleData): Screen {
     halftone(),
     h('div.title-side',
       logo(),
-      h('p.title-line', ...['Steal giant war machines.', 'Wreck everything.', 'Eject into the next one.'].map((t) => h('span', t))),
+      h('p.title-line', ...['Hack giant war machines.', 'Wreck everything.', 'Eject into the next one.'].map((t) => h('span', t))),
       h('nav.menu', button('Play', d.onPlay, 'first big'), button('Unlocks', d.onUnlocks), button('Settings', d.onSettings)),
       runs > 0 && h('p.title-stats', times(runs, 'run'), h('i'), times(wins, 'win'), h('i'), `Best chain ×${bestChain}`)),
-    h('p.title-titan', h('strong', name), h('span', stolen ? `You have stolen ${stolen}` : 'Not yours yet')));
+    h('p.title-titan', h('strong', name), h('span', stolen ? `You have hacked ${stolen}` : 'Not yours yet')));
   return { el };
 }
 

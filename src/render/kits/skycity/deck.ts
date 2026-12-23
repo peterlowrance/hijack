@@ -48,7 +48,7 @@ function fascia(pen: Pen, l: number, h: number, rnd: Rnd): void {
 }
 
 /** Side of a deck that was not: broken layers, bent bars, plates hanging by a thread. */
-function torn(pen: Pen, l: number, h: number, rnd: Rnd): void {
+export function torn(pen: Pen, l: number, h: number, rnd: Rnd): void {
   pen.ink('main');
   pen.one(() => {
     const n = Math.max(1, Math.round(l / 4));

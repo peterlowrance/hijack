@@ -1,34 +1,38 @@
 // Turns the plain run into a live world for one room, and copies back what the player walks out with.
-import { layoutArena } from '../arena/layout';
 import { destroy, settle } from '../core/damage';
 import { newWeapon } from '../core/firing';
 import { Content } from '../core/registry';
 import { give, own } from '../core/triggers';
-import type { Owned, UpgradeDef } from '../core/types';
+import type { ArenaLayout, Owned, UpgradeDef } from '../core/types';
 import { dist } from '../core/vec';
 import type { TitanId } from '../core/vocab';
 import { createWorld, hasRoom, type World } from '../core/world';
 import { addTitan } from '../director/arrivals';
 import { standing } from '../director/places';
 import type { Rng } from '../random';
-import { rulesOf } from './modes';
+import { boostsOf, rulesOf } from './modes';
 import { roll } from './rooms';
 import type { RunState } from './state';
+import { stat } from '../core/stats';
 
 /** The mode's own rule about damage, worn like an upgrade so it follows the player into every titan. Not a card. */
 const MODE: UpgradeDef = {
   id: 'mode', kind: 'glue', name: 'Mode', text: 'Changes how much damage you take.', action: null, elements: [],
   values: {},
 };
-const modeRule = (taken: number, onFoot: number): Owned => ({ ...own(MODE), mods: { taken: { mul: taken }, 'pilot.taken': { mul: onFoot } } });
+export const modeRule = (taken: number, onFoot: number): Owned => ({ ...own(MODE), mods: { taken: { mul: taken }, 'pilot.taken': { mul: onFoot } } });
 
-export function buildWorld(run: RunState): World {
-  const w = createWorld({ seed: roll(run, `world.${run.room}`).int(2 ** 31), arena: layoutArena(Content.arenas.get(run.arena)), hp: run.maxHp });
+/** What everybody starts with. */
+export const HEALTH = 100;
+
+export function buildWorld(run: RunState, arena: ArenaLayout): World {
+  const w = createWorld({ seed: roll(run, `world.${run.sprint ?? run.room}`).int(2 ** 31), arena, hp: run.maxHp });
   const { player } = w;
   player.pilot.hp = run.hp;
   player.revives = run.revives;
-  player.guns = run.guns.map((id) => newWeapon(id, Content.weapons.get(id).mag));
+  player.guns = run.guns.map(({ id, mark }) => newWeapon(id, Content.weapons.get(id).mag, mark));
   player.hand = run.hand;
+  for (const { worn } of boostsOf(run.boosts)) if (worn) player.holder.owned.push(own(worn));
   syncBuild(w, run);
   const { taken, onFoot } = rulesOf(run.mode);
   player.holder.owned.push(modeRule(taken, onFoot));
@@ -42,13 +46,18 @@ export function syncBuild(w: World, run: RunState): void {
     const def = Content.upgrades.get(id), have = holder.owned.find((o) => o.def === def)?.level ?? 0;
     if (level > have) give(holder, def, level - have);
   }
+  // More room for health comes full.
+  const most = Math.round(stat(holder, 'health.most', HEALTH)), { pilot } = w.player;
+  if (most > run.maxHp) pilot.hp += most - run.maxHp;
+  run.maxHp = pilot.maxHp = most;
+  pilot.hp = Math.min(pilot.hp, most);
 }
 
 /** What the fight did to the run. */
 export function readBack(w: World, run: RunState): void {
   run.hp = Math.max(1, w.player.pilot.hp);
   run.revives = w.player.revives;
-  run.guns = w.player.guns.map((g) => g.id);
+  run.guns = w.player.guns.map(({ id, mark }) => ({ id, mark }));
   run.hand = w.player.hand;
   run.bestChain = Math.max(run.bestChain, w.player.bestChain);
 }

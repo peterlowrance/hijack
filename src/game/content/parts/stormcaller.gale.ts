@@ -16,7 +16,7 @@ const KICK = 720;
 export default part({
   boss: 'stormcaller', slot: 'arm',
   name: 'Gale Cannon',
-  text: 'Every titan you steal can blast wind {range} metres ahead. It hurls soldiers away and blows rockets back where you aim. Fire at the ground to throw your titan into the air.',
+  text: 'Every titan you hack can blast wind {range} metres ahead. It hurls soldiers away and blows rockets back where you aim. Fire at the ground to throw your titan into the air.',
   values: { range: per(24, 5, 44), damage: per(25, 10), returned: per(80, 30) },
   weapon: {
     trigger: 'auto', rate: 0.5, damage: 25, proc: 1,

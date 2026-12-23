@@ -6,7 +6,7 @@ import { h, live, play, type Live } from '../dom';
 import { icon } from '../icons';
 import { keyCap } from '../keycap';
 import { CREW, ELEMENT, type CrewId, type Face } from '../look';
-import { GLASS, OPEN, toScreen, type Spot, type ViewMatrix } from './marks';
+import { GLASS, hang, OPEN, type Room, type Spot, type ViewMatrix } from './marks';
 import type { Widget } from './pilot';
 
 export function promptWidget(): Widget {
@@ -63,6 +63,8 @@ export function subtitles() {
   };
 }
 
+/** Letters that still fit across the middle in the biggest print. */
+const LONG = 17;
 /** One big line across the screen: a cleared arena, a boss that is down. A new place is named in the corner, so that you can see it. */
 export function shouts() {
   const big = h('strong.shout-big'), small = h('span.shout-small'), el = h('div.shout.off', h('div.shout-in', big, small));
@@ -72,6 +74,8 @@ export function shouts() {
     shout(title: string, line = '', seconds = 2.4, corner = false): void {
       clearTimeout(timer);
       el.classList.toggle('corner', corner);
+      // A whole sentence is printed smaller and higher up: the fight goes on behind it.
+      el.classList.toggle('long', title.length > LONG);
       big.textContent = title;
       small.textContent = line;
       small.classList.toggle('off', !line);
@@ -90,46 +94,48 @@ export interface Sign {
   /** Small word above the title, such as "Elite titan". */
   tag: string | null;
 }
+/** How near the middle of the view a sign has to be to open, in shares of the screen, how far off it may drift before it shuts, and how much nearer another has to be to take over. */
+const READ = { open: 0.17, shut: 0.24, over: 0.05 };
+/** Two signs closer than this would print their names over each other. */
+const APART = 0.19;
+/** Room for a sign: its text hangs below it, and has to end above the prompt. */
+const HANGS: Room = { ...OPEN, bottom: 0.4 }, HANGS_IN_TITAN: Room = { ...GLASS, bottom: 0.36 };
+
+/**
+ * Signs in the world: a symbol and a name, and for the one you look at the rest of it, right underneath.
+ * Nothing you are reading moves, changes or goes away while you keep looking at it.
+ */
 export function signs() {
-  const field = h('div.signs'), text = live(h('p')), tag = live(h('em')), title = live(h('strong'));
-  const board = live(h('div.sign-board.slab.cut-a', h('div', tag.el, title.el), text.el));
-  const el = h('div.signs', field, board.el);
-  let list: readonly Sign[] = [], made: { root: Live; sign: Sign }[] = [];
-  const spot: Spot = { x: 0, y: 0, edge: false, angle: 0 }, where: Spot[] = [];
-  board.show(false);
+  const el = h('div.signs');
+  let list: readonly Sign[] = [], made: { root: Live; at: Vec; spot: Spot }[] = [], reading = -1;
   return {
     el,
     /** The full set each time; pass an empty list to take them all down. */
     set(next: readonly Sign[]): void {
       if (next.length === list.length && next.every((s, i) => s.id === list[i].id)) return;
       list = next;
-      made = next.map((sign) => {
-        const root = live(h('div.sign', h('span.sign-icon', ...sign.face.icons.map((i) => icon(i))), h('strong.sign-name', sign.title)));
-        root.el.style.setProperty('--tint', sign.face.colours[0]);
-        return { root, sign };
+      reading = -1;
+      made = next.map(({ at, face, title, text, tag }) => {
+        const root = live(h('div.sign', h('span.sign-icon', ...face.icons.map((i) => icon(i))),
+          h('div.sign-card', h('strong', title), h('div.sign-more', tag && h('em', tag), h('p', text)))));
+        root.el.style.setProperty('--tint', face.colours[0]);
+        return { root, at, spot: { x: 0, y: 0, edge: false, angle: 0 } };
       });
-      field.replaceChildren(...made.map((m) => m.root.el));
+      el.replaceChildren(...made.map((m) => m.root.el));
     },
-    /** Returns whether one of them is being read out. */
-    place(view: ViewMatrix, aspect: number, inTitan: boolean): boolean {
-      // Whichever is nearest the middle of the view, left to right, gets read out.
-      let best = -1, near = 0.2;
-      made.forEach((m, i) => {
-        const s = (where[i] ??= { ...spot });
-        toScreen(view, m.sign.at, aspect, s, inTitan ? GLASS : OPEN);
-        const off = Math.abs(s.x - 0.5);
-        // Standing at a door its sign is overhead, off the top of the screen, and still the one you mean.
-        if ((!s.edge || Math.abs(s.angle) < 0.7) && off < near) { near = off; best = i; }
+    place(view: ViewMatrix, inTitan: boolean): void {
+      const off = (i: number): number => (made[i].spot.edge ? Infinity : Math.abs(made[i].spot.x - 0.5));
+      let best = -1;
+      for (let i = 0; i < made.length; i++) {
+        hang(view, made[i].at, made[i].spot, inTitan ? HANGS_IN_TITAN : HANGS);
+        if (off(i) < (best < 0 ? READ.open : off(best))) best = i;
+      }
+      if (reading >= 0 && off(reading) < READ.shut && (best < 0 || off(best) > off(reading) - READ.over)) best = reading;
+      reading = best;
+      made.forEach(({ root, spot }, i) => {
+        const hidden = spot.edge || (best >= 0 && i !== best && Math.abs(spot.x - made[best].spot.x) < APART);
+        root.at(spot.x, spot.y).flag('small', hidden).flag('near', i === best);
       });
-      made.forEach((m, i) => m.root.at(where[i].x, where[i].y).flag('edge', where[i].edge).flag('near', i === best));
-      const read = made[best]?.sign;
-      board.show(!!read);
-      if (!read) return false;
-      board.set('--tint', read.face.colours[0]);
-      tag.show(!!read.tag).text(read.tag ?? '');
-      title.text(read.title);
-      text.text(read.text);
-      return true;
     },
   };
 }

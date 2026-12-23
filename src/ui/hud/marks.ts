@@ -16,6 +16,11 @@ export const UNDER_BOSS: Room = { ...OPEN, top: 0.24 }, UNDER_ORDER: Room = { ..
 /** In a titan: only the glass. The crew's words and what is ready stand left and right of it, the fight's news above. */
 export const GLASS: Room = { left: 0.25, right: 0.76, top: 0.2, bottom: 0.6 };
 
+/** For the big LOOK arrow: under what is shouted, over the prompt. */
+export const LOOKS: Room = { left: 0.13, right: 0.87, top: 0.44, bottom: 0.53 }, LOOKS_IN_TITAN: Room = { left: 0.31, right: 0.7, top: 0.36, bottom: 0.54 };
+/** What lies in here is in view, and how far the arrow keeps from it. */
+const VIEW: Room = { left: 0.08, right: 0.92, top: 0.05, bottom: 0.92 }, HANGS = 0.14;
+
 /** Puts a world point on the screen, or on the edge nearest to it when it is out of view. */
 export function toScreen(m: ViewMatrix, at: Vec, aspect: number, out: Spot, room: Room = OPEN): Spot {
   const { x, y, z } = at, { left, right, top, bottom } = room;
@@ -36,6 +41,42 @@ export function toScreen(m: ViewMatrix, at: Vec, aspect: number, out: Spot, room
   out.x = (left + right) / 2 + dx * ((right - left) / 2);
   out.y = (top + bottom) / 2 - dy * ((bottom - top) / 2);
   out.angle = Math.atan2(dx, dy);
+  return out;
+}
+
+/**
+ * One big arrow to a place. Out of view it says which way to turn: left or right, unless the place is straight above or below what you see,
+ * because an arrow at the bottom would only make people look at their feet. In view, `edge` is false and it stands right over the place, or under it if there is no room.
+ */
+export function pointAt(m: ViewMatrix, at: Vec, aspect: number, out: Spot, room: Room): Spot {
+  const side = out.edge ? Math.sign(out.angle) : 0;
+  toScreen(m, at, aspect, out, VIEW);
+  const { left, right, top, bottom } = room, keep = (n: number, low: number, high: number): number => Math.min(high, Math.max(low, n));
+  const x = m[0] * at.x + m[4] * at.y + m[8] * at.z + m[12], y = m[1] * at.x + m[5] * at.y + m[9] * at.z + m[13], w = m[3] * at.x + m[7] * at.y + m[11] * at.z + m[15];
+  if (w > 0 && Math.abs(x) < w) {
+    const sx = x / w / 2 + 0.5, sy = 0.5 - y / w / 2, down = sy - HANGS >= top;
+    out.x = keep(sx, left, right); out.y = keep(sy + (down ? -HANGS : HANGS), top, bottom); out.angle = down ? Math.PI : 0;
+    return out;
+  }
+  out.edge = true;
+  // Overhead, whichever way you face.
+  if (y > Math.abs(w) && y > Math.abs(x)) { out.x = (left + right) / 2; out.y = top; out.angle = 0; return out; }
+  // Right behind you either way is as good, so it stays with the one it began with.
+  const turn = w < 0 && side && Math.abs(x) < -w * 0.6 ? side : x >= 0 ? 1 : -1;
+  out.x = turn > 0 ? right : left; out.y = (top + bottom) / 2;
+  out.angle = (turn * Math.PI) / 2;
+  return out;
+}
+
+/** Where something hangs that has to be read: a sign over a door. Unlike a marker it never jumps. It stops at the rim it leaves by,
+ *  so a sign overhead stays at the top of the view, and slides along the side it is on once you turn away. `edge`: off to a side. */
+export function hang(m: ViewMatrix, at: Vec, out: Spot, { left, right, top, bottom }: Room = OPEN): Spot {
+  const { x, y, z } = at, w = m[3] * x + m[7] * y + m[11] * z + m[15], sx = m[0] * x + m[4] * y + m[8] * z + m[12], sy = m[1] * x + m[5] * y + m[9] * z + m[13];
+  // Beyond the sides everything runs off to infinity and comes back mirrored. Measured by how far aside it is, it does neither.
+  const by = Math.max(w, Math.abs(sx), 0.01), px = sx / by / 2 + 0.5, py = 0.5 - sy / by / 2;
+  out.x = Math.min(right, Math.max(left, px)); out.y = Math.min(bottom, Math.max(top, py));
+  out.edge = px < left || px > right;
+  out.angle = 0;
   return out;
 }
 

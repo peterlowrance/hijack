@@ -8,7 +8,7 @@ import type { HudData, Look } from './data';
 import { callouts, type Call } from './callout';
 import { entranceWidget } from './entrance';
 import { doomWidget, readyWidget } from './cockpit';
-import { bossWidget, chainWidget, crosshair, hurtWidget, markerWidget, meterWidget } from './fight';
+import { bossWidget, chainWidget, crosshair, hurtWidget, lookWidget, markerWidget, meterWidget } from './fight';
 import { gunWidget, healthWidget, movesWidget, type Widget } from './pilot';
 import { goalWidget, roomWidget, titanWidget } from './titans';
 import { promptWidget, shouts, signs, subtitles, type CrewLine, type Sign } from './talk';
@@ -20,12 +20,12 @@ export interface Hud {
   say(line: CrewLine): void;
   hush(): void;
   shout(title: string, line?: string, seconds?: number, corner?: boolean): void;
-  /** What the player just pulled off, smallest first, and health won from glory kills. */
+  /** What the player just pulled off, smallest first, and health won or picked up. */
   cheer(calls: readonly Call[], gifts: readonly { at: Vec; amount: number }[], look: Pick<Look, 'view' | 'aspect'>): void;
   /** Signs over doors or boss parts. Pass the full set, or an empty list. */
   signs(list: readonly Sign[]): void;
-  /** Hide it behind menus. */
-  show(on: boolean): void;
+  /** Hide it behind menus. `words` leaves the subtitles, over a menu where the crew goes on talking. */
+  show(on: boolean, words?: boolean): void;
   settings(s: Settings): void;
   remove(): void;
 }
@@ -35,7 +35,7 @@ export function createHud(parent: HTMLElement, settings: Settings): Hud {
   let set = settings;
   const sub = subtitles(), loud = shouts(), cheers = callouts(), hung = signs();
   const widgets: Widget[] = [
-    hurtWidget(), titanWidget(), markerWidget(), crosshair(), healthWidget(), movesWidget(), gunWidget(), readyWidget(),
+    hurtWidget(), titanWidget(), markerWidget(), lookWidget(), crosshair(), healthWidget(), movesWidget(), gunWidget(), readyWidget(),
     chainWidget(), meterWidget(), bossWidget(), entranceWidget(), doomWidget(), goalWidget(), roomWidget(), promptWidget(),
   ];
   const el = h('div.hud', hung.el, ...widgets.map((w) => w.el), cheers.el, loud.el, sub.el), root = live(el);
@@ -47,7 +47,7 @@ export function createHud(parent: HTMLElement, settings: Settings): Hud {
     update(d, look) {
       for (const w of widgets) w.update(d, set.keys);
       root.flag('in-titan', d.place === 'titan').flag('has-boss', !!d.boss).flag('busy', !!d.titan && (d.titan.pad || d.titan.doom !== null)).flag('doomed', !!d.titan && d.titan.doom !== null);
-      root.flag('reading', hung.place(look.view, look.aspect, d.place === 'titan'));
+      hung.place(look.view, d.place === 'titan');
     },
     say: (line) => { if (set.subtitles) sub.say(line); },
     hush: sub.hush,
@@ -57,7 +57,10 @@ export function createHud(parent: HTMLElement, settings: Settings): Hud {
       cheers.gifts(gifts, look.view, look.aspect);
     },
     signs: hung.set,
-    show: (on) => { root.show(on); },
+    show(on, words = false) {
+      root.show(on || words).flag('words', !on && words);
+      if (!on) root.flag('in-titan', false);
+    },
     settings(s) { set = s; apply(); },
     remove: () => el.remove(),
   };

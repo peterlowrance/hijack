@@ -3,12 +3,13 @@
 import { newWeapon } from '../core/firing';
 import { Content } from '../core/registry';
 import type { Actor, EnemyDef, HitVolume } from '../core/types';
+import { set } from '../core/vec';
 import type { World } from '../core/world';
 import { hordeOf, type Horde } from './horde';
-import { Mind, show } from './mind';
+import { light, Mind, show } from './mind';
 
-/** How close the player's titan may come before each of them runs, in metres. Climbers and drones never do. */
-const NERVE: Record<string, number> = { grunt: 13, shield: 8, rocket: 7, sniper: 10, engineer: 9 };
+/** How close the player's titan may come before each of them runs, in metres. Climbers and drones never do, and a jetpack has its own way out. */
+const NERVE: Record<string, number> = { grunt: 13, shield: 8, rocket: 7, sniper: 10, engineer: 9, harpooner: 7 };
 /** A stomp frightens people this much further away. */
 const STOMP_FRIGHT = 7;
 /** Seconds of courage after a panic, so soldiers near a titan still fight it. */
@@ -28,12 +29,19 @@ export function defOf(a: Actor): EnemyDef | null {
 }
 
 type State = (b: Mind) => string | void;
+/** Seconds from a pod's landing until whoever came in it is out. The doors go a little before: see render/pods.ts. */
+const POD_OPENS = 0.5;
 /** States everyone has. A brain may bring its own version. */
 const SHARED: Record<string, State> = {
   hit(b) { if (b.time > 0.35) return b.def.start; },
   thrown(b) {
     b.show('thrown');
     if (b.body.grounded && b.time > 0.15 && Math.hypot(b.body.vel.x, b.body.vel.z) < 2) return 'getup';
+  },
+  /** In a drop pod until its doors are open. */
+  landed(b) {
+    b.show('kneel');
+    if (b.time > POD_OPENS) return b.def.start;
   },
   getup(b) {
     b.show('hit', 0.5);
@@ -76,6 +84,7 @@ export function interrupt(w: World, a: Actor, state: string): void {
   rig.errorYaw = rig.errorPitch = 0;
   rig.warnUntil = 0; rig.routeLength = 0;
   a.intent.fire = a.intent.dash = false;
+  if (state === 'thrown') light(w, a, false);
   enter(w, a, state);
 }
 
@@ -100,7 +109,8 @@ export function think(w: World): void {
 function stand(w: World, a: Actor): void {
   const { intent, troop: rig } = a, def = defOf(a);
   intent.moveX = intent.moveZ = 0;
-  if (rig.token || intent.fire || rig.charge) interrupt(w, a, def.start);
+  if (rig.token || intent.fire || rig.charge || (rig.jet.lit && rig.state !== def.start)) interrupt(w, a, def.start);
+  if (rig.jet.lit) { set(rig.jet.to, rig.jet.land); rig.jet.to.y -= 0.8; if (a.grounded) light(w, a, false); }
   rig.clingTo = null;
   show(w, a, 'idle');
 }
@@ -127,6 +137,7 @@ function decide(w: World, horde: Horde, mind: Mind, a: Actor): void {
   if (a.status.has('frozen') || a.tow) {
     if (rig.state !== 'hit') interrupt(w, a, 'hit');
     rig.clingTo = null;
+    light(w, a, false);
     rig.since = w.tick;                                // it shakes itself off once it is free
     show(w, a, a.tow ? 'thrown' : 'hit');
     return;

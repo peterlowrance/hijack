@@ -72,7 +72,9 @@ export function gunWidget(): Widget {
         .amount('--v', loading ? g.reload : g.charge > 0 ? g.charge : g.mag ? g.ammo / g.mag : 1);
       spareRow.show(!!d.spare);
       if (d.spare) spare.text(d.spare);
-      if (swap !== keys.swap) { swap = keys.swap; spareKey.replaceChildren(keyCap(swap)); }
+      // The key that brings out the other one.
+      const key = d.spareSlot ? keys.gun2 : keys.gun1;
+      if (swap !== key) { swap = key; spareKey.replaceChildren(keyCap(swap)); }
       if (id !== g.id) { if (id) play(el, [{ transform: 'translateX(3rem)' }, { transform: 'none' }], 200); id = g.id; }
     },
   };

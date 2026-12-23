@@ -1,7 +1,9 @@
 // A walking wall. Nothing gets through the front, but it turns slowly and has
-// to drop the shield to swing it: get behind it, or stomp it. Anything that
-// interrupts it, from a flinch to a freeze, lowers the shield as well.
+// to drop the shield to swing it: get behind it, stomp it, or keep shooting the
+// shield until it is knocked aside (core/guard.ts). Anything that interrupts
+// it, from a flinch to a freeze, lowers the shield as well.
 import { enemy, volume } from '../../core/define';
+import { guardDown } from '../../core/guard';
 import { norm, scale, sub } from '../../core/vec';
 import type { Mind } from '../../enemies/mind';
 
@@ -12,9 +14,11 @@ const SPEED = 38, REACH = 2.6;
 const TURN = 1.5;
 
 const guard = (b: Mind, up: boolean): void => { b.body.volumes = up ? RAISED : BODY; };
+/** Shot aside, so there is nothing to raise yet. */
+const down = (b: Mind): boolean => guardDown(b.w, b.body);
 
 export default enemy({
-  name: 'Shield Trooper', kind: 'trooper', hp: 60, speed: 4, cost: 2, from: 'shipyard',
+  name: 'Shield Trooper', kind: 'trooper', hp: 60, speed: 4, cost: 2, from: 'anywhere',
   volumes: RAISED,
   weapon: {
     trigger: 'auto', rate: 3, damage: 6, proc: 1,
@@ -30,11 +34,13 @@ export default enemy({
   start: 'advance',
   brain: {
     advance(b: Mind) {
+      if (down(b)) return 'open';
       guard(b, true);
       b.walk();
       if (b.seesTarget && b.range < 18) return 'guard';
     },
     guard(b: Mind) {
+      if (down(b)) return 'open';
       guard(b, true);
       if (b.lostFor > 1) return 'advance';
       b.face(TURN);
@@ -44,6 +50,7 @@ export default enemy({
       else if (b.range > 5 && b.time > 1 && b.mayAttack('gun', 2)) { b.wobble(0.03, 0.8); return 'aim'; }
     },
     aim(b: Mind) {
+      if (down(b)) return 'open';
       guard(b, true);
       b.sight(SPEED, b.rig.lead);
       b.track(TURN);
@@ -62,6 +69,7 @@ export default enemy({
     },
     /** Draws the shield back. */
     windup(b: Mind) {
+      if (down(b)) return 'open';
       guard(b, true);
       b.face(TURN * 2);
       b.show('aim');
@@ -74,11 +82,18 @@ export default enemy({
       if (b.gap() < 1.4) { b.intent.fire = true; b.done(); return 'open'; }
       if (b.time > 0.28) { b.done(); return 'open'; }
     },
+    /** Lands on his knees if it was his shield that threw him. */
+    getup(b: Mind) {
+      if (down(b)) return 'open';
+      b.show('hit', 0.45);
+      if (b.time > 0.45) return 'advance';
+    },
     /** Off balance with the shield down. This is the moment to shoot it from the front. */
     open(b: Mind) {
       guard(b, false);
-      b.show('reload', 1.1);
-      if (b.time > 1.1) return 'guard';
+      // Shot aside, he is on his knees for as long as it is down. After a swing he only takes a moment to lift it again.
+      if (down(b)) b.show('kneel'); else b.show('reload', 1.1);
+      if (b.time > 1.1 && !down(b)) return 'guard';
     },
   },
 });

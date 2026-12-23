@@ -6,6 +6,8 @@ import { containers, doors, EAST, slope, spawns } from '../../director/build';
 
 /** The canyon as [from x, to x, north edge, south edge]. Everything outside it is rock, nine metres up. */
 const BENDS = [[-70, -34, -10, 9], [-34, -2, -25, -1], [-2, 30, -10, 13], [30, 70, 1, 24]];
+/** The corner of the second bend is a block of its own: see changes/graveyard.canyon.ts. */
+export const CORNER = { x: -11, z: 11, w: 18, d: 24 };
 
 export default arena({
   biome: 'graveyard', name: 'Scrap Canyon', size: vec(140, 48, 100),
@@ -14,8 +16,12 @@ export default arena({
     for (const [from, to, north, south] of BENDS) {
       const x = (from + to) / 2, w = to - from;
       b.block(vec(x, 0, (north - 50) / 2), vec(w, 9, north + 50), 'mesa');
+      if (from === -34) continue;
       b.block(vec(x, 0, (south + 50) / 2), vec(w, 9, 50 - south), 'mesa');
     }
+    b.block(vec(-27, 0, 24.5), vec(14, 9, 51), 'mesa');
+    b.block(vec(CORNER.x, 0, 36.5), vec(CORNER.w, 9, 27), 'mesa');
+    b.block(vec(CORNER.x, 0, CORNER.z), vec(CORNER.w, 9, CORNER.d), 'mesa');
     // A titan can climb out on either side.
     slope(b, vec(-32, 0, -21), vec(-2, 9, -21), 7.5, 1);
     slope(b, vec(61, 0, 20), vec(30, 9, 20), 7.5, 1);

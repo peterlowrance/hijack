@@ -66,5 +66,5 @@ export default titan({
     },
   },
   ai: { prefer: [35, 70], burst: 1.35, rest: 1.4 },
-  unlock: { how: 'Steal two titans in a row without touching the ground.', when: (career) => career.bestChain >= 2 },
+  unlock: { how: 'Hack two titans in a row without touching the ground.', when: (career) => career.bestChain >= 2 },
 });

@@ -9,7 +9,7 @@ const WIDE = 0.6;
 export default part({
   boss: 'distiller', slot: 'arm',
   name: 'Pressure Valve',
-  text: 'Every titan you steal can blast scalding steam {range} metres ahead, hurling soldiers away. While it blows, bullets bounce off you and rockets fly back where you aim.',
+  text: 'Every titan you hack can blast scalding steam {range} metres ahead, hurling soldiers away. While it blows, bullets bounce off you and rockets fly back where you aim.',
   values: { range: per(17, 3, 29), damage: per(14, 6), returned: per(60, 30) },
   weapon: {
     trigger: 'auto', rate: 0.33, damage: 14, proc: 0.5,

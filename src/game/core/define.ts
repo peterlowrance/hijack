@@ -2,7 +2,7 @@
 // these. Ids come from the file name, so there is none to type.
 import type { Action, Element } from './vocab';
 import type {
-  ArenaDef, BossDef, EnemyDef, GunDef, HitVolume, PartDef, Scale, TitanDef, UpgradeDef, Values,
+  ArenaDef, BossDef, ChangeDef, EnemyDef, GunDef, HitVolume, PartDef, Scale, SprintDef, TitanDef, UpgradeDef, Values,
 } from './types';
 
 type Card<V extends Values, S> = Omit<UpgradeDef<V, S>, 'id' | 'kind' | 'action' | 'elements'>;
@@ -30,6 +30,8 @@ export const gun = (d: NoId<GunDef>): GunDef => named<GunDef>(d);
 export const enemy = (d: NoId<EnemyDef>): EnemyDef => named<EnemyDef>(d);
 export const boss = (d: NoId<BossDef>): BossDef => named<BossDef>(d);
 export const arena = (d: NoId<ArenaDef>): ArenaDef => named<ArenaDef>(d);
+export const change = (d: NoId<ChangeDef>): ChangeDef => named<ChangeDef>(d);
+export const sprint = (d: NoId<SprintDef>): SprintDef => named<SprintDef>(d);
 
 /** An upright capsule target from `low` to `high` metres, optionally off centre. */
 export const volume = (

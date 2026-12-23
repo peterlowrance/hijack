@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Road Runner',
-  text: 'Keep moving faster than {speed} metres a second, by sliding or dashing, and touching the ground does not end your steal chain.',
+  text: 'Keep moving faster than {speed} metres a second, by sliding or dashing, and touching the ground does not end your hack chain.',
   values: { speed: per(12.5, -1, 10.5) },
   change: {
     touch(c, touch) {

@@ -9,14 +9,15 @@ import type { Actor } from '../game/core/types';
 import { add, forward, scale, vec, yawOf, type Vec } from '../game/core/vec';
 import { Verbs } from '../game/core/verbs';
 import { BOTS, type BotKind } from '../game/bot';
-import { BOSSES, ELEMENTS, type BossId, type EnemyId } from '../game/core/vocab';
+import { BIOMES, BOSSES, ELEMENTS, type BiomeId, type BossId, type EnemyId } from '../game/core/vocab';
 import { hasRoom, spawn, type World } from '../game/core/world';
+import { changeNow } from '../game/director';
 import { setMode } from '../game/player/mode';
-import { biomeOf } from '../game/run/rooms';
+import { PER_BIOME } from '../game/run/rooms';
 import type { Session, Start } from '../game/run/session';
 import type { RunState } from '../game/run/state';
 
-export const SCENARIOS = ['title', 'first', 'arena', 'titan', 'cockpit', 'boss', 'clear', 'stress'] as const;
+export const SCENARIOS = ['title', 'first', 'arena', 'titan', 'cockpit', 'sprint', 'boss', 'clear', 'stress'] as const;
 export type ScenarioId = (typeof SCENARIOS)[number];
 export const isScenario = (id: string | null): id is ScenarioId => (SCENARIOS as readonly string[]).includes(id);
 
@@ -27,21 +28,31 @@ export const isScenario = (id: string | null): id is ScenarioId => (SCENARIOS as
  *   seed      number
  *   arena     arena id, e.g. shipyard.drydock
  *   room      0 to 15. 3, 7, 11 and 15 are the bosses
+ *   order     the places in this order: skycity,shipyard,refinery. The Graveyard is always last
+ *   change    1: every arena changes before its last wave. now: this one does, three seconds into the fight
+ *   sprint    sprint id, for scenario=sprint. Leave out for the first there is
  *   titan     titan id, for titan and cockpit
  *   boss      boss id, optionally with its parts: icebreaker:icebreaker.harpoon,icebreaker.encore
  *   gun       up to two weapon ids, with commas
  *   give      upgrades and levels: gun.shock:3,steal.fire
  *   bot       novice, average, expert, foot, titan or idle plays by itself, run after run
  */
-export interface Ask { scenario: ScenarioId | null; seed: number | null; arena: string | null; room: number | null; titan: string | null; boss: string | null; gun: string | null; give: string | null; bot: BotKind | null }
+export interface Ask { scenario: ScenarioId | null; seed: number | null; arena: string | null; sprint: string | null; order: BiomeId[] | null; room: number | null; titan: string | null; boss: string | null; gun: string | null; give: string | null; bot: BotKind | null; change: 'always' | 'now' | null }
 export function readAsk(query: string): Ask {
   const q = new URLSearchParams(query), number = (k: string) => (q.has(k) && Number.isFinite(Number(q.get(k))) ? Math.trunc(Number(q.get(k))) : null);
   const scenario = q.get('scenario'), bot = q.get('bot') as BotKind;
   return {
     scenario: isScenario(scenario) ? scenario : null, seed: number('seed'), room: number('room'),
-    arena: q.get('arena'), titan: q.get('titan'), boss: q.get('boss'), gun: q.get('gun'), give: q.get('give'),
-    bot: BOTS.includes(bot) ? bot : null,
+    arena: q.get('arena'), sprint: q.get('sprint'), order: orderOf(q.get('order')), titan: q.get('titan'), boss: q.get('boss'), gun: q.get('gun'), give: q.get('give'),
+    bot: BOTS.includes(bot) ? bot : null, change: q.get('change') === 'now' ? 'now' : q.has('change') ? 'always' : null,
   };
+}
+
+/** Whoever is left out comes after those that are named. */
+function orderOf(text: string | null): BiomeId[] | null {
+  if (!text) return null;
+  const last = BIOMES[BIOMES.length - 1], named = text.split(',').filter((b): b is BiomeId => (BIOMES as readonly string[]).includes(b) && b !== last);
+  return [...new Set([...named, ...BIOMES])].sort((a, b) => Number(a === last) - Number(b === last));
 }
 
 /** Opened to look at something, not to play: the save is neither read nor written. */
@@ -49,23 +60,32 @@ export const isShow = (ask: Ask): boolean => ask.scenario !== null || ask.bot !=
 
 /** How a run has to begin for this situation. Ids that do not exist throw an error that says so. */
 export function startOf(ask: Ask, seed: number): Start {
-  const from: Partial<RunState> = {};
+  const from: Partial<RunState> = {}, order = ask.order ?? [...BIOMES], roomIn = (b: BiomeId, n: number): number => order.indexOf(b) * PER_BIOME + n;
+  if (ask.order || ask.arena || ask.scenario === 'sprint' || ask.scenario === 'boss') from.order = order;
   if (ask.room !== null) from.room = Math.max(0, Math.min(15, ask.room));
   if (ask.arena) {
     const def = Content.arenas.get(ask.arena);
     from.arena = def.id;
-    from.room ??= [0, 4, 8, 12].find((r) => biomeOf(r) === def.biome);
+    from.room ??= roomIn(def.biome, 0);
+  }
+  if (ask.scenario === 'sprint') {
+    const def = ask.sprint ? Content.sprints.get(ask.sprint) : Content.sprints.all[0];
+    from.sprint = def.id;
+    from.room = roomIn(def.biome, PER_BIOME - 1);
   }
   if (ask.scenario === 'boss') {
     const [id, parts] = (ask.boss ?? 'icebreaker').split(':'), at = Math.max(0, BOSSES.indexOf(id as BossId));
-    from.room = at * 4 + 3;
+    from.room = roomIn(BIOMES[at], PER_BIOME - 1);
     if (parts) from.reward = { kind: 'part', boss: BOSSES[at], parts: parts.split(',').map((p) => Content.parts.get(p).id) };
     if (parts) from.bossParts = { ...Object.fromEntries(BOSSES.map((b) => [b, []])), [BOSSES[at]]: parts.split(',') } as RunState['bossParts'];
   }
-  if (ask.gun) from.guns = ask.gun.split(',').slice(0, 2).map((g) => Content.weapons.get(g).id);
+  if (ask.gun) from.guns = ask.gun.split(',').slice(0, 2).map((g) => { const [id, mark = '1'] = g.split(':'); return { id: Content.weapons.get(id).id, mark: +mark || 1 }; });
   if (ask.give) from.upgrades = ask.give.split(',').map((u) => { const [id, level] = u.split(':'); return { id: Content.upgrades.get(id).id, level: Math.max(1, Number(level) || 1) }; });
-  return { seed, from, opening: ask.scenario === 'first' || (isShow(ask) || Object.keys(from).length ? false : undefined) };
+  return { seed, from, changes: ask.change !== null, opening: ask.scenario === 'first' || (isShow(ask) || ask.change || Object.keys(from).length ? false : undefined) };
 }
+
+/** Ticks into a fight at which `change=now` sets it off. */
+const SOON = 180;
 
 /** Changes a freshly entered room into the situation. Returns what has to happen every tick, if anything. */
 export function stage(ask: Ask, game: Session): ((w: World) => void) | null {
@@ -78,14 +98,14 @@ export function stage(ask: Ask, game: Session): ((w: World) => void) | null {
     if (t) { takeTitan(w, t); setMode(w, { k: 'titan', titan: t, code: null }); }
   } else if (ask.scenario === 'stress') return stress(w);
   else if (ask.scenario === 'clear') return (now) => { if (now.tick > 60 && game.phase === 'fight') win(now); };
-  return null;
+  return ask.change === 'now' ? (now) => { if (now.tick === SOON) changeNow(now); } : null;
 }
 
 /** Everyone falls over, and nobody else is coming. */
 function win(w: World): void {
   const f = w.fight;
   Object.assign(f, { wave: Math.max(0, f.waves.length - 1), purse: 0, owed: 0, eliteDue: false });
-  f.arrivals.length = f.pods.length = 0;
+  f.pods.length = 0;
   for (const a of [...w.actors]) if (a.alive && a.team === 'enemy') destroy(w, a, w.player.holder);
 }
 
@@ -116,7 +136,7 @@ function stress(w: World): (w: World) => void {
       spawn(w, { kind, def: id, team: 'enemy', at, hp: def?.hp ?? 30, volumes: def?.volumes, start: def?.start, yaw: i });
     }
   };
-  fill('trooper', ['grunt', 'shield', 'rocket', 'sniper', 'engineer'], 24);
+  fill('trooper', ['grunt', 'shield', 'rocket', 'sniper', 'engineer', 'harpooner', 'jetpack'], 24);
   fill('swarm', ['climber'], 20);
   fill('drone', ['drone'], 22);
   for (let i = 0; hasRoom(w, 'titan'); i++) titanAt(w, Content.titans.all[i % Content.titans.all.length].id, ring(i * 3 + 2, 18, 26), i);

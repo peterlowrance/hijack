@@ -11,6 +11,7 @@ export interface UnlocksData { items: readonly Lockable[]; onBack(): void }
 const GROUPS: { kind: Lockable['kind']; title: string; icon: IconName }[] = [
   { kind: 'titan', title: 'Titans', icon: 'titan' }, { kind: 'weapon', title: 'Weapons', icon: 'gun' },
   { kind: 'upgrade', title: 'Upgrades', icon: 'glue' }, { kind: 'boost', title: 'Extras to start with', icon: 'heal' },
+  { kind: 'route', title: 'Routes', icon: 'move' },
 ];
 const kindIcon = (k: Lockable['kind']): IconName => GROUPS.find((g) => g.kind === k).icon;
 

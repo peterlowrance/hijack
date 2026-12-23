@@ -206,7 +206,7 @@ describe('an arena', () => {
   it('keeps its fight in the world, where a replay is compared by it', () => {
     const w = createWorld({ seed: 1, arena: layoutArena(Content.arenas.all[0]) }), before = hashWorld(w);
     expect(w.fight).toBe(null);
-    const spec = { arena: w.arena.id, budget: 1, hull: 1, elite: false, titans: ['minigun'], boss: null };
+    const spec = { arena: w.arena.id, stage: 0, visited: ['graveyard'], budget: 1, hull: 1, elite: false, titans: ['minigun'], boss: null };
     expect(startFight(w, spec as never)).toBe(w.fight);
     const started = hashWorld(w);
     expect(started).not.toBe(before);

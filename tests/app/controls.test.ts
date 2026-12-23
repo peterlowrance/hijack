@@ -56,6 +56,14 @@ describe('keys', () => {
     expect(f.held).toBe(0);
   });
 
+  it('has a key for each gun', () => {
+    const c = hands();
+    c.press('Digit2');
+    expect(c.sample().pressed & Btn.gun2).toBeTruthy();
+    c.press('Digit1');
+    expect(c.sample().pressed & Btn.gun1).toBeTruthy();
+  });
+
   it('lets go of everything when a menu opens, so nobody runs on by themselves', () => {
     const c = hands();
     c.press('KeyW'); c.press('Mouse0'); c.release();

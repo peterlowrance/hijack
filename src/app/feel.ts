@@ -52,7 +52,7 @@ export interface Call {
 }
 export interface Feats {
   calls: Call[];
-  /** Health won from a glory kill: where the enemy fell, and how much. */
+  /** Health won from a glory kill or picked up: where, and how much. */
   gifts: { at: Vec; amount: number }[];
 }
 
@@ -70,7 +70,7 @@ const WAYS = {
   shatter: { word: 'Shattered', least: 2, gap: 1.2 },
   blast: { word: 'Blown up', least: 2, gap: 0.5 },
   titan: { word: 'Mowed down', least: 4, gap: 1 },
-  glory: { word: 'Glory kill', least: 1, gap: 4 },
+  glory: { word: 'Finished', least: 1, gap: 4 },
   gun: { word: 'Multi kill', least: 2, gap: 1.6 },
   wreck: { word: 'Titan destroyed', least: 1, gap: 2 },
 } satisfies Record<string, Way>;
@@ -114,6 +114,7 @@ export class FeatReader {
       // A chain only lives as long as you stay off the ground.
       else if (ev.t === 'mode' && ev.to === 'latched' && w.player.holder.chain > 0) calls.push({ id: 'catch', word: 'Mid-air catch', count: null, size: 3, rip: true });
       else if (ev.t === 'heal') { if (ev.source === 'glory') gifts.push({ at: w.player.glory?.target.pos ?? w.player.pilot.pos, amount: ev.amount }); }
+      else if (ev.t === 'pickup') gifts.push({ at: ev.at, amount: ev.amount });
       else if (ev.t === 'died' && ev.kind !== 'boss' && ev.kind !== 'pilot' && byMe(ev.by, w) && !this.mine.has(ev.target)) {
         const way = wayOf(ev), run = this.runs.get(way);
         if (run && w.tick - run.at <= WAYS[way].gap * 60) { run.count++; run.at = w.tick; } else this.runs.set(way, { count: 1, at: w.tick });

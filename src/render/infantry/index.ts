@@ -6,6 +6,8 @@ import { climber } from './models/climber';
 import { drone } from './models/drone';
 import { engineer } from './models/engineer';
 import { grunt } from './models/grunt';
+import { jetpack, NOZZLE } from './models/jetpack';
+import { harpooner } from './models/harpooner';
 import { Pen } from './models/pen';
 import { rocketTrooper } from './models/rocket';
 import { shieldTrooper } from './models/shield';
@@ -14,8 +16,8 @@ import type { PoseLibrary, PoseSet, SetId } from './poses';
 
 export { loadPoses, type PoseLibrary } from './poses';
 
-export type InfantryKind = 'grunt' | 'shield' | 'rocket' | 'sniper' | 'climber' | 'drone' | 'engineer';
-export type InfantryAction = 'idle' | 'run' | 'aim' | 'fire' | 'reload' | 'hit' | 'frozen' | 'thrown' | 'dead';
+export type InfantryKind = 'grunt' | 'shield' | 'rocket' | 'sniper' | 'climber' | 'drone' | 'engineer' | 'jetpack' | 'harpooner';
+export type InfantryAction = 'idle' | 'run' | 'aim' | 'fire' | 'reload' | 'hit' | 'frozen' | 'thrown' | 'dead' | 'kneel';
 export type InfantryStatus = 'shocked' | 'burning' | 'chilled' | 'pulled' | 'dazed';
 
 /** What one enemy is doing right now. Read at once and never kept, so callers may reuse one object. */
@@ -37,7 +39,9 @@ export interface InfantryInput {
   moveYaw?: number;
   /** Aim, radians, up is positive. */
   pitch?: number;
-  /** Surface the feet stand on, for climbers on a titan. Defaults to straight up. */
+  /** Off the ground: the legs hang instead of standing. */
+  aloft?: boolean;
+  /** Which way is up for it: off the hull for climbers on a titan, or leaning into a flight. Defaults to straight up. */
   up?: { x: number; y: number; z: number };
   status?: InfantryStatus | null;
   /** 0..1 white-out, or use hit(). */
@@ -70,6 +74,8 @@ const KINDS: Record<InfantryKind, KindDef> = {
   climber: { set: 'climber', draw: climber, group: 'climber' },
   drone: { set: 'drone', draw: drone, group: 'drone' },
   engineer: { set: 'rifle', draw: engineer, group: 'trooper' },
+  jetpack: { set: 'rifle', draw: jetpack, group: 'trooper' },
+  harpooner: { set: 'rocket', draw: harpooner, group: 'trooper' },
 };
 export const INFANTRY_KINDS = Object.keys(KINDS) as InfantryKind[];
 /** Buffers: most alive at once, and bodies kept after that. */
@@ -86,6 +92,8 @@ const FADE = 0.13;
 const MOVING = 0.3;
 /** How far past the line between two gaits the speed must go to change them, so nobody dithers on it. */
 const GAIT_HOLD = 1.07;
+/** One knee down: this far into falling on his face. And legs that hang in the air, one bent: this far into a stride, swinging a little. */
+const KNEEL = 0.36, HANG = 0.38, SWING = 0.03;
 const BODY_SECONDS = 9, SINK_SECONDS = 1.2;
 const UP = new THREE.Vector3(0, 1, 0);
 const ICE = new THREE.Color();
@@ -306,6 +314,15 @@ export class InfantryView {
     return true;
   }
 
+  /** Where the flame leaves a jetpack, on its left (1) or right (-1), alive or dead. False if it is not on screen. */
+  nozzle(id: number, side: 1 | -1, out: THREE.Vector3): boolean {
+    const t = this.byId.get(id) ?? this.bodies.trooper.find((b) => b.id === id);
+    if (!t) return false;
+    const { set } = KINDS[t.kind], [x, y, z] = this.poses.sets[set].joints.spine3;
+    bonePoint(this.poses, set, t, 'spine3', PITCH_PIVOT, out.set(x + NOZZLE[0] * side, y + NOZZLE[1], z + NOZZLE[2]));
+    return true;
+  }
+
   get counts(): { alive: number; bodies: number } {
     return { alive: this.byId.size, bodies: this.bodies.trooper.length + this.bodies.climber.length + this.bodies.drone.length };
   }
@@ -355,9 +372,11 @@ export class InfantryView {
       case 'fire': top = 'fire'; at = this.share(id, 'fire', i); fade = 0.05; break;
       case 'reload': top = 'reload'; at = this.share(id, 'reload', i); break;
       case 'hit': top = 'hit'; at = this.share(id, 'hit', i); fade = 0.04; break;
+      case 'kneel': low = top = 'deadFront'; lowAt = at = KNEEL * Math.min(1, i.actionTime * 4); fade = 0.12; break;
       case 'thrown': top = 'thrown'; at = own('thrown') * 1.6; fade = 0.1; break;
     }
-    if (top !== (gait ?? 'idle')) {
+    if (i.aloft) { low = 'jog'; lowAt = HANG + SWING * Math.sin(t.clock * 3); }
+    else if (top !== (gait ?? 'idle') && top !== 'deadFront') {
       // Standing still, the whole body plays it. On the move only the upper half does.
       if (!gait || top === 'thrown') {
         low = top === 'fire' || top === 'reload' ? 'aim' : top;

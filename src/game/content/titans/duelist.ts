@@ -58,7 +58,7 @@ export default titan({
     strike: finish,
   },
   ai: { prefer: [2, 6.5], burst: 1, rest: 0.7 },
-  unlock: { how: 'Steal 10 titans.', when: (career) => Object.values(career.stolen).reduce((sum, n) => sum + n, 0) >= 10 },
+  unlock: { how: 'Hack 10 titans.', when: (career) => Object.values(career.stolen).reduce((sum, n) => sum + n, 0) >= 10 },
 });
 
 /** Two crossing cuts in front, then a blade of air that keeps going. */

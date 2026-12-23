@@ -4,7 +4,9 @@ import type { Actor, Owned, WeaponDef, WeaponState } from './types';
 import { fireWeapon } from './use';
 import type { World } from './world';
 
-export const newWeapon = (id: string, ammo = 0): WeaponState => ({ id, ammo, heat: 0, charge: 0, readyAt: 0, reloadUntil: 0 });
+export const newWeapon = (id: string, ammo = 0, mark = 1): WeaponState => ({ id, mark, ammo, heat: 0, charge: 0, readyAt: 0, reloadUntil: 0 });
+/** What a gun of this mark does to its damage. */
+export const powerOf = (mark: number): number => 1 + (mark - 1) * TUNING.perMark;
 
 /**
  * Rate, ammo, heat, charge and reloading for one carried weapon. Call it every
@@ -31,7 +33,7 @@ export function stepWeapon(w: World, body: Actor, s: WeaponState, def: WeaponDef
   if (w.tick < s.readyAt) return;
   // Keeps the fraction, so 13 shots a second really is 13 and not 12.
   s.readyAt = (w.tick - s.readyAt < 1 ? s.readyAt : w.tick) + TICK_RATE / rate;
-  fireWeapon(w, body, s.id, def, { charge: def.trigger === 'charge' ? s.charge : 1, lastInMag: def.mag ? s.ammo === 1 : false, arm: o.arm });
+  fireWeapon(w, body, s.id, def, { charge: def.trigger === 'charge' ? s.charge : 1, lastInMag: def.mag ? s.ammo === 1 : false, arm: o.arm, power: powerOf(s.mark) });
   s.charge = 0;
   if (def.mag) s.ammo--;
   s.heat += def.heat ?? 0;

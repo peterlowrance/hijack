@@ -1,5 +1,5 @@
-// Renders the crew's lines (src/voice/lines.ts) into public/voice. Run from the repo root,
-// with the media server's address in MEDIA_SERVER (or node --env-file=private/media.env):
+// Renders everything the crew says (src/voice/lines.ts and talks.ts) into public/voice. Run from the repo root,
+// with the media server's address in MEDIA_SERVER, or several with commas between them (or node --env-file=private/media.env):
 //
 //   node scripts/assets/voice.mjs                    every line that has no clip with its present words
 //   node scripts/assets/voice.mjs --limit 6          only the first 6 lines of the list
@@ -7,8 +7,8 @@
 //   node scripts/assets/voice.mjs --recast redline   a new voice for one specialist, and drop all clips in the old one
 //
 // Stop it whenever you like and start it again: finished clips are kept, and a render
-// that was under way on the server is picked up instead of being ordered twice. One
-// job at a time, because the server is shared.
+// that was under way on a server is picked up instead of being ordered twice. One
+// job at a time on each server, because they are shared.
 //
 // How a voice stays the same: every clip gets the specialist's portrait and the same
 // short recording, public/voice/ref/<speaker>.mp3.
@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { homedir } from 'node:os';
 import { runnerImport } from 'vite';
 import { CAST, framePrompt, refsPrompt } from './voice-cast.mjs';
-import { compress, dataUri, download, ffmpeg, finish, lookUp, portrait, probe, Refused, speech, submit } from './voice-lib.mjs';
+import { compress, dataUri, download, ffmpeg, finish, lookUp, portrait, probe, Refused, SERVERS, speech, submit } from './voice-lib.mjs';
 import { likeness, listener } from './voice-listen.mjs';
 
 const OUT = 'public/voice', REF = `${OUT}/ref`, MANIFEST = `${OUT}/manifest.json`;
@@ -41,7 +41,8 @@ mkdirSync(REF, { recursive: true });
 mkdirSync(WORK, { recursive: true });
 lock();
 
-const { module: { LINES } } = await runnerImport(`${process.cwd()}/src/voice/lines.ts`, { configFile: false, logLevel: 'error' });
+const { module: { spoken } } = await runnerImport(`${process.cwd()}/src/voice/spoken.ts`, { configFile: false, logLevel: 'error' });
+const LINES = spoken();
 const manifest = read(MANIFEST, { clips: {} }), state = read(STATE, { jobs: {} });
 const ear = await listener();
 if (!ear) console.log('No speech recogniser on this machine: the words in the clips are UNCHECKED.');
@@ -64,19 +65,30 @@ async function renderAll() {
   const list = only ? LINES.filter((l) => only.includes(l.id)) : LINES.slice(0, Number(option('limit') ?? LINES.length));
   const todo = list.filter((l) => !done(l)), missing = [], doubtful = [], began = Date.now();
   console.log(`${list.length - todo.length} of ${list.length} clips are there, ${todo.length} to render.`);
-  let rendered = 0, unlucky = 0;
-  for (const line of todo) {
-    const best = await render(line).catch((e) => { console.log(`  ${line.id}: ${e.message}`); return null; });
-    if (!best) {
-      missing.push(line.id);
-      if (++unlucky >= 4) { console.log('Four lines in a row failed, so something is wrong with the server. Start again later.'); break; }
-      continue;
+  const waiting = [...todo];
+  /** The next line for a server. What is under way on another server is left to that one. */
+  const take = (server) => {
+    const i = waiting.findIndex((l) => (state.jobs[l.id]?.server ?? server) === server || !SERVERS.includes(state.jobs[l.id].server));
+    return i < 0 ? null : waiting.splice(i, 1)[0];
+  };
+  let rendered = 0;
+  await Promise.all(SERVERS.map((server) => work(server)));
+
+  async function work(server) {
+    let unlucky = 0;
+    for (let line = take(server); line; line = take(server)) {
+      const best = await render(server, line).catch((e) => { console.log(`  ${line.id}: ${e.message}`); return null; });
+      if (!best) {
+        missing.push(line.id);
+        if (++unlucky >= 4) { console.log(`Four lines in a row failed, so something is wrong with server ${SERVERS.indexOf(server) + 1}. Start again later.`); break; }
+        continue;
+      }
+      unlucky = 0;
+      keep(line, best);
+      if (best.problem) doubtful.push(`${line.id}: ${best.problem}`);
+      const left = (todo.length - ++rendered) * (Date.now() - began) / rendered / 60000;
+      console.log(`${line.id}  ${manifest.clips[line.id].seconds} s, ${Math.round(manifest.clips[line.id].bytes / 1024)} KB, ${best.report}  [${rendered}/${todo.length}, server ${SERVERS.indexOf(server) + 1}, about ${Math.ceil(left)} min left]`);
     }
-    unlucky = 0;
-    keep(line, best);
-    if (best.problem) doubtful.push(`${line.id}: ${best.problem}`);
-    const left = (todo.length - ++rendered) * (Date.now() - began) / rendered / 60000;
-    console.log(`${line.id}  ${manifest.clips[line.id].seconds} s, ${Math.round(manifest.clips[line.id].bytes / 1024)} KB, ${best.report}  [${rendered}/${todo.length}, about ${Math.ceil(left)} min left]`);
   }
   const clips = Object.values(manifest.clips), mb = clips.reduce((n, c) => n + c.bytes, 0) / 1e6;
   console.log(`\n${clips.length} of ${LINES.length} lines have a clip, ${mb.toFixed(1)} MB.`);
@@ -100,7 +112,7 @@ function forget(id) {
 function anySeed() { return randomInt(1, 2 ** 31 - 1); }
 
 /** Renders until a clip passes every check, or returns the best that is good enough to use. */
-async function render(line) {
+async function render(server, line) {
   const voice = `${REF}/${line.speaker}.mp3`;
   if (!existsSync(voice)) throw new Error(`${voice} is missing: --recast ${line.speaker}`);
   const low = await pitchOf(line.speaker), body = {
@@ -111,7 +123,7 @@ async function render(line) {
   let best = null, seed = under?.text === line.text ? under.seed : option('only') ? anySeed() : CAST[line.speaker].seed;
   for (let i = 0; i < TRIES; i++, seed = anySeed()) {
     const file = `${WORK}/${line.id}.${i}.mp4`;
-    await order(line.id, line.text, '/generate_video_from_refs', { ...body, seed }, file);
+    await order(server, line.id, line.text, '/generate_video_from_refs', { ...body, seed }, file);
     const take = await inspect(file, line.text, low);
     if (take.usable && (!best || take.score > best.score)) best = take;
     if (take.usable && !take.problem) break;
@@ -122,17 +134,17 @@ async function render(line) {
 function face(speaker) { return portrait(CAST[speaker].portrait, CAST[speaker].crop, `${WORK}/${speaker}.jpg`); }
 
 /** One finished file from the server. Remembers the job, so stopping in the middle costs nothing. */
-async function order(id, text, path, body, file) {
+async function order(server, id, text, path, body, file) {
   for (let i = 0; ; i++) {
     try {
       let known = state.jobs[id];
-      const again = known?.text === text && known.seed === body.seed;
-      if (!again) known = state.jobs[id] = { text, seed: body.seed, job: null };
+      const again = known?.server === server && known.text === text && known.seed === body.seed;
+      if (!again) known = state.jobs[id] = { server, text, seed: body.seed, job: null };
       // The server takes up to 30 s to name a new job. If we were stopped in that time, it is there without us knowing.
-      if (!known.job && again) known.job = await lookUp(body.prompt, body.seed);
-      if (!known.job) { write(STATE, state); known.job = await submit(path, body); }
+      if (!known.job && again) known.job = await lookUp(server, body.prompt, body.seed);
+      if (!known.job) { write(STATE, state); known.job = await submit(server, path, body); }
       write(STATE, state);
-      await download(await finish(known.job), file);
+      await download(await finish(server, known.job), file);
       return;
     } catch (e) {
       // Failed for good: order it afresh. Without a name it may still exist, so that is looked up first.
@@ -193,7 +205,7 @@ async function castAgain(speaker) {
   const c = CAST[speaker];
   if (!c) throw new Error(`nobody is called ${speaker}: ${Object.keys(CAST).join(', ')}`);
   const file = `${WORK}/ref-${speaker}.mp4`;
-  await order(`ref-${speaker}`, c.sample, '/generate_video', { ...FORMAT, prompt: framePrompt(speaker, c.sample), start_frame_image: face(speaker), seed: anySeed() }, file);
+  await order(SERVERS[0], `ref-${speaker}`, c.sample, '/generate_video', { ...FORMAT, prompt: framePrompt(speaker, c.sample), start_frame_image: face(speaker), seed: anySeed() }, file);
   delete state.jobs[`ref-${speaker}`];
   const take = await inspect(file, c.sample, null);
   if (!take.usable) throw new Error(`that did not work, run it again: ${take.problem}`);

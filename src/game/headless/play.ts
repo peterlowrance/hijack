@@ -11,18 +11,31 @@ import { NO_INPUT } from '../input';
 import { Rng } from '../random';
 import { MODES } from '../run/modes';
 import { fits, take } from '../run/offers';
-import { bossOf, isBossRoom, ROOMS } from '../run/rooms';
+import { sub, yawOf } from '../core/vec';
+import { BIOMES, type BiomeId } from '../core/vocab';
+import { bossOf, isBossRoom, PER_BIOME, ROOMS, stageOf } from '../run/rooms';
 import { newSave, type Save } from '../run/save';
 import { Session } from '../run/session';
 import { newCareer, type Career, type RunState } from '../run/state';
 
 export interface Job {
-  kind: 'run' | 'build';
+  kind: 'run' | 'build' | 'sprint' | 'fight';
   bot: BotKind; seed: number; mode: number;
   /** Everything unlocked, or a first-timer's shelf. */
   veteran: boolean;
   /** Leave out to be given whatever the seed says. */
   room?: number;
+  /** The places in this order, and not in the one the seed gives. */
+  order?: BiomeId[];
+  /** Straight from the third arena to the boss. */
+  noSprints?: boolean;
+  /** Which stretch, for kind 'sprint', and with a random build instead of none. */
+  sprint?: string;
+  builds?: boolean;
+  /** Which arena, for kind 'fight': one fight with the first gun and nothing else. */
+  arena?: string;
+  /** Every arena changes before its last wave. */
+  change?: boolean;
 }
 export interface Broken { what: string; room: number; tick: number; detail: string }
 export interface Report {
@@ -30,6 +43,8 @@ export interface Report {
   won: boolean; rooms: number; seconds: number;
   /** Time in each room, and what the fight alone took. */
   rows: { room: number; seconds: number; fight: number; hp: number }[];
+  /** The same for the stretches before bosses. */
+  sprints: { id: string; seconds: number; falls: number; hp: number; done: boolean }[];
   /** Share of the time in a titan. */
   seated: number;
   stolen: number; ults: number; kills: number; chain: number; rerolls: number;
@@ -44,7 +59,7 @@ export interface Report {
 }
 
 /** A fight that takes this long is stuck, whoever is playing. */
-const LONGEST_ROOM = 6 * 60, LONGEST_BOSS = 9 * 60, IDLE_LIMIT = 10 * 60;
+const LONGEST_SPRINT = 3 * 60, LONGEST_ROOM = 6 * 60, LONGEST_BOSS = 9 * 60, IDLE_LIMIT = 10 * 60;
 
 /** Someone who has opened everything. */
 export function veteranCareer(): Career {
@@ -63,25 +78,33 @@ function randomBuild(seed: number, career: Career): Partial<RunState> {
     const next = rng.pick(pool);
     if (next) take(run, next.id);
   }
-  const guns = rng.sample(Content.weapons.all, 2).map((g) => g.id);
+  const guns = rng.sample(Content.weapons.all, 2).map((g) => ({ id: g.id, mark: stageOf(room) + 1 }));
   return { room, upgrades: run.upgrades, guns, hand: 0 };
 }
 
 export function play(job: Job, clock: () => number = () => 0): Report {
-  const save: Save = { ...newSave(), career: job.veteran ? veteranCareer() : newCareer(), opened: MODES.length - 1 };
+  // The same first gun for both, or a career would be judged by it.
+  const save: Save = { ...newSave(), career: job.veteran ? veteranCareer() : newCareer(), gun: 'burst', opened: MODES.length - 1 };
   const game = new Session(save), bot = new Bot(job.bot, job.seed), keys = new Keyboard();
-  const from = job.kind === 'build' ? randomBuild(job.seed, save.career) : {};
+  const from: Partial<RunState> = job.kind === 'build' || job.builds ? randomBuild(job.seed, save.career) : {};
   if (job.room !== undefined) Object.assign(from, { room: job.room });
-  game.begin({ seed: job.seed, mode: job.mode, opening: false, from });
+  if (job.order) from.order = job.order;
+  if (job.kind === 'sprint') {
+    const def = job.sprint ? Content.sprints.get(job.sprint) : Content.sprints.all[0];
+    Object.assign(from, { sprint: def.id, order: [...BIOMES], room: BIOMES.indexOf(def.biome) * PER_BIOME + PER_BIOME - 1 });
+  }
+  if (job.arena) Object.assign(from, { arena: job.arena, order: [...BIOMES], room: job.room ?? BIOMES.indexOf(Content.arenas.get(job.arena).biome) * PER_BIOME + 1 });
+  game.begin({ seed: job.seed, mode: job.mode, opening: false, noSprints: job.noSprints, changes: job.change, from });
 
-  const watch = new Watch(game), rows: Report['rows'] = [];
+  const watch = new Watch(game), rows: Report['rows'] = [], sprints: Report['sprints'] = [];
   let events: readonly SimEvent[] = [], world: World | null = null, ticks = 0, seated = 0, spent = 0, worst = 0, peak = 0, muted = 0, ms = 0, hash = 0, stuck = false, lastRoom = 0;
   while (game.phase !== 'results' && !stuck) {
     if (game.world !== world) {
-      if (world) { peak = Math.max(peak, world.peak); muted += world.muted; hash = (Math.imul(hash, 31) + hashWorld(world)) >>> 0; if (job.kind === 'build') break; }
+      if (world) { peak = Math.max(peak, world.peak); muted += world.muted; hash = (Math.imul(hash, 31) + hashWorld(world)) >>> 0; if (job.kind !== 'run') break; }
       world = game.world;
       keys.yaw = world.player.pilot.yaw; keys.pitch = 0;
-      rows.push({ room: game.run.room, seconds: 0, fight: 0, hp: 0 });
+      if (world.sprint) sprints.push({ id: world.sprint.id, seconds: 0, falls: 0, hp: 0, done: false });
+      else rows.push({ room: game.run.room, seconds: 0, fight: 0, hp: 0 });
       lastRoom = game.run.room;
       spent = 0; events = [];
       watch.arrive(world);
@@ -97,24 +120,28 @@ export function play(job: Job, clock: () => number = () => 0): Report {
     if (ticks > TICK_RATE) worst = Math.max(worst, took);
     ticks++; spent++;
     if (world.player.pilot.seat) seated++;
-    const row = rows[rows.length - 1];
-    row.seconds = spent / TICK_RATE;
+    const run = world.sprint, row = run ? sprints[sprints.length - 1] : rows[rows.length - 1];
+    if (run) Object.assign(row, { falls: run.falls, done: run.doneAt !== null });
+    // The game turns the view to the way on after a fall.
+    if (run && events.some((e) => e.t === 'fell')) { keys.yaw = yawOf(sub(run.ways[run.reached + 1].at, world.player.pilot.pos)); keys.pitch = 0; }
+    row.seconds = (run?.doneAt ?? spent) / TICK_RATE;
     row.hp = world.player.pilot.hp;
-    if (game.world === world && (game.phase === 'fight' || (game.phase as string) === 'down')) row.fight = row.seconds;
+    if ('fight' in row && game.world === world && (game.phase === 'fight' || (game.phase as string) === 'down')) row.fight = row.seconds;
     watch.tick(world, events);
-    const limit = bot.kind === 'idle' ? IDLE_LIMIT : isBossRoom(lastRoom) ? LONGEST_BOSS : LONGEST_ROOM;
+    const limit = bot.kind === 'idle' ? IDLE_LIMIT : run ? LONGEST_SPRINT : isBossRoom(lastRoom) ? LONGEST_BOSS : LONGEST_ROOM;
     if (row.seconds > limit || watch.broken.length > 20) {
       stuck = true;
-      watch.say('stuck', `${game.phase} for ${Math.round(row.seconds)} s; left: ${left(world)}`);
+      const { body } = world.player.holder;
+      watch.say('stuck', `${game.phase} for ${Math.round(row.seconds)} s; left: ${left(world)}; ${body.def || 'pilot'} at ${[body.pos.x, body.pos.y, body.pos.z].map((n) => n.toFixed(1)).join(', ')}`);
     }
-    if (job.kind === 'build' && (game.phase === 'doors' || (game.phase as string) === 'cards')) break;
+    if ((job.kind === 'build' || job.kind === 'fight') && (game.phase === 'doors' || (game.phase as string) === 'cards')) break;
   }
   if (world) { peak = Math.max(peak, world.peak); muted += world.muted; hash = (Math.imul(hash, 31) + hashWorld(world)) >>> 0; }
   const { tally, run } = game, r = game.results;
   return {
-    job, won: job.kind === 'build' ? !stuck && !r : r?.won ?? false, rooms: run.cleared, seconds: ticks / TICK_RATE, rows, seated: seated / Math.max(1, ticks),
+    job, won: job.kind !== 'run' ? !stuck && !r : r?.won ?? false, rooms: run.cleared, seconds: ticks / TICK_RATE, rows, sprints, seated: seated / Math.max(1, ticks),
     stolen: Object.values(tally.stolen).reduce((a, b) => a + b, 0), ults: tally.ults, kills: tally.kills, chain: Math.max(run.bestChain, world?.player.bestChain ?? 0),
-    rerolls: run.rerolls, killedBy: r?.killedBy ?? null, endedIn: isBossRoom(lastRoom) ? `${bossOf(lastRoom)}` : run.arena,
+    rerolls: run.rerolls, killedBy: r?.killedBy ?? null, endedIn: isBossRoom(lastRoom) ? `${bossOf(run, lastRoom)}` : run.arena,
     dealt: tally.dealt, taken: tally.taken, hull: tally.hull, upgrades: run.upgrades, broken: watch.broken,
     tickMs: ms / Math.max(1, ticks), worstMs: worst, peak, muted, hash,
   };
@@ -154,7 +181,8 @@ class Watch {
     for (const a of w.actors) {
       const { pos: p, vel: v } = a;
       if (!Number.isFinite(p.x + p.y + p.z + v.x + v.y + v.z + a.hp + a.yaw + a.pitch + a.stagger)) this.say('not a number', `${a.def} #${a.id}`);
-      else if (a.alive && !a.seat && (p.y < this.low || p.y > this.high || Math.abs(p.x) > this.wide || Math.abs(p.z) > this.wide)) this.say('out of bounds', `${a.def} at ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)}`);
+      // A boss on its way in comes from outside.
+      else if (a.alive && !a.seat && !a.boss?.arrival && (p.y < this.low || p.y > this.high || Math.abs(p.x) > this.wide || Math.abs(p.z) > this.wide)) this.say('out of bounds', `${a.def} at ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)}`);
       if (a.hp > a.maxHp + 0.01) this.say('too much health', `${a.def} has ${a.hp} of ${a.maxHp}`);
       if (a.alive) count[a.kind]++;
     }

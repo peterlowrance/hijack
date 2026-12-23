@@ -16,7 +16,7 @@ const BUILD = [
 
 function play(biome: number, seed: number): { seconds: number; ripped: number } {
   const game = new Session(newSave()), bot = new Bot('average', seed), keys = new Keyboard(), room = biome * 4 + 3;
-  game.begin({ seed, from: { room, guns: ['nailgun', 'shotgun'], upgrades: BUILD[biome].map((id) => ({ id, level: 1 })) } });
+  game.begin({ seed, from: { room, guns: [{ id: 'nailgun', mark: 1 }, { id: 'shotgun', mark: 1 }], upgrades: BUILD[biome].map((id) => ({ id, level: 1 })) } });
   const { world: w } = game;
   // Whether it survives is luck; how long the fight lasts is what this asks.
   w.player.revives = 99;

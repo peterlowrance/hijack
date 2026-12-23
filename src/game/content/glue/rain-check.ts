@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Rain Check',
-  text: 'After you eject from a titan, landing does not end your steal chain. Free landings each time: {landings}.',
+  text: 'After you eject from a titan, landing does not end your hack chain. Free landings each time: {landings}.',
   values: { landings: per(1, 1, 3) },
   state: () => ({ left: 0, ground: 0, sparing: false }),
   on: {

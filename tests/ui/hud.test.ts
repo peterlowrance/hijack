@@ -1,3 +1,4 @@
+import { Matrix4, PerspectiveCamera } from 'three';
 import { describe, expect, it } from 'vitest';
 import { strike } from '../../src/game/core/damage';
 import { leaveTitan, takeTitan } from '../../src/game/core/holder';
@@ -8,6 +9,7 @@ import type { Actor } from '../../src/game/core/types';
 import { vec } from '../../src/game/core/vec';
 import { Bot, Keyboard } from '../../src/game/bot';
 import type { SimEvent } from '../../src/game/core/events';
+import type { Sprint } from '../../src/game/sprint';
 import { newSave } from '../../src/game/run/save';
 import { Session } from '../../src/game/run/session';
 import { goalWords } from '../../src/ui/hud/goal';
@@ -15,12 +17,12 @@ import { drain, out, spawn, type World } from '../../src/game/core/world';
 import { spawnTitan } from '../../src/game/titan/spawn';
 import { Live, type Target } from '../../src/ui/dom';
 import { HudReader, type Look } from '../../src/ui/hud/data';
-import { GLASS, sideOf, toScreen, type Spot } from '../../src/ui/hud/marks';
+import { GLASS, hang, LOOKS, OPEN, pointAt, sideOf, toScreen, type Spot } from '../../src/ui/hud/marks';
 import { add, scene, settle } from '../game/scene';
 
 /** A camera at the origin looking along -z, 90 degrees wide and high. */
 const VIEW = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0];
-const look = (o: Partial<Look> = {}): Look => ({ yaw: 0, pitch: 0, view: VIEW, aspect: 1, alpha: 1, door: null, doorsOpen: false, gate: false, ...o });
+const look = (o: Partial<Look> = {}): Look => ({ yaw: 0, pitch: 0, view: VIEW, aspect: 1, alpha: 1, doorsOpen: false, gate: false, ...o });
 const spot = (): Spot => ({ x: 0, y: 0, edge: false, angle: 0 });
 
 function watch(w: World) {
@@ -47,6 +49,31 @@ describe('where things are on screen', () => {
     expect(behindLeft.edge).toBe(true);
     expect(behindLeft.x).toBeLessThan(0.3);
     expect(behindLeft.angle).toBeLessThan(0);
+  });
+  it('a sign you read never jumps, however you turn or how close you stand', () => {
+    const cam = new PerspectiveCamera(65, 16 / 9, 0.1, 500), m = new Matrix4(), step = Math.PI / 720;
+    for (const away of [3, 8, 40]) for (const pitch of [-0.6, 0, 0.5, 0.9]) {
+      let was: Spot | null = null;
+      for (let yaw = -1.5; yaw < 1.5; yaw += step) {
+        cam.position.set(0, 1.65, away); cam.rotation.set(pitch, yaw, 0, 'YXZ'); cam.updateMatrixWorld();
+        const now = hang(m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements, vec(0, 5.2, 0), spot());
+        if (was) expect(Math.hypot(now.x - was.x, now.y - was.y), `${away} m, pitch ${pitch}, yaw ${yaw}`).toBeLessThan(0.02);
+        was = now;
+      }
+    }
+    // Right under it, looking at the door: it waits at the top of the view.
+    cam.position.set(0, 1.65, 3); cam.rotation.set(0, 0, 0); cam.updateMatrixWorld();
+    expect(hang(m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements, vec(0, 5.2, 0), spot())).toMatchObject({ x: 0.5, y: OPEN.top, edge: false });
+  });
+  it('points one way round to what is right behind you, and straight up to what is overhead', () => {
+    const s: Spot = { x: 0, y: 0, edge: false, angle: 0 }, to = (x: number, y: number, z: number): number => { pointAt(VIEW, vec(x, y, z), 1, s, LOOKS); expect(s.edge).toBe(true); return Math.round((s.angle * 180) / Math.PI); };
+    expect(to(3, 0, 20)).toBe(90);
+    // It does not change its mind while you run about in front of it.
+    expect(to(-3, 0, 20)).toBe(90);
+    expect(to(-20, 0, 20)).toBe(-90);
+    expect(to(3, 0, 20)).toBe(-90);
+    expect(to(2, 30, 4)).toBe(0);
+    expect(to(2, 30, -4)).toBe(0);
   });
   it('tells which side a shot came from, whichever way you look', () => {
     expect(sideOf(vec(), 0, vec(0, 0, -5))).toBeCloseTo(0);
@@ -116,6 +143,31 @@ describe('what the HUD says', () => {
     expect(markers.map((m) => [m.id, m.kind]).sort()).toEqual([[t.id, 'steal'], [rocket.id, 'attack']].sort());
     w.tick += 61;
     expect(see().markers.map((m) => m.kind)).toEqual(['steal']);
+  });
+  it('hangs a marker clear above the head of the soldier it is about', () => {
+    const { w } = scene(), { see } = watch(w), man = spawn(w, { kind: 'trooper', def: 'harpooner', team: 'enemy', at: vec(3, 2, -30), hp: 45 });
+    out(w, { t: 'warn', who: man.id, seconds: 1, at: vec(), aim: vec(0, 0, 1), radius: 0 });
+    const head = toScreen(VIEW, vec(3, 2 + man.height, -30), 1, spot()), [m] = see().markers;
+    expect(m).toMatchObject({ id: man.id, edge: false });
+    expect(head.y - m.y).toBeGreaterThan(0.04);
+  });
+  it('lets a soldier show through the plate of the titan he is behind, and only then', () => {
+    const { w } = scene(), { see } = watch(w), t = spawnTitan(w, 'bulwark', vec(0, 0, -16)), up = (t.height + 1.5) * 26 / 16;
+    const man = spawn(w, { kind: 'trooper', def: 'jetpack', team: 'enemy', at: vec(1, up, -26), hp: 45 });
+    expect(see().titans).toMatchObject([{ id: t.id, faced: true, clear: true }]);
+    for (const at of [vec(14, up, -26), vec(1, 0, -26), vec(1, up + 12, -26)]) { man.pos = at; expect(see().titans[0].clear).toBe(false); }
+    man.pos = vec(1, up, -26); man.alive = false;
+    expect(see().titans[0].clear).toBe(false);
+  });
+  it('says what to do about a jetpack for as long as he flies, and marks him meanwhile', () => {
+    const { w } = scene(), { see } = watch(w), man = spawn(w, { kind: 'trooper', def: 'jetpack', team: 'enemy', at: vec(3, 8, -20), hp: 45 });
+    expect(see().lesson?.id).not.toBe('jetpack');
+    man.troop.jet.lit = true; w.tick += 90;
+    expect(see().lesson).toMatchObject({ id: 'jetpack', danger: true });
+    expect(see().markers).toMatchObject([{ id: man.id, icon: 'jetpack' }]);
+    man.troop.jet.lit = false; w.tick += 90;
+    expect(see().lesson?.id).not.toBe('jetpack');
+    expect(see().markers).toEqual([]);
   });
   it('names every titan in view, and shows how close the one you face is to kneeling, exploding or getting up', () => {
     const { w, me } = scene(), { see } = watch(w), a = spawnTitan(w, 'minigun', vec(0, 0, -20)), b = spawnTitan(w, 'bulwark', vec(14, 0, -24)), kneels = a.maxHp * TUNING.staggerShare;
@@ -239,11 +291,51 @@ describe('what ends the room', () => {
     expect(reader.read(w, look()).room).toBeNull();
   });
   it('is said in a few words', () => {
-    const room = { wave: 2, waves: 3, done: 0.4, left: null };
+    const room = { wave: 2, waves: 3, done: 0.4, left: null, held: false };
+    expect(goalWords({ ...room, held: true })).toBe('Last wave coming');
     expect(goalWords(room)).toBe('Wave 2 of 3');
     expect(goalWords({ ...room, wave: 3 })).toBe('Last wave');
     expect(goalWords({ ...room, wave: 3, left: { soldiers: 2, titans: 1 } })).toBe('3 enemies left');
     expect(goalWords({ ...room, wave: 3, left: { soldiers: 0, titans: 1 } })).toBe('1 titan left');
+  });
+});
+
+describe('the run up to a boss', () => {
+  const run = (w: World): Sprint => (w.sprint = {
+    id: 'test', name: 'The Test', goal: 'Run to the end', boss: 'icebreaker', startedAt: 0, reached: 0, progress: 0, doneAt: null, falls: 0, stumbles: 0, fellAt: -1,
+    ways: [{ at: vec(), how: 'run', firm: true }, { at: vec(0, 0, -40), how: 'run', firm: true }, { at: vec(0, 0, -80), how: 'grapple', firm: true }],
+    pieces: [], health: [], cameos: [], ride: null, guards: [], chase: null, hazards: null,
+  });
+  it('says what to do and how far you are, and leaves out enemies, titans and the boss that shows itself', () => {
+    const { w } = scene(), { see } = watch(w), s = run(w);
+    add(w, 'trooper', vec(0, 0, -9));
+    add(w, 'boss', vec(0, 0, -30), 1000);
+    s.progress = 0.4;
+    expect(see()).toMatchObject({ way: { goal: 'Run to the end', done: 0.4 }, room: null, goal: false, boss: null, entrance: null, lesson: null, markers: [] });
+    w.sprint = null;
+    w.tick += 6;
+    expect(see().way).toBeNull();
+  });
+  it('shows the way only to somebody who stands about or fell, and stops at the next way point', () => {
+    const { w, pilot } = scene(), { see } = watch(w), s = run(w);
+    const wait = (ticks: number, step = 0): ReturnType<typeof see> => {
+      let d = see();
+      for (let i = 0; i < ticks; i += 6) { w.tick += 6; pilot.pos.z -= step; pilot.prev.z = pilot.pos.z; d = see(); }
+      return d;
+    };
+    expect(wait(180, 1).markers).toEqual([]);
+    expect(wait(120)).toMatchObject({ lesson: null, markers: [] });
+    expect(wait(60)).toMatchObject({ lesson: { id: 'way.run', lead: '' }, markers: [{ kind: 'way' }] });
+    s.reached = 1;
+    expect(wait(6)).toMatchObject({ lesson: null, markers: [] });
+    s.fellAt = w.tick;
+    expect(wait(6)).toMatchObject({ lesson: { id: 'way.grapple', lead: 'You fell!' }, markers: [{ kind: 'way' }] });
+  });
+  it('counts something picked up as healing', () => {
+    const { w } = scene(), { see } = watch(w);
+    run(w);
+    out(w, { t: 'pickup', at: vec(), amount: 20 });
+    expect(see().beat.heal).toBe(1);
   });
 });
 

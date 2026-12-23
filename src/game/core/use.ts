@@ -16,13 +16,13 @@ import { eyeOf, out, type World } from './world';
  * what the crosshair covers is what gets hit, and the view draws them from the
  * visible barrel.
  */
-export function fireWeapon(w: World, body: Actor, id: string, weapon: WeaponDef, o: { aim?: Vec; charge?: number; lastInMag?: boolean; arm?: Owned } = {}): void {
-  const h = body.holder, action = body.kind === 'pilot' ? 'gun' : 'titan', aim = o.aim ?? aimOf(body), muzzle = eyeOf(body), lastInMag = o.lastInMag ?? false;
+export function fireWeapon(w: World, body: Actor, id: string, weapon: WeaponDef, o: { aim?: Vec; charge?: number; lastInMag?: boolean; arm?: Owned; power?: number } = {}): void {
+  const h = body.holder, action = body.kind === 'pilot' ? 'gun' : 'titan', aim = o.aim ?? aimOf(body), muzzle = eyeOf(body), lastInMag = o.lastInMag ?? false, damage = Math.round(weapon.damage * (o.power ?? 1) * 10) / 10;
   out(w, { t: 'fired', weapon: id, at: copy(muzzle), aim: copy(aim), lastInMag, by: body.id, source: null, element: null });
   tell(w, h, 'shot', { action, at: muzzle, aim, lastInMag });
   const use: Use = {
-    do: new Verbs(w, h, { cause: o.arm ? direct(o.arm) : null, action, element: null, source: id, wreck: weapon.damage, lastInMag }), find: new Find(w, h),
-    body, muzzle, aim, charge: o.charge ?? 1, damage: weapon.damage, proc: weapon.proc,
+    do: new Verbs(w, h, { cause: o.arm ? direct(o.arm) : null, action, element: null, source: id, wreck: damage, lastInMag }), find: new Find(w, h),
+    body, muzzle, aim, charge: o.charge ?? 1, damage, proc: weapon.proc,
   };
   weapon.fire(o.arm ? ({ ...use, v: o.arm.v, state: o.arm.state, level: o.arm.level } as ArmUse<any, any>) : use);
 }

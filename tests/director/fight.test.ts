@@ -1,5 +1,6 @@
 // A fight as the player lives through it, with a stand-in who hops round the
 // arena and kills at a steady rate. The real bots play it in src/game/headless.
+import { canSteal } from '../../src/game/player/steal';
 import { describe, expect, it } from 'vitest';
 import { layoutArena } from '../../src/game/arena/layout';
 import { teleport } from '../../src/game/collision/capsule';
@@ -21,7 +22,7 @@ import { NO_INPUT } from '../../src/game/input';
 import { newCareer, type RoomSpec } from '../../src/game/run/state';
 import { open } from '../../src/game/run/unlocks';
 
-const spec = (o: Partial<RoomSpec> = {}): RoomSpec => ({ room: 1, elite: false, boss: null, budget: 1, hull: 1, titans: Content.titans.all.map((t) => t.id), ...o });
+const spec = (o: Partial<RoomSpec> = {}): RoomSpec => ({ room: 1, stage: 0, visited: ['shipyard'], elite: false, boss: null, budget: 1, hull: 1, titans: Content.titans.all.map((t) => t.id), ...o });
 function enter(arena: string, o: Partial<RoomSpec> = {}, seed = 3): World {
   const w = createWorld({ seed, arena: layoutArena(Content.arenas.get(arena)) });
   w.player.pilot.safeUntil = Infinity;
@@ -32,7 +33,7 @@ const foes = (w: World, kind?: Kind): Actor[] => w.actors.filter((a) => a.alive 
 const wait = (w: World, seconds: number, each: (events: SimEvent[]) => void = () => {}): void => {
   for (let i = 0; i < seconds * 60 && w.fight.stage === 'fight'; i++) { stepWorld(w, NO_INPUT); each(drain(w)); }
 };
-const roomFor = (biome: string): Partial<RoomSpec> => { const b = BIOMES.indexOf(biome as never); return { room: b * 4 + 1, budget: 1.15 + b * 0.25, hull: 1 + b * 0.2 }; };
+const roomFor = (biome: string): Partial<RoomSpec> => { const b = BIOMES.indexOf(biome as never); return { room: b * 4 + 1, stage: b, visited: BIOMES.slice(0, b + 1), budget: 1.15 + b * 0.25, hull: 1 + b * 0.2 }; };
 
 /** Kills one soldier every `pace` seconds, the oldest first, and one titan every `titan`. Moves on every five seconds. */
 function fight(w: World, pace: number, titan: number, each: (events: SimEvent[]) => void = () => {}): number {
@@ -124,13 +125,13 @@ describe('pressure', () => {
     expect(Math.max(...quiet)).toBeGreaterThan(0.6);
   });
   it('sends more in later rooms and harder modes', () => {
-    const met = (budget: number): number => { const w = enter('refinery.tankfarm', { budget }), seen = new Set<number>(); fight(w, 0.5, 8, () => foes(w).forEach((a) => a.size === 'infantry' && seen.add(a.id))); return seen.size; };
+    const met = (budget: number): number => { const w = enter('refinery.tankfarm', { ...roomFor('refinery'), budget }), seen = new Set<number>(); fight(w, 0.5, 8, () => foes(w).forEach((a) => a.size === 'infantry' && seen.add(a.id))); return seen.size; };
     expect(met(2)).toBeGreaterThan(met(1) * 1.5);
   });
   it('uses only soldiers this biome has introduced', () => {
     const seen = new Set<string>(), w = enter('shipyard.stacks');
     fight(w, 0.8, 10, () => foes(w).forEach((a) => a.size === 'infantry' && seen.add(a.def)));
-    for (const id of seen) expect(Content.enemies.get(id).from).toBe('shipyard');
+    for (const id of seen) expect(Content.enemies.get(id).from).toBe('anywhere');
     expect(seen.size).toBeGreaterThanOrEqual(2);
   });
   it('never sends the same titan twice in a row while others are free', () => {
@@ -258,18 +259,27 @@ it('the same seed gives the same fight', () => {
   const play = (): number => { const w = enter('refinery.pipeworks', {}, 21); fight(w, 0.8, 9); return hashWorld(w); };
   expect(play()).toBe(play());
 });
-it('is unseen or announced: a squad only walks in where the player is not looking', () => {
-  const w = enter('refinery.tankfarm', { room: 5 }, 9), before = new Set(w.actors.map((a) => a.id)), pods: { x: number; z: number }[] = [];
-  let walked = 0, seen = 0;
+it('nobody just appears: soldiers come out of a pod that was called two seconds before, and drones fly in from high up', () => {
+  const w = enter('refinery.tankfarm', { room: 5 }, 9), before = new Set(w.actors.map((a) => a.id)), pods: { x: number; z: number; at: number }[] = [];
+  let out = 0, flown = 0;
   fight(w, 0.7, 9, (events) => {
     for (const ev of events) {
-      if (ev.t === 'pod') pods.push(ev.at);
-      if (ev.t !== 'spawned' || before.has(ev.who) || pods.some((p) => Math.hypot(p.x - ev.at.x, p.z - ev.at.z) < 5)) continue;
-      walked++;
-      if (inSight(w, ev.at, 1.8)) seen++;
+      if (ev.t === 'pod') pods.push({ x: ev.at.x, z: ev.at.z, at: w.tick });
+      if (ev.t !== 'spawned' || before.has(ev.who)) continue;
+      if (ev.def === 'drone') { flown++; expect(ev.at.y).toBeGreaterThan(20); continue; }
+      out++;
+      expect(pods.some((p) => Math.hypot(p.x - ev.at.x, p.z - ev.at.z) < 5 && w.tick - p.at >= 100)).toBe(true);
     }
   });
-  expect(walked).toBeGreaterThan(5);
-  // The stand-in teleports, so a few land in view of it by bad luck.
-  expect(seen / walked).toBeLessThan(0.25);
+  expect(out).toBeGreaterThan(20);
+});
+it('a titan fresh from its pod cannot be hacked before it has been stunned', () => {
+  const w = enter('refinery.tankfarm', { room: 5 }, 9);
+  let landed = 0;
+  fight(w, 0.7, 9, (events) => {
+    for (const ev of events) if (ev.t === 'spawned' && Content.titans.has(ev.def)) landed = ev.who;
+    const t = w.actors.find((a) => a.id === landed);
+    if (t?.alive && t.act.id === 'drop' && t.stagger < t.maxHp * 0.3) expect(canSteal(w, t)).toBe(false);
+  });
+  expect(landed).toBeGreaterThan(0);
 });

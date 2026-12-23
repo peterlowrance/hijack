@@ -9,7 +9,7 @@ import { lockables, open } from '../game/run/unlocks';
 import type { News } from '../game/run/session';
 import type { Reward } from '../game/run/state';
 import {
-  cardScreen, createHud, createScreens, doorSign, HudReader, loadingScreen, partSign, pauseScreen, placeName, resultsScreen, settingsScreen, setupScreen,
+  cardScreen, createHud, createScreens, doorSign, HudReader, introScreen, loadingScreen, partSign, pauseScreen, placeName, resultsScreen, settingsScreen, setupScreen,
   Teacher, titleScreen, unlocksScreen, wreckLabels, type CrewLine, type Held, type Look, type Settings,
 } from '../ui';
 import type { App } from './app';
@@ -23,9 +23,9 @@ const SIGN = 5.2;
 /** What the cards on the table are for. */
 function offerWords(r: Reward): { title: string; line: string } {
   if (r.kind === 'part') return { title: 'Keep one piece', line: 'It is bolted on from the start of your next run.' };
-  if (r.kind === 'gun') return { title: 'Pick a gun', line: 'For when you are on foot. Swap between two with the mouse wheel.' };
+  if (r.kind === 'gun') return { title: 'Pick a gun', line: 'For when you are on foot. Press 1 or 2 to switch between two.' };
   if (r.kind === 'glue') return { title: 'Pick a passive upgrade', line: 'Always on. These help the upgrades you already have.' };
-  return { title: 'Pick an upgrade', line: 'You keep it for the whole run, on foot and in every titan you steal.' };
+  return { title: 'Pick an upgrade', line: 'You keep it for the whole run, on foot and in every titan you hack.' };
 }
 
 /** Everything on the page that is not the 3D picture: menus, HUD, signs and the curtain. */
@@ -35,8 +35,10 @@ export class Shell {
   private readonly hud: ReturnType<typeof createHud>;
   private readonly screens: ReturnType<typeof createScreens>;
   private readonly curtainEl = document.createElement('div');
-  private readonly loader = loadingScreen('Warming up the printing press', 'Steal a titan by grappling to it and ripping off its glowing hatch.');
-  private readonly look: Look = { yaw: 0, pitch: 0, view: [], aspect: 1, alpha: 0, door: null, doorsOpen: false, gate: false };
+  private readonly loader = loadingScreen('Warming up the printing press', 'Hack a titan by grappling to it and ripping off its glowing hatch.');
+  /** The world of the last frame: a new one that is a sprint says its name. */
+  private announced: World | null = null;
+  private readonly look: Look = { yaw: 0, pitch: 0, view: [], aspect: 1, alpha: 0, doorsOpen: false, gate: false };
 
   constructor(root: HTMLElement, private readonly app: App) {
     this.taught = (app.save.settings.taught as Teacher['done']) ?? {};
@@ -63,11 +65,15 @@ export class Shell {
     this.hud.show(false);
     this.screens.show(titleScreen({
       career: app.save.career, titan,
-      // The first run has nothing to choose yet.
-      onPlay: () => (app.save.career.runs ? this.setup() : app.launch()),
+      // The first run has nothing to choose yet, but it needs a reason.
+      onPlay: () => (app.save.career.runs ? this.setup() : app.voice.hooked ? app.launch() : this.intro()),
       onUnlocks: () => this.screens.push(unlocksScreen({ items: lockables(app.save.career), onBack: () => this.screens.pop() })),
       onSettings: () => this.settings(),
     }));
+  }
+  private intro(): void {
+    const { voice } = this.app;
+    this.screens.show(introScreen({ lines: voice.hook, say: (n) => voice.tell(n), onDone: () => { voice.hookDone(); this.app.launch(); } }));
   }
   private setup(): void {
     const { app } = this, { save } = app, guns = open(Content.weapons.all, save.career);
@@ -101,7 +107,7 @@ export class Shell {
     const { app } = this;
     this.hud.show(false);
     this.screens.show(pauseScreen({
-      room: app.game.run.room, build: this.build(),
+      here: { room: app.game.run.room, sprint: app.game.run.sprint !== null }, order: app.game.run.order, build: this.build(),
       onResume: () => app.resume(), onSettings: () => this.settings(), onQuit: () => app.quit(),
     }));
   }
@@ -116,9 +122,10 @@ export class Shell {
   }
   results(): void {
     const { app } = this, { results } = app.game;
-    this.hud.show(false);
+    // The crew has something to say here too.
+    this.hud.show(false, true);
     this.screens.show(resultsScreen({
-      results, build: this.build(), trophy: results.trophy ? Content.upgrades.get(results.trophy).name : null,
+      results, build: this.build(), sprint: app.game.run.sprint !== null, trophy: results.trophy ? Content.upgrades.get(results.trophy).name : null,
       onAgain: () => app.begin(), onTitle: () => app.toTitle(),
     }));
   }
@@ -143,11 +150,12 @@ export class Shell {
         const boss = n.boss && Content.bosses.has(n.boss) ? Content.bosses.get(n.boss).name : null;
         this.hud.signs([]);
         // A boss is announced by its entrance.
-        if (!n.boss) this.hud.shout(placeName(n.biome), n.elite ? 'An elite titan is in here: harder to steal, better armed' : Content.arenas.get(game.run.arena).name, 3.2, true);
-      } else if (n.t === 'doors') {
+        if (!n.boss) this.hud.shout(placeName(n.biome), n.elite ? 'An elite titan is in here: harder to hack, better armed' : Content.arenas.get(game.run.arena).name, 3.2, true);
+      } else if (n.t === 'sprint') this.hud.signs([]);
+      else if (n.t === 'doors') {
         const { doors } = game.world.arena;
         this.hud.signs(game.doors.slice(0, doors.length).map((d, i) => doorSign(d, game.doorText(i), i, add(doors[i].at, vec(0, SIGN)))));
-        this.hud.shout('Clear', game.gate ? 'The gate is open' : 'The doors are open');
+        this.hud.shout('Clear');
       } else if (n.t === 'wreck') this.hud.shout('It is down');
       else if (n.t === 'revived') this.hud.shout('Back on your feet', n.left ? `You can do that ${n.left} more ${n.left === 1 ? 'time' : 'times'}` : 'That was the last time');
     }
@@ -156,11 +164,16 @@ export class Shell {
   /** Once per drawn frame, with everything that happened since the last. */
   frame(w: World, events: readonly SimEvent[], alpha: number, feats: Feats): void {
     const { game, view } = this.app, { look } = this, { camera } = view.rig;
+    // Not from the news: that comes while the curtain is still shut, and these few words have to be read.
+    if (w.sprint && w !== this.announced) this.hud.shout(w.sprint.name, w.sprint.goal, 3.6);
+    this.announced = w;
     if (events.length) this.reader.hear(w, events);
-    const door = game.phase === 'doors' ? game.nearDoor : -1;
+    const { change } = w.fight ?? {};
+    for (const ev of events) if (ev.t === 'change' && ev.stage === 'warn') this.hud.shout(change.def.shout, change.def.advice, ev.seconds + 0.5);
+      else if (ev.t === 'chase' && ev.stage === 'starts') this.hud.shout('The deck is falling!', 'Keep running. It is right behind you', 2.6);
+      else if (ev.t === 'cameo' && ev.stage === 'enters') this.hud.shout(Content.bosses.get(w.sprint.boss).name, 'Grapple past it', 2.6);
     look.yaw = camera.rotation.y; look.pitch = camera.rotation.x;
     look.view = view.matrix(); look.aspect = camera.aspect; look.alpha = alpha;
-    look.door = door >= 0 ? game.doorText(door).title : null;
     look.doorsOpen = game.phase === 'doors'; look.gate = game.gate;
     // Both hands on one part: the choice is made, so the signs get out of the picture.
     if (game.phase === 'wreck') this.hud.signs(w.player.mode.k === 'ripPart' ? [] : wreckLabels(w).map((l) => partSign(l.id, l.at)));

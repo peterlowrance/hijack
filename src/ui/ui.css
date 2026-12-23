@@ -128,7 +128,7 @@
 .cross-ask { left: 0; top: 2.4rem; transform: translateX(-50%); display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.9rem 0.3rem 0.45rem; background: var(--coral); color: var(--ink); font: 400 1.25rem/1 'HIJACK Cut'; letter-spacing: 0.03em; white-space: nowrap; }
 .cross-ask .key-slot { font-size: 0.85rem; }
 .cross-ask.steal { background: var(--rip); font-size: 1.5rem; animation: ask 0.5s infinite; }
-.cross-ask.glory { background: var(--mint); font-size: 1.5rem; animation: ask 0.5s infinite; }
+.cross-ask.glory { background: var(--mint); font-size: 1.5rem; animation: ask 0.5s infinite; } .cross-ask.glory svg { width: 1.15em; height: 1.15em; margin-left: -0.1rem; }
 @keyframes ask { 0%, 100% { scale: 1; } 25% { scale: 1.12; } }
 .cross-ring { left: -1.6rem; top: 1.5rem; width: 3.2rem; height: 0.36rem; background: var(--ink); }
 .cross-ring::after { content: ''; position: absolute; inset: 0.08rem; background: var(--paper); transform-origin: 0 50%; transform: scaleX(var(--v)); }
@@ -169,6 +169,8 @@
 .room { left: 1.2rem; top: 0.9rem; min-width: 15rem; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0.35rem 0.6rem; padding: 0.55rem 1rem 0.65rem 0.9rem; background: var(--ink); clip-path: polygon(0.4rem 0, 100% 0.15rem, calc(100% - 0.4rem) 100%, 0 calc(100% - 0.15rem)); }
 .room b, .room-far { white-space: nowrap; word-spacing: 0.12em; } .room b { font-size: 1.1rem; } .room-far { font: 400 0.95rem/1 'HIJACK Cut'; letter-spacing: 0.03em; color: #cfc4e8; transform-origin: 100% 50%; }
 .room-bar { grid-column: 1 / -1; height: 0.5rem; background: var(--night); --bar: var(--mint); } .room.ending .room-far { color: var(--mint); }
+/* What has fallen into the sea behind you eats the bar from the same end. */
+.room-bar > .gone { background: var(--coral); transform: scaleX(var(--gone, 0)); }
 
 .markers { inset: 0; }
 .marker { position: absolute; left: 0; top: 0; width: 0; height: 0; color: var(--ink); --tone: var(--coral); will-change: translate; }
@@ -179,6 +181,19 @@
 .marker-word { position: absolute; top: 1.3rem; translate: -50% 0; font: 400 1.1rem/1 'HIJACK Cut'; letter-spacing: 0.03em; white-space: nowrap; color: var(--paper); text-shadow: 0.09em 0.09em 0 var(--ink), 0 0 0.3em var(--ink), 0 0 0.3em var(--ink); }
 .marker.edge .marker-word { top: 2.5rem; }
 .marker.steal { --tone: var(--rip); } .marker.blast { --tone: var(--fire); }
+/* The way on: an arrow down to it, or round the edge towards it. */
+.marker.way { --tone: var(--mint); } .marker.way .marker-face { rotate: 180deg; background: none; outline: none; font-size: 3.4rem; color: var(--tone); animation: beckon 0.7s infinite; } .marker.way .marker-face .icon { stroke: var(--ink); stroke-width: 7; paint-order: stroke; }
+@keyframes beckon { 0%, 100% { translate: 0; } 40% { translate: 0 -0.55rem; } }
+.marker.way .marker-word { font-size: 1.45rem; color: var(--mint); } .marker.way:not(.edge) .marker-word { top: -4rem; }
+.marker.way.edge .marker-face { display: none; } .marker.way.edge .marker-arrow .icon { font-size: 3.2rem; }
+
+/* The arena is changing: one arrow you cannot miss, until you have seen it. */
+.look { inset: 0; left: 0; top: 0; width: 0; height: 0; z-index: 2; will-change: translate; }
+.look-in { position: absolute; display: grid; place-items: center; width: 9rem; height: 9rem; left: -4.5rem; top: -4.5rem; animation: look 0.55s infinite; }
+.look-arrow { position: absolute; inset: 0; }
+.look-arrow .icon { position: absolute; left: 50%; top: -1.1rem; translate: -50% 0; font-size: 3.6rem; color: var(--coral); stroke: var(--ink); stroke-width: 7; paint-order: stroke; }
+.look b { padding: 0.15rem 0.7rem 0.1rem; background: var(--coral); color: var(--ink); outline: 0.25rem solid var(--ink); font: 400 2.5rem/1 'HIJACK Cut'; letter-spacing: 0.03em; rotate: -3deg; }
+@keyframes look { 0%, 100% { scale: 1; } 35% { scale: 1.2; } }
 
 /* Over enemy titans: names on all, bars on the one you look at. Magenta fills up to "you can steal it now". */
 .tags { inset: 0; isolation: isolate; }
@@ -186,7 +201,7 @@
 .tag-in { position: absolute; bottom: 0; translate: -50% 0; display: grid; justify-items: center; gap: 0.25rem; width: max-content; }
 .tag-name { font-size: 1.15rem; color: var(--paper); text-shadow: 0.09em 0.09em 0 var(--ink), 0 0 0.3em var(--ink), 0 0 0.3em var(--ink); }
 .tag.faced .tag-in { padding: 0.5rem 0.9rem 0.6rem; background: var(--ink); clip-path: polygon(0.5rem 0, 100% 0.15rem, calc(100% - 0.5rem) 100%, 0 calc(100% - 0.15rem)); }
-.tag.faced { z-index: 1; } .tag.faced .tag-name { font-size: 1.5rem; text-shadow: none; }
+.tag.faced { z-index: 1; } .tag.faced .tag-in { transition: opacity 0.12s; } .tag.clear .tag-in { opacity: 0.2; } .tag.faced .tag-name { font-size: 1.5rem; text-shadow: none; }
 .tag-row { display: grid; grid-template-columns: 5.2rem 12rem; align-items: center; font: 400 1.05rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
 .tag-stun { color: var(--rip); } .tag-stun .bar { height: 0.95rem; --bar: var(--rip); }
 .tag-hull { color: #cfc4e8; font-size: 0.9rem; } .tag-hull .bar { height: 0.45rem; --bar: var(--paper); }
@@ -223,9 +238,6 @@
 /* A warning cannot wait until you look down at the dash: it goes on the sill, between the glass and the pad. */
 .in-titan .prompt.danger { bottom: auto; top: 71%; }
 .in-titan .prompt-keys.four { display: flex; } .in-titan .prompt.holding { padding-bottom: 0.9rem; }
-.reading .prompt { top: 54%; bottom: auto; }
-/* In a titan it goes between the doors' signs and the card of the one you look at. */
-.in-titan.reading .prompt { top: 61%; }
 
 .sub { left: 50%; bottom: 1.3rem; translate: -50% 0; display: flex; align-items: flex-end; max-width: 46rem; }
 .sub-frame { flex: none; width: 5rem; height: 5rem; padding: 0.22rem; background: var(--tint); clip-path: polygon(6% 0, 100% 4%, 96% 100%, 0 95%); z-index: 1; margin-right: -0.4rem; }
@@ -234,6 +246,8 @@
 /* The face is on the dash: the words come out of it like a speech bubble, on the left pillar. */
 .in-titan .sub { left: 1.2rem; bottom: 17.5rem; translate: none; width: 14.5rem; } .in-titan .sub-words { width: 100%; padding: 0.55rem 1.1rem 0.6rem 0.9rem; font-size: 1.15rem; } .in-titan .sub-frame { display: none; }
 .sub-name { color: var(--tint); font-size: 1.1rem; }
+/* Over the results, between its two buttons. */
+.hud.words { z-index: 11; } .hud.words > :not(.sub) { display: none; } .hud.words .sub { max-width: 36rem; }
 
 .shout { top: 27%; left: 0; right: 0; display: grid; place-items: center; }
 .shout-in { display: grid; justify-items: center; gap: 0.6rem; }
@@ -241,6 +255,8 @@
 .shout-small { padding: 0.45rem 1.3rem; background: var(--ink); font-size: 1.3rem; font-weight: 700; clip-path: var(--cut-a); }
 .has-boss .shout { top: 34%; }
 .in-titan .shout { top: 15%; } .in-titan .shout-big { font-size: 4rem; }
+/* Under the goal, if that is still up, and off the middle of the view. */
+.shout.long { top: 16%; } .shout.long .shout-big { font-size: 3.2rem; } .in-titan .shout.long { top: 13%; } .in-titan .shout.long .shout-big { font-size: 2.7rem; }
 .shout.corner { top: 5.4rem; left: 1.8rem; right: auto; } .shout.corner .shout-in { justify-items: start; gap: 0.4rem; } .shout.corner .shout-big { font-size: 2.5rem; } .shout.corner .shout-small { font-size: 1.15rem; }
 
 /* What you just did. On foot beside the fight, from the seat over the window: never on the aim point. */
@@ -251,20 +267,20 @@
 .callout-count { font-style: normal; font-size: 1.45em; color: var(--coral); --shade: var(--paper); text-shadow: 0.05em 0.05em 0 var(--shade), 0.09em 0.09em 0 var(--ink); }
 .callout.rip .callout-in { --shade: var(--rip); }
 /* The boss or the countdown has that place: small, under the goal. */
-.has-boss.in-titan .callout, .doomed .callout { top: 6rem; left: 1.4rem; right: auto; place-items: center start; } .has-boss.in-titan .callout-in, .doomed .callout-in { font-size: calc(1.4rem + 1rem * var(--size, 1)); }
+.has-boss.in-titan .callout, .doomed .callout, .in-titan:has(.shout.long:not(.off)) .callout { top: 6rem; left: 1.4rem; right: auto; place-items: center start; } .has-boss.in-titan .callout-in, .doomed .callout-in, .in-titan:has(.shout.long:not(.off)) .callout-in { font-size: calc(1.4rem + 1rem * var(--size, 1)); }
 .gift { position: absolute; left: -1rem; top: -1rem; font-size: 2rem; color: var(--mint); opacity: 0; will-change: transform; filter: drop-shadow(0 0 0.1rem var(--ink)) drop-shadow(0.1rem 0.1rem 0 var(--ink)); }
 .gift-sum { position: absolute; left: 13.5rem; bottom: 6.3rem; font-size: 2.6rem; color: var(--mint); opacity: 0; text-shadow: 0.06em 0.06em 0 var(--ink), -0.04em 0.04em 0 var(--ink), 0.04em -0.04em 0 var(--ink), -0.04em -0.04em 0 var(--ink); }
 
 .signs { inset: 0; position: absolute; }
 .sign { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: translate; }
 .sign-icon { position: absolute; left: -1.6rem; top: -1.6rem; width: 3.2rem; height: 3.2rem; display: grid; place-items: center; font-size: 2.1rem; color: var(--ink); background: var(--tint); outline: 0.28rem solid var(--ink); rotate: -3deg; }
-.sign-name { position: absolute; top: 2.1rem; translate: -50% 0; width: max-content; padding: 0.4rem 0.8rem; background: var(--ink); font-size: 1.2rem; clip-path: polygon(0.4rem 0, 100% 0.1rem, calc(100% - 0.3rem) 100%, 0 calc(100% - 0.1rem)); }
-.sign.edge .sign-name, .sign.near .sign-name { display: none; }
+.sign-card { position: absolute; top: 2.1rem; translate: -50% 0; width: max-content; padding: 0.4rem 0.8rem; background: var(--ink); font-size: 1.2rem; text-align: center; }
+.sign.small .sign-card { display: none; }
+.sign-more { display: none; width: 25rem; }
 .sign.near { z-index: 1; } .sign.near .sign-icon { outline-color: var(--paper); }
-.sign-board { position: absolute; left: 50%; bottom: 7.4rem; translate: -50% 0; width: 37rem; padding: 0.75rem 1.6rem 0.85rem; --plate: var(--tint); }
-.sign-board > div { display: flex; align-items: center; gap: 0.7rem; }
-.sign-board strong { font-size: 1.6rem; color: var(--tint); } .sign-board em { order: 1; padding: 0.25rem 0.6rem; background: #ffb63a; color: var(--ink); font-size: 1rem; }
-.sign-board p { margin: 0.35rem 0 0; font-size: 1.2rem; line-height: 1.28; }
+.sign.near .sign-card { padding: 0.55rem 1.1rem 0.7rem; border-top: 0.25rem solid var(--tint); } .sign.near .sign-card > strong { font-size: 1.5rem; color: var(--tint); }
+.sign.near .sign-more { display: block; }
+.sign-more p { margin: 0.3rem 0 0; font-size: 1.2rem; line-height: 1.28; text-wrap: balance; } .sign-more em { display: inline-block; margin-top: 0.35rem; padding: 0.2rem 0.6rem; background: #ffb63a; color: var(--ink); font-size: 1rem; }
 
 .calm .vital.low .vital-icon { animation: none; }
 .calm .hurt-edge { display: none; }
@@ -373,8 +389,11 @@
 .map li { display: grid; gap: 0.4rem; justify-items: center; font-size: 0.98rem; color: #a99ed2; }
 .map li div { display: flex; gap: 0.4rem; align-items: center; }
 .map i { display: grid; place-items: center; width: 1.8rem; height: 0.8rem; background: var(--dusk); transform: skewX(-14deg); }
-.map i:last-child { width: 2rem; height: 1.7rem; font-size: 1.2rem; color: var(--ink); transform: none; }
+.map i.at-boss { width: 2rem; height: 1.7rem; font-size: 1.2rem; color: var(--ink); transform: none; }
 .map i.done { background: var(--paper); } .map i.now { background: var(--coral); outline: 0.2rem solid var(--paper); } .map i.dead { background: var(--coral); }
+
+.map .here span { color: var(--paper); font-size: 1.15rem; }
+.map i.at-run { width: auto; height: auto; font-size: 1.15rem; transform: none; background: none; outline: none; color: var(--dusk); } .map i.at-run.done { color: var(--paper); } .map i.at-run.now, .map i.at-run.dead { color: var(--coral); }
 
 /* Settings */
 .settings-cols { display: grid; grid-template-columns: 1fr 1.12fr; gap: 3.5rem; }
@@ -444,3 +463,10 @@
 .stats li { display: grid; gap: 0.3rem; } .stats b { font-size: 3.3rem; } .stats span { font-size: 1.1rem; color: #cfc4e8; }
 .results .build { grid-template-columns: 1fr; }
 .opened { flex: 1.25; min-width: 0; display: flex; flex-direction: column; } .opened ul { align-content: start; grid-auto-rows: max-content; padding-right: 0.6rem !important; display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; overflow-y: auto; min-height: 0; }
+
+/* ---------- intro ---------- */
+.intro { background: #000; }
+.intro-picture { position: absolute; inset: 0; cursor: pointer; } .intro-picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.intro-words { position: absolute; left: 50%; bottom: 1.8rem; translate: -50% 0; width: max-content; max-width: 48rem; padding: 0.9rem 1.8rem 1rem; --plate: var(--tint); pointer-events: none; }
+.intro-words b { color: var(--tint); font-size: 1.2rem; } .intro-words p { font-size: 1.75rem; line-height: 1.2; }
+.intro-foot { position: absolute; right: 2.2rem; bottom: 1.4rem; }

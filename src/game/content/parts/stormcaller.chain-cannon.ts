@@ -14,7 +14,7 @@ const REACH = 5;
 export default part({
   boss: 'stormcaller', slot: 'arm',
   name: 'Chain Lightning Cannon',
-  text: 'Every titan you steal gets a cannon whose lightning jumps from the enemy it hits to {jumps} more. Miss, and it jumps from the wall to whoever is near.',
+  text: 'Every titan you hack gets a cannon whose lightning jumps from the enemy it hits to {jumps} more. Miss, and it jumps from the wall to whoever is near.',
   values: { jumps: per(4, 2, 10), damage: per(40, 10) },
   gives: ['shocked', 'arc'],
   weapon: {

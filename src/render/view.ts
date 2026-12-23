@@ -3,18 +3,23 @@ import type { SimEvent } from '../game/core/events';
 import type { ArenaLayout } from '../game/core/types';
 import type { WorldView } from '../game/core/world';
 import { PER_BIOME } from '../game/run/rooms';
+import type { Sprint } from '../game/sprint';
 import { BossesView } from './bosses';
 import { CameraRig, type LiveLook } from './camera';
+import { ChangesView } from './changes';
 import { EffectsView } from './effects';
 import { FrontView } from './front';
 import { Fx } from './fx';
 import { loadPoses } from './infantry';
+import { JetsView } from './jets';
 import { createInkPipeline, type InkPipeline, type InkStats } from './ink';
 import { playerBody, type Barrel, type Frame, type ViewPart } from './part';
 import { SceneryView } from './scenery';
 import { ShotsView } from './shots';
+import { SprintView } from './sprint';
 import { TitansView } from './titans';
 import { TroopsView } from './troops';
+import { PodsView } from './pods';
 import { WarningsView } from './warnings';
 
 export interface ViewSettings {
@@ -48,6 +53,8 @@ export class View {
   readonly bosses: BossesView;
   readonly front: FrontView;
   readonly fx: Fx;
+  private readonly sprint: SprintView;
+  private readonly changes: ChangesView;
   /** Called when any titan plants a foot, so the thump lands with the picture. */
   onFootfall: (who: number, at: { x: number; y: number; z: number }, strength: number) => void = () => {};
   /** Highest cost of any of the last two seconds of frames, so a check cannot catch a quiet moment. */
@@ -74,20 +81,25 @@ export class View {
     this.front = new FrontView();
     this.effects = new EffectsView(this.fx, this.barrel, (id, out) => this.titans.chest(id, out), (id, out) => this.titans.hole(id, out));
     this.bosses = new BossesView(this.fx);
-    const shots = new ShotsView(this.fx, this.barrel), warnings = new WarningsView(this.fx, this.barrel);
-    this.scene.add(this.scenery.group, this.titans.group, this.bosses.group, shots.group, warnings.group, this.fx.group);
-    this.parts = [this.scenery, this.titans, this.bosses, shots, warnings, this.effects];
+    this.sprint = new SprintView(this.fx);
+    this.changes = new ChangesView(this.fx);
+    const shots = new ShotsView(this.fx, this.barrel), warnings = new WarningsView(this.fx, this.barrel), pods = new PodsView(this.fx);
+    this.scene.add(this.scenery.group, this.titans.group, this.bosses.group, this.sprint.group, this.changes.group, shots.group, warnings.group, pods.group, this.fx.group);
+    this.parts = [this.scenery, this.titans, this.bosses, this.sprint, this.changes, shots, warnings, pods, this.effects];
     this.frame = { w: null, alpha: 0, dt: 0, gameDt: 0, time: 0, camera: this.rig.camera };
     this.rig.stand = (id, deep, from, to) => this.titans.stand(id, deep, from, to);
     this.front.theft = this.titans.theft;
     shots.onSalvo = this.front.salvo;
     this.bosses.quake = (at, amount, reach) => this.rig.shakeFrom(at, amount, reach);
+    this.sprint.quake = this.bosses.quake;
+    this.sprint.rumble = this.changes.rumble = (amount) => { this.rig.rumble = amount; };
+    this.changes.quake = this.bosses.quake;
     this.titans.steps = {
       footfall: (who, at, strength) => {
         const mine = this.world && playerBody(this.world).id === who;
         if (mine) { this.rig.footfall(strength); this.front.footfall(strength); }
         else this.rig.shakeFrom(at, 0.3 * strength, 26);
-        this.fx.dust(at, 0.9 + strength * 0.5, 6);
+        if (!this.changes.footfall(at, strength)) this.fx.dust(at, 0.9 + strength * 0.5, 6);
         this.onFootfall(who, at, strength);
       },
     };
@@ -108,7 +120,7 @@ export class View {
     const poses = await loadPoses();
     this.troops = new TroopsView(poses);
     this.scene.add(this.troops.group);
-    this.parts.splice(2, 0, this.troops);
+    this.parts.splice(2, 0, this.troops, new JetsView(this.fx, (id, side, out) => this.troops.crowd.nozzle(id, side, out)));
     progress(0.1);
     this.titans.prepare();
     this.bosses.prepare();
@@ -154,16 +166,19 @@ export class View {
     this.fx.update(0.02, 0.02);
   }
 
-  private async build(layout: ArenaLayout, fight: number): Promise<void> {
+  private async build(layout: ArenaLayout, fight: number, w: WorldView | null = null): Promise<void> {
     this.ink.setPalette(SceneryView.palette(layout.biome));
-    await this.scenery.load(layout, fight);
+    const { scenery } = this, sprint = w?.sprint ?? null;
+    await scenery.load(layout, fight, SprintView.dressing(sprint, layout), sprint ? SprintView.leaves(sprint as Sprint) : ChangesView.leaves(w, layout));
+    await this.sprint.load(sprint as Sprint | null, scenery.assets, scenery.arena);
+    await this.changes.load(w, layout, scenery.arena, scenery.assets, scenery.horizon);
   }
 
   /** A new room. Slow enough to need a curtain; do not draw until it is done. */
   async enter(w: WorldView, layout: ArenaLayout): Promise<void> {
     this.clear();
     this.world = w;
-    await this.build(layout, (w.fight?.spec.room ?? 0) % PER_BIOME);
+    await this.build(layout, (w.fight?.spec.room ?? 0) % PER_BIOME, w);
     this.front.sun.copy(this.scenery.sunward);
     this.fx.ambientDust();
     this.rig.cut();
@@ -191,6 +206,7 @@ export class View {
   apply(s: ViewSettings): void {
     this.rig.fov = s.fov;
     this.rig.shake = s.shake;
+    this.sprint.sway = s.shake;
     this.fx.screen.reduced = s.reducedFlashes;
     this.front.apply(s.shake, s.reducedFlashes);
     if (this.sharpness !== s.sharpness) { this.sharpness = s.sharpness; this.resize(); }

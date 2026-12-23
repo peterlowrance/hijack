@@ -40,6 +40,8 @@ export class CameraRig {
   shake = 1;
   /** Sideways and forwards jolt for the cockpit to join in with, 0 when calm. */
   trauma = 0;
+  /** 0..1, shaking that goes on for as long as whoever set it leaves it there: a ship under your feet. */
+  rumble = 0;
 
   /** Where to stand to rob a titan and what to look at, both from its feet. The view fills it in; false if there is nothing to see. */
   stand: (titan: number, deep: number, from: THREE.Vector3, to: THREE.Vector3) => boolean = () => false;
@@ -149,6 +151,14 @@ export class CameraRig {
         }
         break;
       case 'propBroken': this.shakeFrom(ev.at, 0.18, 14); break;
+      // The ship breaks loose, digs its bow in, and runs aground: a jerk, a dip, and everything thrown forward.
+      case 'ride':
+        if (ev.stage === 'slides') { this.pitchKick.v += 1.6; this.roll.v += 0.7; this.addTrauma(0.75); }
+        else if (ev.stage === 'splash') { this.dip.v -= 9; this.pitchKick.v -= 1.2; this.addTrauma(0.7); }
+        else { this.dip.v -= 12; this.pitchKick.v -= 2.6; this.roll.v += 1.6; this.wide.v += 150; this.addTrauma(1); }
+        break;
+      case 'cameo': this.shakeFrom(ev.at, ev.stage === 'enters' ? 1 : 0.6, 110); break;
+      case 'fell': this.dip.v -= 5; this.addTrauma(0.35); break;
       case 'hatch':
         if (ev.stage === 'open') { this.pitchKick.v += 2.4; this.addTrauma(0.6); }
         if (ev.stage === 'thrown') { this.pitchKick.v -= 1.6; this.yawKick.v += 1.6; }
@@ -156,6 +166,7 @@ export class CameraRig {
       case 'melee':
         this.wide.v += ev.glory ? 120 : 30;
         if (!ev.glory) this.yawKick.v -= 0.5;
+        if (ev.glory === 'combo') this.yawKick.v -= 1.6;
         break;
       case 'climb':
         if (ev.stage === 'knee') { this.dip.v -= 4.5; this.roll.v += 0.8; this.addTrauma(0.22); } else { this.dip.v += 2.5; this.roll.v -= 0.6; this.addTrauma(0.28); }
@@ -198,6 +209,12 @@ export class CameraRig {
     else if (move === 'throw') { this.yawKick.v += 4; this.roll.v += 1.4; }
     else if (move === 'stomp') { this.dip.v -= 11; this.pitchKick.v -= 1.5; this.addTrauma(0.3); }
     else if (move === 'tear') this.pitchKick.v += 1.4;
+    else if (move === 'snap') { this.roll.v += 2.4; this.yawKick.v -= 2; }
+    else if (move === 'slam') { this.pitchKick.v -= 4.2; this.dip.v -= 6; this.addTrauma(0.25); }
+    else if (move === 'wall') { this.pitchKick.v -= 0.8; this.addTrauma(0.35); }
+    else if (move === 'combo') { this.yawKick.v += 3; this.roll.v += 0.8; }
+    else if (move === 'backhand') { this.yawKick.v += 5; this.roll.v += 1.8; }
+    else if (move === 'jack') this.addTrauma(0.4);
     else { this.pitchKick.v -= 1.2; this.yawKick.v -= 1.6; }
   }
 
@@ -280,7 +297,7 @@ export class CameraRig {
     // Hands straining at a hatch, or an ult building up, shake for as long as they last.
     const pull = mode.k === 'latched' || mode.k === 'ripPart' ? clamp01(mode.rip / Math.max(1, mode.need)) : 0;
     const strain = Math.max(pull * 0.45, mode.k === 'ult' ? clamp01((w.tick - mode.since) / 40) * 0.7 : 0, w.tick < player.buckUntil ? 0.35 + 0.6 * clamp01(1 - (player.buckUntil - w.tick) / PILOT.buckTicks) : 0);
-    const shaking = Math.max(this.trauma, strain) ** 2 * this.shake;
+    const shaking = Math.max(this.trauma, strain, this.rumble) ** 2 * this.shake;
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
     const t = this.clock, wave = (a: number, b: number) => Math.sin(t * a) * 0.6 + Math.sin(t * b + 1.7) * 0.4;
 

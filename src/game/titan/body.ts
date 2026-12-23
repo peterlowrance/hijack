@@ -1,4 +1,5 @@
 // Turns one titan's or boss's `intent` into weight. Never asks who is driving.
+import { guardDown } from '../core/guard';
 import { moveCapsule } from '../collision/capsule';
 import type { Solid, SolidHit } from '../collision/solids';
 import { hurtSolid } from '../core/damage';
@@ -122,7 +123,9 @@ export function callOff(t: Actor): void {
 
 function dropEverything(w: World, t: Actor): void {
   callOff(t);
-  if (w.tick < t.kneelUntil && t.act.id !== 'kneel') setAct(w, t, 'kneel', t.kneelUntil - w.tick);
+  // Fresh from its pod it is on one knee too, but not stunned: nobody may hack it yet.
+  const landing = t.act.id === 'drop' && w.tick < t.act.at + t.act.ticks;
+  if (w.tick < t.kneelUntil && t.act.id !== 'kneel' && !landing) setAct(w, t, 'kneel', t.kneelUntil - w.tick);
 }
 
 // ---------- turning ----------
@@ -204,7 +207,7 @@ function move(w: World, t: Actor, f: Frame, top: number, still: boolean): void {
     const speed = top * stat(t.holder, 'move.speed') * wants * surge * (back ? 0.75 : 1);
     push(t, f, dx * speed, dz * speed, moving);
   }
-  t.vel.y = Math.max(-TERMINAL, t.vel.y - GRAVITY * DT);
+  t.vel.y = Math.max(-TERMINAL, t.vel.y - GRAVITY * w.gravity * DT);
   shoveApart(w, t);
   if (t.grounded) guardLedge(w, t);
 
@@ -296,14 +299,14 @@ function land(w: World, t: Actor, f: Frame, speed: number): void {
 
 /** The body without its shield, per titan type. */
 const bare = new Map<string, readonly HitVolume[]>();
-/** A shield comes down while its titan kneels or is frozen, and when an enemy vents or has someone on its hatch. */
+/** A shield comes down while its titan kneels or is frozen, for a moment when enough shots have knocked it aside, and when an enemy vents or has someone on its hatch. */
 function holdShield(w: World, t: Actor, def: TitanDef | BossDef, still: boolean): void {
   if (t.boss) return;
   if (!bare.has(t.def)) bare.set(t.def, def.volumes.filter((v) => v.part !== 'shield'));
   const open = bare.get(t.def), mind = t.holder.isPlayer ? null : t.titan.mind;
   if (open.length === def.volumes.length) return;
   // A charge carries it the whole way, whatever comes after.
-  t.volumes = still || (!t.tow && (mind?.phase === 'vent' || mind?.phase === 'ridden')) ? open : def.volumes;
+  t.volumes = still || guardDown(w, t) || (!t.tow && (mind?.phase === 'vent' || mind?.phase === 'ridden')) ? open : def.volumes;
 }
 
 function usePower(w: World, t: Actor, def: TitanDef | BossDef): void {

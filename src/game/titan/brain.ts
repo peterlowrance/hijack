@@ -13,7 +13,7 @@ import { eyeOf, out, type World } from '../core/world';
 import { callOff, helpless, STOMP_WINDUP, uncharge, wake, wrap } from './body';
 import { apart } from './feet';
 import { frameOf, POWER } from './frames';
-import { navOf, type Nav } from './nav';
+import { buildNav, navOf, type Nav } from './nav';
 import type { Phase, TitanMind } from './rig';
 import { crew, isElite } from './spawn';
 
@@ -45,8 +45,8 @@ interface Scene {
 export function thinkTitans(w: World): void {
   if (!w.actors.some((a) => a.titan)) return;
   const { pilot, mode, holder } = w.player;
+  buildNav(w);
   const target = pilot.seat ?? pilot, nav = navOf(w);
-  nav.build();
   let any = false, attacking = 0;
   for (const t of w.actors) {
     if (!thinks(w, t)) continue;

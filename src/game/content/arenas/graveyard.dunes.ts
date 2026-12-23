@@ -4,12 +4,15 @@ import { arena } from '../../core/define';
 import { vec } from '../../core/vec';
 import { containers, doors, dune, EAST, spawns } from '../../director/build';
 
+/** The biggest one, with a titan under it: see changes/graveyard.dunes.ts. */
+export const DUNE = { at: vec(2, 0, 16), long: 50, high: 6, run: 15, yaw: 0.2 };
+
 export default arena({
   biome: 'graveyard', name: 'Shifting Dunes', size: vec(132, 44, 112),
   build(b) {
     b.floor(vec(), vec(132, 2, 112));
     dune(b, vec(-32, 0, -14), 44, 5, 13, 0.35);
-    dune(b, vec(2, 0, 16), 50, 6, 15, 0.2);
+    dune(b, DUNE.at, DUNE.long, DUNE.high, DUNE.run, DUNE.yaw);
     dune(b, vec(34, 0, -16), 46, 5.5, 14, 0.45);
     dune(b, vec(0, 0, -42), 34, 3.6, 10, 1.45);
     dune(b, vec(44, 0, 36), 30, 4, 11, 1.2);

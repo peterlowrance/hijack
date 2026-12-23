@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { Teacher, type Moment } from '../../src/ui/hud/teach';
 
 const calm: Moment = {
-  place: 'foot', settled: 100, fighting: true, opening: null, holding: null, shrugged: false, stunnedAbout: false, rival: false, dazed: false, steal: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
+  place: 'foot', underfoot: null, newPart: null, settled: 100, fighting: true, opening: null, sprint: false, way: null, soon: null, fell: false, over: false, holding: null, shrugged: false, stunnedAbout: false, rival: false, dazed: false, steal: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
   soldiers: false, soldiersAhead: false, soldiersUnderfoot: false, wall: false, healthLow: false, ammoLow: false, twoGuns: false, chain: 0, landed: false,
   hullLow: false, doomed: false, typing: false, powerReady: false, power: '', arms: null, crew: false, boss: false,
-  parts: false, partInReach: null, doorInReach: null, doorsOpen: false, gate: false,
+  parts: false, partInReach: null, doorsOpen: false, gate: false,
 };
 /** Someone who already knows how to walk, jump and slide. */
 const walker = () => new Teacher({ move: 9, jump: 9, slide: 9, shoot: 9 });
@@ -57,7 +57,7 @@ describe('prompts', () => {
   });
   it('teach stealing the next titan on the first flight, whatever is attacking, and what is lost by landing', () => {
     const t = walker(), m: Moment = { ...calm, place: 'air', chain: 2, titanAbout: true, threats: { rocket: '', aim: 'The Bulwark' } };
-    expect(t.pick(m, 0)).toMatchObject({ id: 'stayup', keys: ['alt'], rip: true, lead: '', text: 'Stun the next titan and steal it before you land, or lose your +20% damage' });
+    expect(t.pick(m, 0)).toMatchObject({ id: 'stayup', keys: ['alt'], rip: true, lead: '', text: 'Stun the next titan and hack it before you land, or lose your +20% damage' });
     expect(t.pick({ ...m, titanAhead: true, stunnedAbout: true }, 0.1).lead).toBe('In reach!');
     // Too late the moment you stand on the ground.
     expect(t.pick({ ...m, place: 'foot', chain: 0, landed: true }, 0.2).id).toBe('rocket');
@@ -97,18 +97,27 @@ describe('prompts', () => {
   });
   it('drop the last room\'s prompt in the next one, whose clock starts at zero again', () => {
     const t = walker();
-    expect(t.pick({ ...calm, doorsOpen: true, doorInReach: 'Healing' }, 90).id).toBe('door');
+    expect(t.pick({ ...calm, doorsOpen: true }, 90).id).toBe('doors');
     t.enter();
     expect(t.pick(calm, 0)).toBeNull();
   });
-  it('name the part and the door in front of you, however experienced you are', () => {
+  it('name the part in front of you, however experienced you are', () => {
     const t = walker();
     expect(t.pick({ ...calm, place: 'wreck', parts: true, partInReach: 'Harpoon', holding: 0.4 }, 0)).toMatchObject({ id: 'part', text: 'Tear off Harpoon', progress: 0.4, rip: true });
-    expect(t.pick({ ...calm, doorsOpen: true, doorInReach: 'Healing' }, 5).text).toBe('Go through: Healing');
   });
   it('tell someone in a titan to climb out for a door, but not for a gate it fits through', () => {
     const m: Moment = { ...calm, place: 'titan', doorsOpen: true };
-    expect(walker().pick({ ...m, doorInReach: 'Healing' }, 0).id).toBe('climbout');
+    expect(walker().pick(m, 0).id).toBe('climbout');
     expect(walker().pick({ ...m, gate: true }, 0).id).toBe('gate');
+  });
+  it('on the run up to a boss, say only what to jump aside from and how to go on', () => {
+    const t = new Teacher(), m: Moment = { ...calm, sprint: true, soldiers: true, soldiersAhead: true, healthLow: true, ammoLow: true, titan: true };
+    expect(t.pick(m, 0)).toBeNull();
+    expect(t.pick({ ...m, threats: { guns: '', sniper: '', shield: '' } }, 1)).toBeNull();
+    expect(t.pick({ ...m, threats: { rocket: '' } }, 2).id).toBe('rocket');
+    expect(t.pick({ ...m, way: 'grapple' }, 5)).toMatchObject({ id: 'way.grapple', keys: ['alt'], lead: '', rip: false });
+    expect(t.pick({ ...m, way: 'grapple', fell: true }, 6).lead).toBe('You fell!');
+    // It is over the moment the player goes on.
+    expect(t.pick(m, 6.1)).toBeNull();
   });
 });

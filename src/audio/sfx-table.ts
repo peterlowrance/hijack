@@ -20,6 +20,8 @@ export interface SfxDef {
   variants: number;
   /** Music dip while this plays: [decibels, seconds]. */
   duck?: readonly [number, number];
+  /** Plays the recording of another sound, mixed in its own way. */
+  file?: string;
 }
 
 const s = (p: SfxDef['p'], max: number, o: Partial<SfxDef> = {}): SfxDef =>
@@ -56,6 +58,12 @@ export const SFX = {
 
   grapple_fire: s(2, 2), grapple_attach: s(2, 2), grapple_reel: s(2, 1),
   hatch_rip: s(3, 2, { ref: 16, clear: true, duck: [-7, 1.4] }), hatch_throw: s(3, 2, { clear: true }),
+  // A ship's worth of steel under strain: the same metal, without hushing the music every time.
+  groan: s(1, 3, { ref: 30, gap: 0.2, jitter: 0.12, file: 'hatch_rip' }),
+  // The arena is about to change: a boss's warning, up and down, over the whole place.
+  siren: tune(3, 4, { gap: 0, duck: [-6, 2.5], file: 'warn_boss' }),
+  // Something breaks the surface of water or acid: the rush of a dash, lower.
+  splash: s(1, 4, { ref: 8, gap: 0.07, jitter: 0.18, file: 'dash' }),
   seated: tune(3, 1), chain: tune(3, 2), chain_lost: tune(2, 1), part_rip: tune(3, 1, { duck: [-8, 1.8] }),
 
   key_up: tune(3, 2, { gap: 0 }), key_left: tune(3, 2, { gap: 0 }), key_right: tune(3, 2, { gap: 0 }), key_down: tune(3, 2, { gap: 0 }),
@@ -92,6 +100,6 @@ export type SfxId = keyof typeof SFX;
 
 /** The file names behind one id. */
 export function filesFor(id: SfxId): string[] {
-  const n = SFX[id].variants;
-  return n === 1 ? [id] : Array.from({ length: n }, (_, i) => `${id}_${i + 1}`);
+  const { variants: n, file = id }: SfxDef = SFX[id];
+  return n === 1 ? [file] : Array.from({ length: n }, (_, i) => `${id}_${i + 1}`);
 }

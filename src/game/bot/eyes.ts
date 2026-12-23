@@ -115,7 +115,7 @@ export class Eyes {
       const o = best * 7, { at } = t, age = Math.min(w.tick - t.tick[best], delay + 20) / 60;
       // People do lead a target, up to a point.
       s.vx = at[o + 3]; s.vy = at[o + 4]; s.vz = at[o + 5];
-      s.x = at[o] + s.vx * age; s.y = at[o + 1] + (a.kind === 'drone' ? s.vy * age : 0); s.z = at[o + 2] + s.vz * age;
+      s.x = at[o] + s.vx * age; s.y = at[o + 1] + (a.kind === 'drone' || a.troop?.jet.lit ? s.vy * age : 0); s.z = at[o + 2] + s.vz * age;
       s.yaw = at[o + 6];
       s.inView = t.clear;
       s.kneeling = !!(t.flags[best] & 1); s.doomed = !!(t.flags[best] & 2); s.elite = !!(t.flags[best] & 4); s.dazed = !!(t.flags[best] & 8);

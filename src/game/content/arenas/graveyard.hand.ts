@@ -6,7 +6,7 @@ import { add, vec, yawOf } from '../../core/vec';
 import { containers, doors, dune, EAST, slope, spawns } from '../../director/build';
 
 /** Each finger as the point on the palm it grows from, the angle it lies at, and how high its tip stands. */
-const FINGERS = [[-15, -0.66, 17], [-5.2, -0.22, 21], [5.2, 0.22, 20], [15, 0.66, 16]];
+export const FINGERS = [[-15, -0.66, 17], [-5.2, -0.22, 21], [5.2, 0.22, 20], [15, 0.66, 16]];
 
 export default arena({
   biome: 'graveyard', name: 'The Open Hand', size: vec(128, 44, 112),

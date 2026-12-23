@@ -9,11 +9,14 @@ import { add, scale, sub, turn, vec, type Vec } from '../core/vec';
 import type { TitanId } from '../core/vocab';
 import { eyeOf, type World } from '../core/world';
 import type { Rng } from '../random';
+import { stageOf } from '../run/rooms';
 import type { Session } from '../run/session';
+import { PILOT } from '../player/tuning';
 import { codeOf } from '../titan/spawn';
 import { Eyes, type Seen } from './eyes';
 import { newWant, wrap, type Want } from './hands';
 import { Paths } from './paths';
+import { Runner } from './runner';
 import type { BotKind, Skill } from './skills';
 
 const THINK = 4;
@@ -28,6 +31,7 @@ const RAMP = { foot: 21, z: 5, top: 7 };
 export class Mind {
   private want: Want = newWant();
   private readonly eyes: Eyes;
+  private readonly runner: Runner;
   private paths: Paths | null = null;
   private world: World | null = null;
   private target: Seen | null = null;
@@ -37,6 +41,8 @@ export class Mind {
   private stuckX = 0; private stuckZ = 0; private stuckAt = 0; private freeUntil = 0; private freeX = 0; private freeZ = 0;
   private armsUntil = 0; private door = -1;
   private wreckFor = 0; private gateFor = 0; private doorFor = 0;
+  /** Ticks spent on guards since the last way point, and which one that was. */
+  private metFor = 0; private metAt = 0;
   private dryX = 0; private dryZ = 0;
   /** Something glowing on the boss that can be hit from here, in its body space. */
   private mark: Vec | null = null;
@@ -45,6 +51,7 @@ export class Mind {
 
   constructor(private readonly kind: BotKind, private readonly skill: Skill, private readonly rng: Rng) {
     this.eyes = new Eyes(skill);
+    this.runner = new Runner(skill, rng);
   }
 
   think(game: Session, events: readonly SimEvent[], yaw: number, pitch: number): Want {
@@ -59,6 +66,7 @@ export class Mind {
       want.letter = null; want.x = want.z = 0;
       if (mode.k !== 'foot' && mode.k !== 'hooked') this.onFootSince = w.tick;
       if (mode.k === 'dead') this.target = null;
+      else if (w.sprint) this.sprint(w, yaw, pitch);
       else if (game.phase === 'doors' || game.phase === 'wreck') this.leave(game, w, yaw, pitch);
       else if (mode.k === 'latched') want.use = true;
       else if (pilot.seat) this.drive(w, yaw, pitch, false);
@@ -75,7 +83,30 @@ export class Mind {
     this.eyes.forget();
     this.target = null; this.mark = null; this.want = newWant(); this.onFootSince = w.tick; this.door = -1;
     this.want.yaw = w.player.pilot.yaw;
+    this.runner.arrive(); this.metFor = 0;
     this.stuckAt = 0; this.wreckFor = 0; this.gateFor = 0; this.doorFor = 0; this.freeUntil = 0; this.strafeUntil = 0; this.armsUntil = 0;
+  }
+
+  // ---------- the stretch before a boss ----------
+
+  /** On to the gate. Guards are shot in passing; a beginner stops for them, for a while. */
+  private sprint(w: World, yaw: number, pitch: number): void {
+    const { want } = this, free = this.runner.run(w, want, yaw, pitch), { reached } = w.sprint, ahead = want.yaw;
+    this.target = null;
+    if (reached !== this.metAt) { this.metAt = reached; this.metFor = 0; }
+    if (!free || this.kind === 'titan') return;
+    const gun = w.player.guns[w.player.hand], def = gun && Content.weapons.get(gun.id);
+    if (def?.mag && !gun.reloadUntil && gun.ammo < def.mag * 0.3) want.reload = true;
+    let foe: Seen | null = null;
+    for (const s of this.eyes.seen) {
+      if (!s.inView || s.kind === 'boss' || s.range > 26 || Math.abs(wrap(Math.atan2(-(s.x - w.player.pilot.pos.x), -(s.z - w.player.pilot.pos.z)) - ahead)) > 0.9) continue;
+      if (!foe || s.range < foe.range) foe = s;
+    }
+    if (!foe) return;
+    this.target = foe;
+    this.aim(w, foe, false);
+    this.shoot(w, foe, yaw, pitch, true);
+    if (this.skill.picks < 0.5 && (this.metFor += THINK) < ticks(3)) want.x = want.z = 0;
   }
 
   // ---------- on foot ----------
@@ -87,7 +118,7 @@ export class Mind {
     if (def?.mag && !gun.reloadUntil && (gun.ammo <= 0 || gun.ammo < def.mag * 0.4 && !seen.some((s) => s.inView))) want.reload = true;
 
     const prize = this.kind === 'foot' ? null : this.pickPrize(seen, w), ready = !!prize?.kneeling;
-    const eager = this.kind === 'titan' || !pilot.grounded && p.gravity < 20 || prize?.kneeling || w.tick - this.onFootSince > ticks(skill.hesitates);
+    const eager = this.kind === 'titan' || !pilot.grounded && p.gravity === PILOT.launchGravity || prize?.kneeling || w.tick - this.onFootSince > ticks(skill.hesitates);
     const lying = this.kind !== 'titan' && lies(w) && seen.some((s) => s.kind === 'boss');
     if (ready && eager && !lying && !(hurt < 0.3 && skill.picks > 0.5 && prize.range > GRAPPLE_REACH)) {
       this.target = prize;
@@ -154,7 +185,7 @@ export class Mind {
       // Even with its heart open: nobody nearly dead keeps at it with a soldier about to heal from.
       if (s.kind === 'boss') cost = lying && hurt > 0.45 ? 0 : cost * 0.5 + (hurt > 0.45 ? 12 : 60);
       if (s.kind === 'drone' || s.def === 'climber') cost *= 0.8;
-      if ((s.def === 'sniper' || s.def === 'rocket' || s.def === 'engineer') && this.skill.picks) cost *= 0.75;
+      if ((s.def === 'sniper' || s.def === 'rocket' || s.def === 'engineer' || s.def === 'harpooner') && this.skill.picks) cost *= 0.75;
       if (s.id === this.target?.id) cost *= 0.7;
       if (cost < least) { least = cost; best = s; }
     }
@@ -279,8 +310,9 @@ export class Mind {
     if ((this.doorFor += THINK) > ticks(30)) { this.doorFor = 0; this.door = (this.door + 1) % game.doors.length; }
     const at = w.arena.doors[this.door].at, d = Math.hypot(at.x - pilot.pos.x, at.z - pilot.pos.z);
     this.lookAt(w, at.x, at.y + 1.6, at.z);
-    if (d > 1.5) this.walk(w, at, inTitan);
-    if (d < 3 && !inTitan) want.use = w.tick % 24 < 12;
+    if (d > 0.5) this.walk(w, at, inTitan);
+    // Four keys only make eight directions, too few for a ledge: on the way it looks where it goes.
+    if (d > 8) this.lookAt(w, pilot.pos.x + this.dir.x * 10, pilot.pos.y + 1.6, pilot.pos.z + this.dir.z * 10);
     if (d > 25 && !inTitan && this.rng.next() < 0.03) want.dash = true;
   }
 
@@ -367,6 +399,7 @@ export class Mind {
   private walk(w: World, to: { x: number; y: number; z: number }, inTitan: boolean): void {
     this.paths.way(w.player.holder.body.pos, to, inTitan, this.dir);
     this.want.x = this.dir.x; this.want.z = this.dir.z;
+    if (this.dir.y > 0 && w.tick % 30 < THINK) this.want.hop = true;
   }
   /** Sideways round somebody, changing its mind now and then. `lean` below 0 also backs away. */
   private circle(w: World, s: Seen, lean: number): void {
@@ -462,7 +495,7 @@ export function pickDoor(game: Session, skill: Skill, rng: Rng): number {
   doors.forEach(({ reward: r, elite }, i) => {
     let score = rng.next();
     if (r.kind === 'heal') score += hurt * 8;
-    else if (r.kind === 'gun') score += run.guns.length < 2 ? 3 : 0.3;
+    else if (r.kind === 'gun') score += run.guns.length < 2 ? 3 : 0.3 + (stageOf(run.room) + 1 - Math.max(...run.guns.map((g) => g.mark))) * 0.9;
     else if (r.kind === 'boon') score += held.has(r.element) ? 2.5 : 1.8;
     else if (r.kind === 'glue') score += run.upgrades.length > 3 ? 2.4 : 1;
     else if (r.kind === 'gamble') score += 0.8;

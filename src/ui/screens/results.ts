@@ -1,4 +1,5 @@
 import { Content } from '../../game/core/registry';
+import { ROOMS } from '../../game/run/rooms';
 import type { Results } from '../../game/run/session';
 import { h } from '../dom';
 import { placeName, runMap } from './doors';
@@ -7,8 +8,10 @@ import { button, type Screen } from './stack';
 import { lockTile } from './unlocks';
 
 export interface ResultsData {
-  results: Pick<Results, 'won' | 'quit' | 'cleared' | 'room' | 'biome' | 'seconds' | 'bestChain' | 'killedBy' | 'modeName' | 'mode' | 'unlocked' | 'openedMode' | 'tally'>;
+  results: Pick<Results, 'won' | 'quit' | 'cleared' | 'room' | 'biome' | 'order' | 'seconds' | 'bestChain' | 'killedBy' | 'modeName' | 'mode' | 'unlocked' | 'openedMode' | 'tally'>;
   build: readonly Held[];
+  /** It ended on the run up to a boss. */
+  sprint: boolean;
   /** Name of the part kept for next time. */
   trophy: string | null;
   onAgain(): void; onTitle(): void;
@@ -41,8 +44,8 @@ export function resultsScreen(d: ResultsData): Screen {
   ];
   const el = h('section.screen.sheet.results',
     h('header.head', h('h2', r.won ? 'You won' : r.quit ? 'Run over' : 'You died'), h('p', story(r))),
-    runMap(r.won ? 16 : r.room, !r.won),
-    h('ul.stats', stat(`${r.cleared}/16`, 'rooms cleared'), stat(clock(r.seconds), 'time'), stat(stolen, stolen === 1 ? 'titan stolen' : 'titans stolen'), stat(`×${r.bestChain}`, 'best steal chain'), stat(r.tally.kills, r.tally.kills === 1 ? 'kill' : 'kills')),
+    runMap(r.order, { room: r.won ? ROOMS : r.room, sprint: d.sprint }, !r.won),
+    h('ul.stats', stat(`${r.cleared}/${ROOMS}`, 'rooms cleared'), stat(clock(r.seconds), 'time'), stat(stolen, stolen === 1 ? 'titan hacked' : 'titans hacked'), stat(`×${r.bestChain}`, 'best hack chain'), stat(r.tally.kills, r.tally.kills === 1 ? 'kill' : 'kills')),
     h('div.pause-cols',
       h('div.pause-build', h('h3', 'Your upgrades', h('span', String(d.build.length))), d.build.length ? list : h('p.empty', 'You did not pick any this time.')),
       (r.unlocked.length > 0 || news.length > 0) && h('div.opened', h('h3', 'New for your next run'), ...news, h('ul', ...r.unlocked.map(lockTile)))),

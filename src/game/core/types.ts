@@ -1,9 +1,11 @@
 // Every shape the simulation and its content share. Types only.
+import type { Guard } from './guard';
 import type { BossRig } from '../boss/rig';
 import type { SolidDef } from '../collision/solids';
 import type { Mind } from '../enemies/mind';
 import type { TroopRig } from '../enemies/rig';
 import type { TitanRig } from '../titan/rig';
+import type { Rng } from '../random';
 import type { Career } from '../run/state';
 import type { Find } from './find';
 import type { Verbs } from './verbs';
@@ -65,6 +67,8 @@ export interface Actor extends Capsule {
   hp: number; maxHp: number; alive: boolean;
   /** Ignores damage until this tick. */
   safeUntil: number;
+  /** Tick it was last hurt. */
+  hurtAt: number;
   /** Titans: damage towards kneeling, and the tick it gets up again. */
   stagger: number; kneelUntil: number;
   /** Soldiers and drones: reeling and flashing until this tick, open to a glory kill. */
@@ -73,6 +77,8 @@ export interface Actor extends Capsule {
   doomAt: number | null;
   /** Winding up an ult whose first strike is on this tick. A doomed titan holds together until then. */
   ultAt: number | null;
+  /** How worn its shield is, if it has one. See guard.ts. */
+  guard: Guard;
   /** Every shot that meets this body bounces off. Set by `act.deflect`. */
   deflect: Deflect | null;
   /** Gets the credit when a doomed titan blows. */
@@ -318,7 +324,8 @@ export interface Use {
 export interface ArmUse<V, S> extends Use { v: Nums<V>; state: S; level: number }
 
 /** A weapon somebody is carrying. */
-export interface WeaponState { id: string; ammo: number; heat: number; charge: number; readyAt: number; reloadUntil: number }
+/** `mark`: guns found further into a run hit harder. 1 for everything that is not a pilot's gun. */
+export interface WeaponState { id: string; mark: number; ammo: number; heat: number; charge: number; readyAt: number; reloadUntil: number }
 
 // ---------- boss parts ----------
 
@@ -376,8 +383,10 @@ export interface EnemyDef {
   hp: number; speed: number;
   /** Targets on it, such as a shield. Left out: one plain capsule. */
   volumes?: readonly HitVolume[];
-  /** What the director pays for one, and the first biome it may appear in. */
-  cost: number; from: BiomeId;
+  /** What the director pays for one, and the place it lives in: it turns up there and, later in the run, in the places after it. */
+  cost: number; from: BiomeId | 'anywhere';
+  /** Stays away while its place is the first of a run: too much to meet at the very start. */
+  veteran?: boolean;
   weapon?: WeaponDef;
   start: string;
   /** Named states. Fill in b.intent; return another state's name to change to it. */
@@ -404,6 +413,20 @@ export interface ArenaDef {
   build(b: ArenaBuilder): void;
   waves: { budget: number; titans: number; when: 'start' | 'half' | 'clear' }[];
 }
+/**
+ * The stretch before a boss: half a minute on foot through something big that is going wrong.
+ * One way, no locked doors, nobody has to be killed. See src/game/sprint/.
+ */
+export interface SprintDef {
+  id: string;
+  biome: BiomeId;
+  name: string;
+  /** What to do, in a few words for the HUD. */
+  goal: string;
+  size: Vec;
+  /** `rng` decides which version of it this run gets. */
+  build(b: SprintBuilder, rng: Rng): void;
+}
 export type SpawnKind = 'pilot' | 'infantry' | 'titan' | 'air';
 /** `at` is always the middle of the footprint at floor level; `size` is the full size. */
 export interface ArenaBuilder {
@@ -417,6 +440,130 @@ export interface ArenaBuilder {
   prop(look: string, at: Vec, yaw?: number): void;
   spawn(kind: SpawnKind, at: Vec): void;
   door(at: Vec, yaw: number): void;
+}
+/** How you get from one way point to the next. */
+export type Way = 'run' | 'jump' | 'slide' | 'wallrun' | 'grapple';
+export interface SprintBuilder extends ArenaBuilder {
+  /**
+   * The next point of the way, in order from the start to the gate. `how` you get there from the one before.
+   * Whoever falls comes back to the last one reached, so each has to be firm ground with room to stand;
+   * leave `firm` false for one in the air, on a wall or on something that goes away.
+   * `hook` is what to grapple on the way there, for 'grapple'. Returns its index, for `on` below.
+   */
+  way(at: Vec, how: Way, firm?: boolean, hook?: Vec): number;
+  /** A soldier who is already standing there. */
+  guard(id: EnemyId, at: Vec): void;
+  /** Something to pick up on the way: gives back this much health. */
+  health(at: Vec, amount: number): void;
+  /** Something big that moves once: `on` is the way point that sets it off. */
+  piece(p: WayPiece): void;
+  /** The boss shows itself. It hurts nobody and nothing hurts it. */
+  cameo(c: CameoDef): void;
+  /** The whole place is travelling. */
+  ride(r: RideDef): void;
+  /** The place comes apart behind the player. */
+  chase(c: ChaseDef): void;
+}
+export interface Pose { at: Vec; yaw: number; pitch: number; roll: number }
+/**
+ * A crane, a plate of a hull, a mast: one box that stands at `from` until something sets it off, then moves to `to`. It is only ever solid while it stands still, so it can never crush or carry anybody.
+ * `at` is the middle of its foot and it turns about that point, so a mast falls over by its pitch alone.
+ * No roll where it is solid: collision has none.
+ */
+export interface PieceDef {
+  id: string; look: string; size: Vec;
+  from: Pose; to: Pose;
+  /** Seconds from whatever sets it off until it moves, and how long that takes. */
+  wait: number; seconds: number;
+  /** 'fall' speeds up, 'slide' eases in and out, 'burst' is thrown: up first, then down to `to`. 'stamp' comes down on `to`, stands there a moment and goes back up to `from`. */
+  curve: 'fall' | 'slide' | 'burst' | 'stamp';
+  /** When it is something to stand on or run into. */
+  solid: 'before' | 'after' | 'both' | 'never';
+}
+/** One of a sprint: the player sets it off by reaching this way point. */
+export interface WayPiece extends PieceDef { on: number }
+/**
+ * The boss comes up from `from` to `to` in `rises` seconds and stays until the player has got past it, to way point
+ * `past`. Whoever stands about between `edge` and `edge` + `reach` metres short of it has its fists come down on them,
+ * with a circle first, and whoever flies by has it swing at them: that one always misses.
+ */
+export interface CameoDef {
+  on: number; wait: number; rises: number;
+  from: Vec; to: Vec; yaw: number;
+  past: number; edge: number; reach: number;
+}
+/**
+ * What drives the player on: everything with a floor's look (`FALLS` in src/game/sprint/chase.ts) goes, box by box,
+ * from the start towards +x as far as `to`. It keeps close behind whoever runs, never passes the last way point they
+ * reached, and stings whoever lets it catch up. So build floors in short sections.
+ * `half`: half the width of the place, for what blows up along its sides.
+ */
+export interface ChaseDef { on: number; wait: number; from: number; to: number; speed: number; half: number }
+/**
+ * The place itself is on the move, straight towards +x. In the simulation it stands still: the view moves
+ * the rest of the world past it. `rideAt` in src/game/sprint/ride.ts says where it is on any tick.
+ */
+export interface RideDef {
+  /** Way point that sets it off, and seconds from there. */
+  on: number; wait: number;
+  /** Down the slope, faster all the way. After that it goes on at `cruise` metres a second, for as long as the player takes. */
+  slide: { seconds: number; metres: number };
+  cruise: number;
+  /** From where it starts to what it runs into in the end. */
+  metres: number;
+  /** Way point that begins the last stretch, how long that is, and seconds until it hits. */
+  last: { on: number; metres: number; seconds: number };
+}
+/**
+ * An arena that changes once, in the pause before its last wave. The file is called after the arena.
+ * How to write one: src/game/director/change.ts.
+ */
+export interface ChangeDef {
+  id: string;
+  name: string;
+  /** Printed big, and what to do about it, printed below: a few plain words each. */
+  shout: string; advice: string;
+  /** Seconds from the siren until it begins. */
+  warn: number;
+  /** `rng` decides which version of it this run gets. */
+  build(b: ChangeBuilder, rng: Rng): void;
+}
+export interface ChangeBuilder {
+  /** Where everybody has to look: the middle of it, up where it can be seen. */
+  look(at: Vec): void;
+  /** Something big that moves once. `wait` counts from the moment the change begins. */
+  piece(p: PieceDef): void;
+  /**
+   * Boxes of the arena that are gone from then on: all with this look whose middle is within `radius` metres of `at`,
+   * seen from above. `wait` seconds after the change begins.
+   */
+  gone(look: string, at: Vec, radius?: number, wait?: number): void;
+  /** The box with this look nearest to `at` comes loose and moves to `to`: a gate, a stack, a piece of floor. */
+  loosen(look: string, at: Vec, p: Pick<PieceDef, 'id' | 'wait' | 'seconds' | 'curve' | 'solid'> & { to: Partial<Pose> }): void;
+  /** A piece of floor drops out of the world, `wait` seconds after the change begins. Nothing is left there. */
+  drop(look: string, at: Vec, wait?: number): void;
+  /** At most one. */
+  liquid(l: LiquidDef): void;
+  /** Every few seconds this spot throws whoever stands on it about `high` metres up. It shows before it does. */
+  vent(at: Vec, radius: number, high: number): void;
+  /** Share of the usual weight that everybody has during the last wave: at 0.5 a jump goes twice as high. */
+  gravity(share: number): void;
+  /** Where enemies come from as well, from then on. The elite lands on one of the titan spots, whichever suits where the player is. */
+  spawn(kind: Exclude<SpawnKind, 'pilot'>, at: Vec): void;
+  /** Where the new part begins: the foot of a ramp, the first sheet of ice. A green arrow with this name, three words at most, leads to the nearest one until the player is within `near` metres of one, 5 if left out. */
+  way(at: Vec, name: string, near?: number): void;
+}
+/**
+ * A level that rises or falls between two heights. It lies over every floor of its area that is lower.
+ * People are slow in it and titans wade. Acid burns as well, but never takes the last of the player's health.
+ */
+export interface LiquidDef {
+  look: 'water' | 'acid';
+  from: number; to: number;
+  /** Seconds after the change begins, and how long it takes. */
+  wait?: number; seconds: number;
+  /** Seen from above. Left out: everywhere. */
+  area?: { x: number; z: number; w: number; d: number };
 }
 /** What building an arena produces. Collision and the renderer read the same pieces. */
 export interface ArenaLayout {

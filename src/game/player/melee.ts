@@ -63,12 +63,19 @@ export function startMelee(w: World): void {
   if (target) strike(w, p.holder, target, P.punch, { action: 'melee', source: 'punch', at: middle(target), push: scale(forward(pilot.yaw), P.punchPush * target.mass) });
 }
 
-const TURNS = ['punch', 'uppercut', 'throw'] as const;
+const TURNS = ['punch', 'jack', 'uppercut', 'slam', 'throw', 'combo', 'backhand'] as const, SMALL = ['slam', 'backhand'] as const;
+/** A wall this close behind him, in metres, is where he goes. */
+const WALL = 2.6;
 function finisher(w: World, t: Actor): Finisher {
-  const { player: p } = w;
+  const { player: p } = w, { pilot } = p, n = p.finished++;
   if (t.kind === 'drone') return 'tear';
-  if (!p.pilot.grounded && p.pilot.pos.y > t.pos.y + 1.4) return 'stomp';
-  return TURNS[p.finished++ % TURNS.length];
+  if (!pilot.grounded && pilot.pos.y > t.pos.y + 1.4) return 'stomp';
+  if (t.kind === 'swarm') return SMALL[n % SMALL.length];
+  const line = sub(t.pos, pilot.pos), flat = Math.hypot(line.x, line.z) || 1, on = vec(line.x / flat, 0, line.z / flat);
+  if (dot(forward(t.yaw), on) > 0.5) return 'snap';
+  // Not twice in a row, or a fight along a wall is all the same.
+  if (n % 2 && w.solids.ray(middle(t), on, WALL)) return 'wall';
+  return TURNS[n % TURNS.length];
 }
 
 /** One tick of a glory kill: in, the blow, and free again with every move ready. */
@@ -84,7 +91,7 @@ export function stepGlory(w: World): void {
   else b.vel = vec();
   moveCapsule(w.solids, b);
   if (age === P.gloryHit) {
-    strike(w, p.holder, t, t.maxHp * 100, { action: 'melee', source: 'glory', how: g.move === 'stomp' ? 'stomp' : 'shot', at: middle(t), push: scale(forward(b.yaw), P.punchPush * t.mass) });
+    strike(w, p.holder, t, t.maxHp * 100, { action: 'melee', source: 'glory', how: g.move === 'stomp' || g.move === 'slam' ? 'stomp' : 'shot', at: middle(t), push: scale(forward(b.yaw), P.punchPush * t.mass) });
     heal(w, p.holder, TUNING.gloryHeal, 'glory');
   }
   if (age < P.gloryTicks) return;

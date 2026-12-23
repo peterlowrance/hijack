@@ -1,5 +1,5 @@
-// Getting enemies into the arena: at once when nobody is looking, otherwise in
-// a drop pod that shows where it lands before it does.
+// Getting enemies into the arena. Everybody comes down in a drop pod that shows
+// where it lands before it does. Only drones fly in by themselves.
 import { newWeapon } from '../core/firing';
 import { Content } from '../core/registry';
 import { ticks, TUNING } from '../core/tuning';
@@ -8,16 +8,19 @@ import { copy, sub, vec, yawOf, type Vec } from '../core/vec';
 import { Verbs } from '../core/verbs';
 import type { EnemyId, TitanId } from '../core/vocab';
 import { hasRoom, out, spawn, type World } from '../core/world';
+import { enter } from '../enemies/think';
 import { spawnTitan } from '../titan/spawn';
 import type { Arrival, Fight, Pod } from './fight';
 import { OPENING } from './opening';
 
 export const PODS = {
   titan: { seconds: 2.4, radius: 4, damage: 40, push: 9 },
-  squad: { seconds: 1.5, radius: 2.2, damage: 12, push: 5 },
+  squad: { seconds: 2, radius: 2.2, damage: 12, push: 5 },
 } as const;
-/** A titan lands on one knee, so somebody quick can be on it before it stands. */
+/** A titan lands on one knee and gets up. That is not a stun: see `canSteal`. */
 const LANDING_KNEEL = 0.9;
+/** Drones start this far above where they are going, in metres. */
+const FLY_IN = 28;
 
 const facingPlayer = (w: World, at: Vec): number => yawOf(sub(w.player.holder.body.pos, at));
 
@@ -43,7 +46,7 @@ export function callPod(w: World, f: Fight, at: Vec, load: Pick<Pod, 'titan' | '
   const kind = load.titan ? PODS.titan : PODS.squad;
   const id = w.nextId++;
   f.pods.push({ id, at: copy(at), calledAt: w.tick, landsAt: w.tick + ticks(kind.seconds), ...load });
-  out(w, { t: 'pod', id, at: copy(at), seconds: kind.seconds, radius: kind.radius, titan: !!load.titan });
+  out(w, { t: 'pod', id, at: copy(at), seconds: kind.seconds, radius: kind.radius, titan: !!load.titan, elite: !!load.titan?.elite });
 }
 
 /** Pods due now open. Whatever stands underneath is hurt, and cover is crushed. */
@@ -60,21 +63,24 @@ export function landPods(w: World, f: Fight): void {
         if (f.opening) by.stagger = by.maxHp * TUNING.staggerShare * OPENING.shaken;
         by.act = { id: 'drop', at: w.tick, ticks: ticks(LANDING_KNEEL) };
       }
-    } else for (const who of pod.squad) by = addTrooper(w, who) ?? by;
+    } else for (const who of pod.squad) {
+      const a = addTrooper(w, who);
+      // Inside until the doors have blown open.
+      if (a) { enter(w, a, 'landed'); by = a; }
+    }
     if (!by) continue;
     const kind = pod.titan ? PODS.titan : PODS.squad;
     new Verbs(w, by.holder, { cause: null, action: null, element: null, source: 'pod' }).burst(pod.at, kind.radius, kind.damage, { push: kind.push });
   }
 }
 
-/** Two bodies a tick at most, so a big squad never costs one long frame. */
-export function bringArrivals(w: World, f: Fight): void {
-  for (let n = 0; n < 2 && f.arrivals.length; n++) addTrooper(w, f.arrivals.shift());
+/** Drones need no pod: they dive in from high above. */
+export function flyIn(w: World, who: readonly Arrival[]): void {
+  for (const { def, at } of who) addTrooper(w, { def, at: vec(at.x, at.y + FLY_IN, at.z) });
 }
 
 export const waiting = (f: Fight, id: EnemyId): number => {
   let n = 0;
-  for (const a of f.arrivals) if (a.def === id) n++;
   for (const p of f.pods) for (const a of p.squad) if (a.def === id) n++;
   return n;
 };

@@ -2,7 +2,9 @@
 import { moveCapsule, teleport } from '../collision/capsule';
 import { landed } from '../core/holder';
 import { clearStatus } from '../core/status';
-import { DT } from '../core/tuning';
+import { heal } from '../core/damage';
+import { stat } from '../core/stats';
+import { DT, TICK_RATE, ticks, TUNING } from '../core/tuning';
 import { copy, vec } from '../core/vec';
 import { out, type World } from '../core/world';
 import { blastOf, hurtPilot } from './exit';
@@ -41,6 +43,15 @@ export function stepDead(w: World): void {
   out(w, { t: 'revived', at: copy(b.pos) });
   blastOf(w, 'revive', null).burst(copy(b.pos), P.reviveRadius, 10, { push: P.revivePush, proc: 0 });
 }
+
+/** Health that comes back by itself: only with an upgrade for it, and only once you have been left alone for a while. */
+export function mend(w: World): void {
+  const { pilot, holder } = w.player;
+  if (w.tick % EVERY || !pilot.alive || pilot.hp >= pilot.maxHp || w.tick - pilot.hurtAt < ticks(TUNING.regenAfter)) return;
+  const more = stat(holder, 'health.regen', 0);
+  if (more) heal(w, holder, (more * EVERY) / TICK_RATE, 'regen');
+}
+const EVERY = ticks(0.5);
 
 /** Sky City has edges. Falling off costs health, not the run: your crew winches you back up, whatever you were in the middle of. */
 export function stepPit(w: World): void {

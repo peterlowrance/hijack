@@ -9,7 +9,7 @@ const SMALL_RADIUS = 3.5;
 export default part({
   boss: 'distiller', slot: 'arm',
   name: 'Boiler Launcher',
-  text: 'Every titan you steal kicks out a red-hot boiler that bounces until it meets an enemy. It blows up, sets everyone near on fire and throws out {kegs} small boilers that blow up too.',
+  text: 'Every titan you hack kicks out a red-hot boiler that bounces until it meets an enemy. It blows up, sets everyone near on fire and throws out {kegs} small boilers that blow up too.',
   values: { kegs: per(4, 2, 12), damage: per(50, 20) },
   gives: ['burning'],
   unlock: { how: 'Destroy Distiller once.', when: (career) => (career.bossKills.distiller ?? 0) >= 1 },

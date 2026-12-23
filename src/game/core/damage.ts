@@ -57,6 +57,7 @@ function land(w: World, { from, target: t, amount, o }: Extract<Queued, { k: 'bl
   };
   t.hp -= soften(w, blow);
   t.lastBlow = blow;
+  if (dealt > 0) t.hurtAt = w.tick;
   if (o.push) t.vel = add(t.vel, o.push, 1 / t.mass);
   out(w, { t: 'hit', target: t.id, at, amount: dealt, weak, dot: blow.proc === 0, action, by: from.body.id, source: blow.source, element });
   if (blow.proc > 0) tell(w, from, 'hit', blow, cause);

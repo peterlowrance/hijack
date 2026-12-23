@@ -27,10 +27,11 @@ function beat(g: Session): void {
     g.step(NO_INPUT);
   }
 }
-/** Stands at a door and presses E. */
+/** Walks into a door. */
 function through(g: Session, i = 0): void {
+  g.step(NO_INPUT);
   Object.assign(g.world.player.pilot.pos, copy(g.world.arena.doors[i].at));
-  g.step({ ...NO_INPUT, held: Btn.use, pressed: Btn.use });
+  g.step(NO_INPUT);
 }
 /** Holds E on the wreck until something comes off. */
 function rip(g: Session): void {
@@ -80,6 +81,7 @@ describe('a run', () => {
         through(g, g.doors.length - 1);
       }
       else if (g.phase === 'wreck') rip(g);
+      else if (g.phase === 'sprint') { Object.assign(g.world.player.pilot.pos, copy(g.world.sprint.ways.at(-1).at)); step(g, 90); }
       else step(g, 1);
     }
     expect(rooms).toEqual(Array.from({ length: ROOMS }, (_, i) => i));
@@ -116,6 +118,19 @@ describe('a run', () => {
     through(g);
     expect(g.world).not.toBe(before);
     expect(has()).toBe(true);
+  });
+  it('a door is walked through without a key, but never by somebody who only happened to stand in it', () => {
+    const g = open(), into = (i: number): void => { Object.assign(g.world.player.pilot.pos, copy(g.world.arena.doors[i].at)); };
+    beat(g); into(0); g.choose(0);
+    const before = g.world, { at, yaw } = before.arena.doors[1];
+    step(g, 60);
+    expect(g.world, 'still there: it opened round you').toBe(before);
+    // Three metres in front of it, reading the sign.
+    Object.assign(g.world.player.pilot.pos, { x: at.x + Math.sin(yaw) * -3, y: at.y, z: at.z + Math.cos(yaw) * -3 });
+    step(g, 30);
+    expect(g.world).toBe(before);
+    into(1); step(g, 1);
+    expect(g.world).not.toBe(before);
   });
   it('a reroll deals different cards and runs out', () => {
     const g = open();
@@ -194,6 +209,17 @@ describe('leaving early', () => {
     expect(g.phase).toBe('title');
     expect(g.save.career.runs).toBe(2);
   });
+  it('giving up on the run up to a boss does not count as having reached it', () => {
+    const g = open({ from: { room: 3, sprint: Content.sprints.all[0].id } });
+    expect(g.phase).toBe('sprint');
+    g.quit();
+    expect(g.results).toMatchObject({ room: 3, reached: 2 });
+    expect(g.save.career.deepest).toBe(2);
+    expect(g.results.unlocked.map((u) => u.id)).not.toContain('spare-gun');
+    const there = open({ from: { room: 3 } });
+    there.quit();
+    expect(there.save.career.deepest).toBe(3);
+  });
   it('finishing a first run opens the first boost and says so', () => {
     const g = open();
     g.quit();
@@ -208,7 +234,7 @@ describe('leaving early', () => {
       pilot.safeUntil = Infinity;
       if (i % 20 === 19) for (const a of [...w.actors]) if (a.alive && a.team === 'enemy') destroy(w, a, w.player.holder);
       const fight = w.fight;
-      if (i % 20 === 19 && fight.wave === fight.waves.length - 1 && fight.purse <= 0 && !fight.owed && !fight.arrivals.length && !fight.pods.length) pilot.alive = false;
+      if (i % 20 === 19 && fight.wave === fight.waves.length - 1 && fight.purse <= 0 && !fight.owed && !fight.pods.length) pilot.alive = false;
       g.step(NO_INPUT);
     }
     expect(g.phase).toBe('down');

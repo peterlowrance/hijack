@@ -34,7 +34,7 @@ const MINT = '#5fe0a4', GOLD = '#ffb63a';
 export const ACTION: Record<Action, { icon: IconName; when: string }> = {
   gun: { icon: 'gun', when: 'When you shoot on foot' },
   move: { icon: 'move', when: 'When you move on foot' },
-  steal: { icon: 'steal', when: 'When you steal a titan' },
+  steal: { icon: 'steal', when: 'When you hack a titan' },
   titan: { icon: 'titan', when: 'When your titan shoots' },
   stomp: { icon: 'stomp', when: 'When your titan stomps' },
   eject: { icon: 'eject', when: 'When you eject' },

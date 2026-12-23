@@ -12,7 +12,7 @@ import { arena } from '../../src/game/core/define';
 import { give, own } from '../../src/game/core/triggers';
 import type { Actor } from '../../src/game/core/types';
 import { copy, pitchOf, sub, turn, vec, yawOf, type Vec } from '../../src/game/core/vec';
-import type { BossId } from '../../src/game/core/vocab';
+import { BIOMES, type BossId } from '../../src/game/core/vocab';
 import { createWorld, eyeOf, spawn, type World } from '../../src/game/core/world';
 import { startFight } from '../../src/game/director';
 import { Btn, NO_INPUT, type InputFrame } from '../../src/game/input';
@@ -53,7 +53,7 @@ export function fight(id: BossId, parts: string[], seed: number, guns: string[],
   const w = createWorld({ seed, arena: layoutArena(home ?? YARD) });
   for (const [up, level] of build) give(w.player.holder, Content.upgrades.get(up), level);
   w.player.guns = guns.map((g) => newWeapon(g, Content.weapons.get(g).mag));
-  const f = startFight(w, { room, elite: false, boss: { id, parts }, budget: 1, hull: 1 + Math.floor(room / 4) * 0.2, titans: Content.titans.all.map((t) => t.id) });
+  const f = startFight(w, { room, stage: Math.floor(room / 4), visited: BIOMES.slice(0, Math.floor(room / 4) + 1), elite: false, boss: { id, parts }, budget: 1, hull: 1 + Math.floor(room / 4) * 0.2, titans: Content.titans.all.map((t) => t.id) });
   return { w, boss: w.actors.find((a) => a.id === f.bossId) };
 }
 

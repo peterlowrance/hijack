@@ -15,7 +15,7 @@ const POOLS = 9;
 export default part({
   boss: 'distiller', slot: 'arm',
   name: 'Acid Mortar',
-  text: 'Every titan you steal lobs acid. Shells per shot: {shells}. Each leaves a pool for {seconds} seconds that melts armour, so enemies in it take up to 95% more damage from everything.',
+  text: 'Every titan you hack lobs acid. Shells per shot: {shells}. Each leaves a pool for {seconds} seconds that melts armour, so enemies in it take up to 95% more damage from everything.',
   values: { shells: per(1, 1, 5), seconds: per(5, 1, 9), damage: per(35, 10) },
   gives: ['melted', 'zone'],
   state: () => ({ pools: 0 }),

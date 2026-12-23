@@ -125,7 +125,7 @@ describe('Pressure Valve', () => {
   it('sends a rocket back, and stops doing so when the steam is gone', () => {
     const { w, titan } = driving('pressure-valve'), foe = add(w, 'titan', vec(0, 0, -30), 5000);
     const rocket = (): void => {
-      w.shots.push({ id: w.nextId++, look: 'x', element: null, pos: vec(0, 4, -20), prev: vec(0, 4, -20), vel: vec(0, 0, 40), until: w.tick + 200, owner: foe.holder, radius: 0.2, gravity: 0, homing: 0, pierce: 0, bounces: 0, struck: new Set(), land(t) { if (t) t.hp -= 100; } });
+      w.shots.push({ id: w.nextId++, look: 'x', element: null, pos: vec(0, 4, -20), prev: vec(0, 4, -20), vel: vec(0, 0, 40), until: w.tick + 200, owner: foe.holder, radius: 0.2, gravity: 0, homing: 0, pierce: 0, bounces: 0, weight: 0, struck: new Set(), land(t) { if (t) t.hp -= 100; } });
     };
     foe.hp = foe.maxHp; rocket(); fireArm(w, titan);
     play(w, 0.75);

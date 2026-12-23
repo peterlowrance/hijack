@@ -274,6 +274,8 @@ export class TitansView implements ViewPart {
     e.aim.set(
       root.position.x - Math.sin(a.yaw) * cp * 40, root.position.y + a.eye + Math.sin(a.pitch) * 40, root.position.z - Math.cos(a.yaw) * cp * 40,
     );
+    // One that only shows itself on the way looks straight at the player.
+    if (a.boss && w.sprint) e.aim.copy(f.camera.position);
     const frozen = a.status.has('frozen');
     anim.firing = SUSTAINED.has(a.def) && w.tick - e.firedAt < 14;
     // It stays down until whoever stole it is in the seat.
