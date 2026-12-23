@@ -2,7 +2,6 @@
 // the sentence what it does.
 import './cards.css';
 import type { Card } from '../../game/run/offers';
-import type { PartSlot } from '../../game/core/types';
 import { art } from '../art';
 import { h } from '../dom';
 import { icon } from '../icons';
@@ -12,15 +11,14 @@ import { button, heading, type Screen } from './stack';
 
 export interface CardsData {
   title: string; line: string;
-  /** The session's cards. Boss parts also say where they go. */
-  cards: readonly (Card & { slot?: PartSlot })[];
+  cards: readonly Card[];
   /** New deals left, or null where there is no asking for others. */
   rerolls: number | null;
   onPick(i: number): void;
   onReroll(): void;
 }
 
-export function cardView(c: Card & { slot?: PartSlot }, key: number): HTMLButtonElement {
+export function cardView(c: Card, key: number): HTMLButtonElement {
   const face = upgradeFace(c), photo = art(c.id);
   const words = h('p.card-text');
   for (const p of changes(c)) {

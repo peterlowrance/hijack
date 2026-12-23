@@ -151,16 +151,15 @@ export function stepDirector(w: World): void {
   if (f.stage === 'clear') { if (f.bossId !== null) sweep(w, f); return; }
   landPods(w, f);
   if (f.opening) { stepOpening(w, f); return; }
-  if (w.tick % 6 || !w.player.pilot.alive) return;
-
+  if (!w.player.pilot.alive) return;
   const boss = f.bossId === null ? null : w.actors.find((a) => a.id === f.bossId);
+  // At once: a moment later something still in the air could turn the win into a loss.
+  if (boss && !boss.alive) { clear(w, f); return; }
+  if (w.tick % 6) return;
+
   const now = live(w, f), t = progress(f);
   f.intensity += (mood(f, now, boss) - f.intensity) * 0.06;
-  if (boss) {
-    if (!boss.alive) { clear(w, f); return; }
-    besideBoss(w, f, boss, now);
-    return;
-  }
+  if (boss) { besideBoss(w, f, boss, now); return; }
 
   nextWave(w, f, now);
   if (changing(f)) return;

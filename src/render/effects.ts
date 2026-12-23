@@ -173,7 +173,8 @@ export class EffectsView implements ViewPart {
         break;
       case 'partRipped': fx.screen.impact(0xff1fc7, 0.2); break;
       case 'ult': {
-        this.wreck = ev.titan;
+        // Bosses have ults too, and theirs do not wear your colours.
+        if (!w.actors.find((a) => a.id === ev.titan)?.boss) this.wreck = ev.titan;
         this.ground(ev.at, w);
         fx.shockwave(p, 22, undefined, 0.8);
         fx.groundCrack(p, 9);
