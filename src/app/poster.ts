@@ -12,10 +12,10 @@ import { spawnTitan } from '../game/titan/spawn';
 const AWAY = 7.4, LOW = 0.95;
 /** How far right of the middle the titan stands and how far up the view looks, in radians. The menu needs the left. */
 const ASIDE = 0.42, UP = 0.29;
-/** Seconds the run between its legs takes, from pressing Start. */
-const DASH = 0.55;
-/** Metres short of its middle where the curtain takes over. */
-const SHORT = 1.6;
+/** Seconds from pressing Start until it has you, and until the curtain. */
+const GRAB = 0.34, TOSS = 1.15;
+/** How it throws you: metres towards it as it swings, then metres up and back. */
+const PULL = 1.6, HIGH = 30, BACK = [7, 3, 0];
 
 type Arena = ReturnType<typeof layoutArena>;
 /** What stands behind the title after this world: its own arena, built already. A sprint has nowhere for a titan to stand, so then it is the boss's arena at the end of it. */
@@ -36,9 +36,13 @@ export class Poster {
   private readonly eye: Vec;
   private readonly look: { yaw: number; pitch: number };
   private readonly front: number;
+  /** Metres it can throw you up, and back, before you would go through something. */
+  private readonly room: number;
+  private readonly back: number;
   private time = 0;
   private spare = 0;
   private left = -1;
+  private thrown: (() => void) | null = null;
   private then: (() => void) | null = null;
   /** Where the mouse is, -1..1 from the middle. The picture leans after it. */
   readonly mouse = { x: 0, y: 0 };
@@ -53,16 +57,21 @@ export class Poster {
     this.look = { yaw: yawOf(line) + ASIDE, pitch: UP };
     this.titan = spawnTitan(w, sitter.id, at, { yaw: this.front });
     wake(this.titan);
+    this.room = Math.min(HIGH, (w.solids.ray(add(from, vec(0, 1)), vec(0, 1, 0), HIGH + 2)?.dist ?? HIGH + 2) - 2);
+    const start = add(from, vec(0, LOW)), away = scale(line, -1 / len(line));
+    this.back = BACK.find((m) => w.solids.clear(start, add(add(start, away, m), vec(0, this.room)))) ?? 0;
     pilot.eye = LOW;
     pilot.grounded = true;
     pilot.yaw = this.look.yaw;
     this.place(from);
   }
 
-  /** Off between its feet and into the place, on foot as the run begins, and then on with `then`. */
-  dash(then: () => void): void {
+  /** It takes a swing and throws you up out of the place: `thrown` as you leave the ground, `then` once you are high up. */
+  toss(thrown: () => void, then: () => void): void {
     this.left = this.time;
+    this.thrown = thrown;
     this.then = then;
+    Object.assign(this.titan.act, { id: 'swing', at: this.world.tick, ticks: Math.round(TOSS * 60) });
   }
 
   /** One frame. Returns where to look, and how far between two ticks this is. */
@@ -77,15 +86,18 @@ export class Poster {
     t.intent.pitch = -0.08 + Math.sin(s * 0.53) * 0.08;
     const k = 1 - Math.exp(-dt * 3);
     lean.x += (mouse.x - lean.x) * k; lean.y += (mouse.y - lean.y) * k;
-    const u = this.left < 0 ? 0 : Math.min(1, (s - this.left) / DASH), go = u * u * u;
+    const since = this.left < 0 ? 0 : s - this.left, grab = Math.min(1, since / GRAB), up = Math.min(1, Math.max(0, since - GRAB) / (TOSS - GRAB));
     const right = vec(Math.cos(look.yaw), 0, -Math.sin(look.yaw)), sway = Math.sin(s * 0.21) * 0.35 + lean.x * 0.3;
     const still = add(add(this.eye, right, sway), vec(0, Math.sin(s * 0.33) * 0.08 - lean.y * 0.12));
-    const line = sub(still, t.pos), left = Math.max(SHORT / len(line), 1 - go);
-    this.place(add(t.pos, line, left));
-    if (u >= 1 && this.then) { const { then } = this; this.then = null; then(); }
-    const turn = Math.min(1, u * 1.8);
+    // In towards it, then up fast and slower and slower, like anything that is thrown.
+    const line = sub(still, t.pos), away = scale(line, 1 / len(line)), rise = up * (2 - up), at = add(add(still, away, rise * this.back - grab * grab * PULL * (1 - rise)), vec(0, rise * this.room));
+    this.place(at);
+    if (up > 0 && this.thrown) { const { thrown } = this; this.thrown = null; thrown(); }
+    if (up >= 1 && this.then) { const { then } = this; this.then = null; then(); }
     const yaw = look.yaw - lean.x * 0.05 - sway * 0.02, pitch = look.pitch - lean.y * 0.03;
-    return { yaw: yaw + wrap(yawOf(scale(line, -1)) - yaw) * turn, pitch: pitch * (1 - turn), alpha: this.spare };
+    // You look at it all the way, so it is seen to shrink below.
+    const to = sub(add(t.pos, vec(0, 3)), add(at, vec(0, LOW))), turn = grab * grab;
+    return { yaw: yaw + wrap(yawOf(to) - yaw) * turn, pitch: pitch + (Math.atan2(to.y, Math.hypot(to.x, to.z)) - pitch) * turn, alpha: this.spare };
   }
 
   private place(at: Vec): void {

@@ -7,19 +7,24 @@ import { dist } from '../../src/game/core/vec';
 import { eyeOf } from '../../src/game/core/world';
 
 describe('the title', () => {
-  it('has a clear view of a titan facing you in every arena, and Play runs you in between its feet', () => {
+  it('has a clear view of a titan facing you in every arena, and Play has it throw you up out of there', () => {
     for (const a of Content.arenas.all) {
       const p = new Poster(layoutArena(a), { id: 'minigun', name: '', stolen: 0 }), { world: w } = p, t = w.actors.find((x) => x.titan), { pilot } = w.player;
       expect(w.solids.clear(eyeOf(pilot), middle(t)), a.id).toBe(true);
       const away = dist(pilot.pos, t.pos);
       expect(-Math.sin(t.yaw) * (pilot.pos.x - t.pos.x) - Math.cos(t.yaw) * (pilot.pos.z - t.pos.z), a.id).toBeGreaterThan(away * 0.6);
-      let begun = 0;
+      const said: string[] = [];
       p.frame(1 / 60);
-      p.dash(() => begun++);
-      for (let i = 0; i < 60; i++) p.frame(1 / 60);
-      expect(begun).toBe(1);
-      expect(dist(pilot.pos, t.pos), a.id).toBeLessThan(1.8);
-      expect(pilot.pos.y - t.pos.y, a.id).toBeLessThan(1);
+      const from = eyeOf(pilot);
+      p.toss(() => said.push('thrown'), () => said.push('then'));
+      let look = { yaw: 0, pitch: 0 };
+      for (let i = 0; i < 90; i++) look = p.frame(1 / 60);
+      expect(said).toEqual(['thrown', 'then']);
+      // Under a roof it cannot throw you far. Anywhere else you end up looking down at it.
+      const high = pilot.pos.y - t.pos.y;
+      expect(high, a.id).toBeGreaterThan(3);
+      if (high > 12) expect(look.pitch, a.id).toBeLessThan(-0.3);
+      expect(w.solids.clear(from, eyeOf(pilot)), a.id).toBe(true);
     }
   });
   it('uses the place the run ended in, and the boss arena ahead when that was a sprint', () => {

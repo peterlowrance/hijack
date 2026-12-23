@@ -14,7 +14,6 @@ const PANELS = {
   note: 'A dark city square at night. Every giant billboard and screen on every building shows the same single symbol, a big round power button icon glowing coral red. A small crowd stands with their backs to the viewer, looking up, lit red. Limited palette: black, coral red, warm cream.',
   walk: 'A colossal walking fortress machine on six huge legs, taller than mountains, strides across an orange desert toward a small bright city on the horizon. Dust clouds around its feet, a turquoise sky, long shadows. Seen from far away and very wide. Limited palette: burnt orange, ochre, turquoise, black.',
   climb: 'A lone hacker in a hooded flight jacket and helmet swings through the air on a glowing cable shot from a wrist launcher, flying up toward the chest hatch of a giant armoured war robot. Dramatic low angle, city rooftops far below, the hatch glows hot magenta. Limited palette: deep navy, mint green, hot magenta, cream.',
-  thrown: 'A giant armoured war robot in a snowy frozen shipyard hurls a lone hacker in a hooded flight jacket and helmet away from its chest. The hacker tumbles through the air toward the viewer, arms and legs flung wide, a snapped cable whipping behind. The robot leans forward with its arm still swinging, its chest hatch shut. Ships and cranes behind, ice on the ground. Dramatic low angle, speed lines. Limited palette: icy teal, deep navy, hot magenta, cream.',
 };
 
 const args = process.argv.slice(2), option = (name) => { const i = args.indexOf(`--${name}`); return i < 0 ? null : args[i + 1]; };

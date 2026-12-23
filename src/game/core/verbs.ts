@@ -99,6 +99,11 @@ export class Verbs {
     });
   }
 
+  /** Another round of the same pull leaves the gun: heard, seen and felt like the first, but it costs nothing and upgrades do not count it as a shot. */
+  fired(at: Vec, aim: Vec, nth: number): void {
+    out(this.w, { t: 'fired', weapon: this.made.source ?? '', at: copy(at), aim: copy(aim), lastInMag: false, nth, by: this.h.body.id, source: null, element: null });
+  }
+
   /** A projectile. */
   shoot(from: Vec, aim: Vec, o: ShootOptions): void {
     const p = plan(this.w, this.h, 'shot', { action: this.made.action, homing: 0, count: 1, pierce: o.pierce ?? 0, speed: o.speed }, this.made.cause);

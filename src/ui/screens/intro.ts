@@ -1,4 +1,4 @@
-// What it is all about, in five pictures, the first time somebody presses Play. The crew
+// What it is all about, in four pictures, the first time somebody presses Play. The crew
 // reads it out. A click goes on to the next picture, and Skip or Escape straight to the game.
 import { art } from '../art';
 import { h, play } from '../dom';
@@ -6,7 +6,7 @@ import { CREW, ELEMENT, type CrewId } from '../look';
 import { button, type Screen } from './stack';
 
 export interface IntroData {
-  /** The hook, in order: one line for the first two pictures, then one each. It ends on foot, as the game begins. */
+  /** The hook, in order: one line for the first two pictures, then one each. It ends with you on your way into a titan. */
   lines: readonly { speaker: CrewId; text: string }[];
   /** Says line `n` and returns how many seconds that takes. */
   say(n: number): number;
@@ -15,7 +15,7 @@ export interface IntroData {
 }
 
 /** Which line each picture belongs to. */
-const PANELS = [{ id: 'intro-turn', line: 0 }, { id: 'intro-note', line: 0 }, { id: 'intro-walk', line: 1 }, { id: 'intro-climb', line: 2 }, { id: 'intro-thrown', line: 3 }] as const;
+const PANELS = [{ id: 'intro-turn', line: 0 }, { id: 'intro-note', line: 0 }, { id: 'intro-walk', line: 1 }, { id: 'intro-climb', line: 2 }] as const;
 /** Seconds a picture stays after its words, and the least it gets. */
 const BREATH = 0.5, LEAST = 1.8;
 

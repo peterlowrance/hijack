@@ -199,6 +199,7 @@ export class CameraRig {
       case 'move':
         if (ev.who !== me) break;
         if (ev.what === 'land') this.dip.v -= Math.min(6, 0.6 + Math.abs(ev.speed) * (pilot.seat ? 0.45 : 0.26));
+        if (ev.what === 'land' && !pilot.seat && ev.speed > 24) this.addTrauma(0.55);
         if (ev.what === 'jump' || ev.what === 'double') this.dip.v += 0.9;
         if (ev.what === 'dash') this.wide.v += 90;
         if (ev.what === 'slide') this.wide.v += 45;

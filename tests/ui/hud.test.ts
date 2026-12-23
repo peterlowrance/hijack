@@ -257,13 +257,23 @@ describe('what the HUD says', () => {
     for (const m of [...d.markers, ...words]) { expect(m.x).toBeGreaterThanOrEqual(GLASS.left - 1e-9); expect(m.x).toBeLessThanOrEqual(GLASS.right + 1e-9); }
     for (const [i, a] of words.entries()) for (const b of words.slice(i + 1)) expect(Math.abs(a.x - b.x) > 0.05 || Math.abs(a.y - b.y) > 0.02).toBe(true);
   });
+  it('names the titan in front, not one behind it, and the far one when you aim past the near one', () => {
+    const { w } = scene(), near = spawnTitan(w, 'minigun', vec(0, 0, -13)), far = spawnTitan(w, 'bulwark', vec(-2, 0, -34)), { see } = watch(w);
+    expect(see().titans.find((t) => t.faced)?.id).toBe(near.id);
+    near.pos = vec(6, 0, -13); near.prev = vec(6, 0, -13); far.pos = vec(0, 0, -34); far.prev = vec(0, 0, -34);
+    w.tick += 60;
+    expect(see().titans.find((t) => t.faced)?.id).toBe(far.id);
+  });
   it('points from the sky to the next titan, for as long as there is a chain to keep', () => {
     const { w, pilot } = scene(), { see } = watch(w), t = enter(w), next = spawnTitan(w, 'bulwark', vec(0, 0, 40));
     leaveTitan(w, t);
     t.alive = false;
     w.player.mode = { k: 'foot' };
     Object.assign(pilot, { pos: vec(0, 20, 0), prev: vec(0, 20, 0), grounded: false });
-    expect(see()).toMatchObject({ lesson: { id: 'stayup' }, markers: [{ id: next.id, kind: 'find' }] });
+    const d = see();
+    expect(d.markers).toMatchObject([{ id: next.id, kind: 'find' }]);
+    // Not a word about it before the picture that stops has explained it.
+    expect(d.lesson?.id).not.toBe('stayup');
   });
   it('shows a bar for each upgrade that fills up, and none for the rest', () => {
     const { w, me } = scene('overdrive.shock', 'gun.fire'), { see } = watch(w);

@@ -10,6 +10,7 @@ import { entranceWidget } from './entrance';
 import { doomWidget, readyWidget } from './cockpit';
 import { bossWidget, chainWidget, crosshair, hurtWidget, lookWidget, markerWidget, meterWidget } from './fight';
 import { gunWidget, healthWidget, movesWidget, type Widget } from './pilot';
+import { leapWidget } from './leap';
 import { lockWidget } from './lock';
 import { goalWidget, roomWidget, titanWidget } from './titans';
 import { promptWidget, shouts, signs, subtitles, type CrewLine, type Sign } from './talk';
@@ -38,7 +39,7 @@ export function createHud(parent: HTMLElement, settings: Settings): Hud {
   const sub = subtitles(), loud = shouts(), cheers = callouts(), hung = signs();
   const widgets: Widget[] = [
     hurtWidget(), titanWidget(), markerWidget(), lookWidget(), crosshair(), healthWidget(), movesWidget(), gunWidget(), readyWidget(),
-    chainWidget(), meterWidget(), bossWidget(), entranceWidget(), doomWidget(), goalWidget(), roomWidget(), promptWidget(), lockWidget(),
+    chainWidget(), meterWidget(), bossWidget(), entranceWidget(), doomWidget(), goalWidget(), roomWidget(), promptWidget(), lockWidget(), leapWidget(),
   ];
   const el = h('div.hud', hung.el, ...widgets.map((w) => w.el), cheers.el, loud.el, sub.el), root = live(el);
   const apply = (): void => { root.flag('calm', set.flashes === 'reduced'); if (!set.subtitles) sub.hush(); };
@@ -48,7 +49,7 @@ export function createHud(parent: HTMLElement, settings: Settings): Hud {
     el,
     update(d, look) {
       for (const w of widgets) w.update(d, set.keys);
-      root.flag('in-titan', d.place === 'titan').flag('has-boss', !!d.boss).flag('locked', !!d.lock).flag('falling', d.fall).flag('heralded', loud.gold).flag('shouting', loud.big).flag('busy', !!d.titan && (d.titan.pad || d.titan.doom !== null)).flag('doomed', !!d.titan && d.titan.doom !== null);
+      root.flag('in-titan', d.place === 'titan').flag('has-boss', !!d.boss).flag('locked', !!d.lock).flag('falling', d.fall).flag('leaping', !!d.leap).flag('heralded', loud.gold).flag('shouting', loud.big).flag('busy', !!d.titan && (d.titan.pad || d.titan.doom !== null)).flag('doomed', !!d.titan && d.titan.doom !== null);
       hung.place(look, d, loud.big);
       cheers.update(d);
     },

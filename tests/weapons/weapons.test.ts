@@ -13,7 +13,7 @@ import { giveGun } from '../../src/game/player/guns';
 import type { Actor, WeaponState } from '../../src/game/core/types';
 import { dist, pitchOf, sub, vec, yawOf, type Vec } from '../../src/game/core/vec';
 import { GUNS, type GunId } from '../../src/game/core/vocab';
-import { eyeOf, type World } from '../../src/game/core/world';
+import { drain, eyeOf, type World } from '../../src/game/core/world';
 import { add, lost, scene, settle } from '../game/scene';
 
 function arm(id: GunId) {
@@ -105,7 +105,8 @@ describe('Burst Rifle', () => {
     aim(s, middle(t));
     pull(s);
     wait(s, 0.3);
-    expect([lost(t), lost(beside)]).toEqual([51, 0]);
+    expect(lost(t)).toBeCloseTo(51 * 0.53, 5);
+    expect(lost(beside)).toBe(0);
     expect(s.gun.ammo).toBe(9);
   });
   it('follows your aim within a pull', () => {
@@ -114,7 +115,28 @@ describe('Burst Rifle', () => {
     pull(s);
     aim(s, vec(0, 30, -20));
     wait(s, 0.3);
-    expect(lost(t)).toBe(17);
+    expect(lost(t)).toBeCloseTo(17 * 0.53, 5);
+  });
+  it('leaves a rifleman staggering, not dead, and does a titan full damage', () => {
+    const s = arm('burst'), t = soldier(s.w, 0, -20, 30), titan = add(s.w, 'titan', vec(30, 0, -20), 900);
+    s.gun.mark = 2;
+    aim(s, middle(t));
+    pull(s);
+    wait(s, 0.3);
+    expect([t.alive, t.dazedUntil > s.w.tick]).toEqual([true, true]);
+    wait(s, 0.3);
+    aim(s, middle(titan));
+    pull(s);
+    wait(s, 0.3);
+    expect(titan.stagger).toBeCloseTo(17 * 1.25 * 3, 0);
+  });
+  it('sounds and flashes three times a pull, but counts as one shot', () => {
+    const s = arm('burst');
+    drain(s.w);
+    pull(s);
+    wait(s, 0.3);
+    expect(drain(s.w).filter((e) => e.t === 'fired').map((e) => e.t === 'fired' && (e.nth ?? 0))).toEqual([0, 1, 2]);
+    expect(s.gun.ammo).toBe(9);
   });
 });
 
@@ -203,5 +225,5 @@ it('a gun of a higher mark hits harder', () => {
   aim(s, middle(t));
   pull(s);
   wait(s, 0.3);
-  expect(lost(t)).toBeCloseTo(17 * 1.5 * 3, 5);
+  expect(lost(t)).toBeCloseTo(17 * 1.5 * 0.53 * 3, 5);
 });

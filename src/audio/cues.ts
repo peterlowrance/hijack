@@ -19,7 +19,7 @@ export interface AudioEvent {
   def?: string; source?: string | null; action?: string | null; aim?: Point; seconds?: number;
   /** For 'hatch' being ripped: how long the pull is. */
   ticks?: number;
-  lastInMag?: boolean; glory?: string | null; deflected?: boolean; strike?: number;
+  lastInMag?: boolean; nth?: number; speed?: number; glory?: string | null; deflected?: boolean; strike?: number;
   look?: string;
   /** It happened with the feet in water or acid. */
   wet?: boolean;
@@ -92,6 +92,8 @@ const SUSTAINED: Record<string, { loop: SfxId; start: SfxId; stop?: SfxId }> = {
   furnace: { loop: 't_flame', start: 't_flame_start' },
 };
 const HOLD = 0.16;
+/** Coming down on foot faster than this, in metres a second, is a crash landing: the start of a run. */
+const HARD = 24;
 
 const DRAW: Record<string, SfxId> = { bow: 'bow_draw', railgun: 't_rail_charge' };
 /** Weapons whose blast has its own sound. */
@@ -148,7 +150,8 @@ export class AudioCues {
         if (held) this.sustain(`${held.loop}:${e.by}`, held, at);
         else {
           const id = GUN_SHOT[e.weapon!] ?? TITAN_SHOT[e.weapon!] ?? ENEMY_SHOT[e.weapon!] ?? 'e_shot_generic';
-          a.play(id, { at });
+          // Every round of a pull is heard, each a little higher than the last.
+          a.play(id, { at, pitch: 1 + (e.nth ?? 0) * 0.07 });
         }
         break;
       }
@@ -276,7 +279,7 @@ export class AudioCues {
         else if (e.what === 'double') a.play('double_jump');
         else if (e.what === 'mantle') a.play('step_foot', { pitch: 0.7 });
         else if (e.what === 'dash') a.play(titan ? 'titan_dash' : 'dash');
-        else if (e.what === 'land') a.play(titan ? 'land_titan' : 'land');
+        else if (e.what === 'land') { a.play(titan ? 'land_titan' : 'land'); if (!titan && (e.speed ?? 0) > HARD) a.play('land_titan', { pitch: 1.3, gain: 0.8 }); }
         if (e.wet) a.play('splash', { pitch: titan ? 0.4 : 0.7, gain: titan ? 1 : 0.7 });
         break;
       }

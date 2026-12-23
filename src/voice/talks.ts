@@ -23,7 +23,6 @@ export const TALKS: readonly Talk[] = [
       { speaker: 'static', text: 'A gang called Killswitch locked everybody out of their titans! They want money!' },
       { speaker: 'redline', text: 'Until we pay, the biggest one, the Colossus, keeps walking toward our city!' },
       { speaker: 'whiteout', text: 'So climb up, plug in by hand, and take the titans back.' },
-      { speaker: 'whiteout', text: 'Next time, shoot it until it kneels. Then climb.' },
     ],
   },
   {

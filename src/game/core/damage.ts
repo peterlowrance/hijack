@@ -74,12 +74,21 @@ function land(w: World, { from, target: t, amount, o }: Extract<Queued, { k: 'bl
   }
   t.hp = 0;
   if (t.size !== 'titan') kill(w, blow);
+  else if (t.doomAt !== null) hurry(w, blow);
   else if (t.doomAt === null) {
     const seconds = TUNING.doomSeconds * stat(t.holder, 'titan.doomTime');
     t.doomAt = w.tick + ticks(seconds);
     out(w, { t: 'doomed', titan: t.id, seconds });
     stun(w, t, t.doomAt);
   }
+}
+
+/** What the player does to an enemy titan that is about to blow up brings that forward. Not what burns by itself, and not while they are on its hatch. */
+function hurry(w: World, { target: t, from, dealt, proc }: Settled): void {
+  const { mode } = w.player;
+  if (!from.isPlayer || proc === 0 || t.holder.isPlayer || ('titan' in mode && mode.titan === t)) return;
+  const sooner = Math.round((ticks(TUNING.doomSeconds) * dealt) / (t.maxHp * TUNING.doomShare));
+  t.doomAt = t.kneelUntil = Math.max(w.tick + 1, t.doomAt - sooner);
 }
 
 /** The rest of a burst, or a fire, must not take a glory kill away the moment it is offered. A big enough single blow still kills outright. */

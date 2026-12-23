@@ -307,6 +307,8 @@ export interface WeaponDef<U extends Use = Use> {
   /** Shots per second, at most 15, because upgrades can make it four times that. For 'charge', how many full charges fit in a second. */
   rate: number;
   mag?: number;
+  /** Rounds that leave the gun for each one of `mag`. The HUD counts these. */
+  rounds?: number;
   reload?: number;
   /** Share of the heat bar per shot. A full bar locks the weapon until it cools. */
   heat?: number;

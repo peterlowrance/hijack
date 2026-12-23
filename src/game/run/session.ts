@@ -30,7 +30,7 @@ import { writeSave, type Save } from './save';
 import type { Career, Door, Reward, RoomSpec, RunState } from './state';
 import { newTally, Scorer, type Tally } from './tally';
 import { newlyOpen, open, type Lockable } from './unlocks';
-import { buildWorld, dropPrize, HEALTH, modeRule, readBack, syncBuild } from './world';
+import { buildWorld, dropIn, dropPrize, HEALTH, modeRule, readBack, syncBuild } from './world';
 
 export type Phase =
   | 'title'
@@ -83,6 +83,8 @@ export interface Start {
   mode?: number; gun?: string | null; boosts?: readonly string[];
   /** Begin with the gentle opening of a very first run. Leave out to go by the save. */
   opening?: boolean;
+  /** Fall into the first room instead of standing in it. */
+  dropIn?: boolean;
   /** Leave out the stretches before bosses. */
   noSprints?: boolean;
   /** The arena of every ordinary fight changes before its last wave. Leave out to go by the seed. */
@@ -119,9 +121,10 @@ export class Session {
   private career: Career;
   private scorer: Scorer;
   private since = 0;
-  /** The player has not touched anything in the first room yet. */
+  /** The player has not touched anything since they landed in the first room. */
   private waiting = false;
   private opening = false;
+  private falls = false;
   private sprints = true;
   private changes = false;
   /** Has been outside every door since they opened. */
@@ -163,6 +166,7 @@ export class Session {
 
     this.run = run;
     this.opening = o.opening ?? !career.runs;
+    this.falls = !!o.dropIn;
     this.sprints = !o.noSprints;
     this.changes = !!o.changes;
     this.results = null;
@@ -200,7 +204,8 @@ export class Session {
   step(input: InputFrame): readonly SimEvent[] {
     if (!this.running) return [];
     const w = this.world;
-    if (this.waiting && (input.moveX || input.moveZ || input.held || input.pressed)) {
+    if (w.player.pilot.grounded) this.falls = false;
+    if (this.waiting && !this.falls && (input.moveX || input.moveZ || input.held || input.pressed)) {
       this.waiting = false;
       w.player.pilot.safeUntil = Math.min(w.player.pilot.safeUntil, w.tick + ticks(HEAD_START));
     }
@@ -255,6 +260,7 @@ export class Session {
     for (const a of this.world.actors) if (a.boss) a.hp = a.maxHp = BOSS_HEALTH[spec.stage] * (BOSS_SHARE[spec.boss.id] ?? 1);
     this.waiting = run.room === 0;
     if (this.waiting) this.world.player.pilot.safeUntil = ticks(LOOK_ROUND);
+    if (this.waiting && this.falls) dropIn(this.world);
     this.scorer = new Scorer(this.tally);
     // Everyone who is here before the first tick, the player included.
     this.scorer.meet(this.world);

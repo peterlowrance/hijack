@@ -3,11 +3,13 @@ import { Content } from '../game/core/registry';
 import { layoutArena } from '../game/arena/layout';
 import { Bot } from '../game/bot';
 import { add, pitchOf, sub, yawOf } from '../game/core/vec';
-import type { ArenaLayout } from '../game/core/types';
+import type { Actor, ArenaLayout } from '../game/core/types';
+import { Btn } from '../game/input';
 import { createWorld, eyeOf, type World, type WorldView } from '../game/core/world';
 import { Session, type Start } from '../game/run/session';
 import { readSave, type Save } from '../game/run/save';
 import { readSettings, type Settings } from '../ui';
+import { aimsAt } from '../ui/hud/leap';
 import { CREW, ELEMENT } from '../ui/look';
 import { View } from '../render/view';
 import { readMemory, Voice, type Speaker } from '../voice';
@@ -115,12 +117,12 @@ export class App {
     this.sound.title();
     this.shell.title(this.poster.sitter);
   }
-  /** From the title into a run: a dash between its legs first, then behind the curtain. */
+  /** From the title into a run: the titan throws you up and away, and behind the curtain you come down again. */
   launch(start?: Omit<Start, 'seed'>): void {
     if (!this.poster) { this.begin(undefined, start); return; }
     this.shell.bare();
-    this.sound.engine.play('dash');
-    this.poster.dash(() => this.begin(undefined, start));
+    this.sound.engine.play('servo');
+    this.poster.toss(() => this.sound.engine.play('eject'), () => this.begin(undefined, start));
   }
 
   private get playsAtOnce(): boolean {
@@ -149,8 +151,9 @@ export class App {
     // From the title the picture stays as it is until the curtain is shut.
     if (this.poster) this.shell.bare(); else this.shell.play();
     const asked = startOf(this.ask, seed);
-    this.game.begin({ ...asked, ...start, seed });
+    this.game.begin({ dropIn: !isShow(this.ask) || this.ask.scenario === 'first', ...asked, ...start, seed });
     this.bot = this.ask.bot && new Bot(this.ask.bot, seed);
+    if (this.ask.scenario === 'leap') this.shell.taught.launch = 1;
     this.everyTick = this.ask.scenario || this.ask.change ? stage(this.ask, this.game) : null;
     this.paused = false;
     this.takeOver();
@@ -230,6 +233,20 @@ export class App {
     this.draw(real);
   }
 
+  /** Nothing moves but your head, until you grapple to the titan this is about or say that you would rather fall. */
+  private explain(dt: number): void {
+    const { leap, controls, game: { world: w } } = this, { pressed, yaw, pitch } = controls.sample();
+    leap.for += dt;
+    const go = (pressed & Btn.alt) !== 0 && aimsAt(w, leap.to, yaw, pitch), skip = (pressed & Btn.jump) !== 0;
+    if (leap.for < READS || !(go || skip)) return;
+    this.leap = null;
+    this.shell.leap(null);
+    if (go) controls.again('alt');
+    this.clock.reset();
+  }
+  /** The titan the picture has stopped for, and for how many seconds now. */
+  private leap: { to: Actor; for: number } | null = null;
+
   /** Runs whatever ticks are due. */
   private advance(dt: number): void {
     this.seconds += dt;
@@ -237,10 +254,11 @@ export class App {
     if (this.paused || this.entering || !w) return;
     if (w !== this.shown) { this.enter(w); return; }
     if (!game.running) { this.botInMenu(); return; }
+    if (this.leap) { this.controls.scale = 1; this.explain(dt); return; }
     this.controls.scale = w.player.pilot.seat ? HEAVY_HANDS : 1;
     this.controls.update(dt * w.timeScale);
     // Walking through a door makes a new world in the middle of a tick: stop there.
-    this.alpha = this.clock.advance(dt, () => (game.world === w && game.running ? w.timeScale : 0), () => this.tick(w));
+    this.alpha = this.clock.advance(dt, () => (game.world === w && game.running && !this.leap ? w.timeScale : 0), () => this.tick(w));
   }
 
   /** A bot reads its cards, and starts over when a run ends. */
@@ -271,6 +289,8 @@ export class App {
     const stop = freezeFor(events, w);
     if (stop) this.clock.freeze(stop);
     this.everyTick?.(w);
+    const to = this.bot || this.game.phase !== 'fight' || this.game.world !== w ? null : this.shell.leapDue(w);
+    if (to) { this.leap = { to, for: 0 }; this.shell.leap(to); this.sound.engine.play('el_overdrive'); }
     if (this.game.world === w) this.view.scenery.doorsOpen = this.game.phase === 'doors';
   }
 
@@ -318,7 +338,7 @@ export class App {
         this.sound.hear(this.events, w);
         for (const c of feats.calls) this.sound.cheer(c.size, c.count ?? 1);
       }
-      const still = this.paused || !this.game.running;
+      const still = this.paused || !this.game.running || this.leap !== null;
       this.view.sync(w, this.alpha, still ? 0 : dt, this.controls.look);
       const { position, rotation } = this.view.rig.camera, c = Math.cos(rotation.x);
       this.sound.frame(w, position, { x: -Math.sin(rotation.y) * c, y: Math.sin(rotation.x), z: -Math.cos(rotation.y) * c }, this.game.phase, still);
@@ -375,15 +395,19 @@ export class App {
   private async show(w: World): Promise<void> {
     this.entering = true;
     this.shown = null;
+    this.leap = null; this.shell.leap(null);
     if (w !== this.poster?.world) { this.poster = null; this.view.bare = false; }
     await this.view.enter(w, w.arena);
     const { pilot } = w.player, seat = pilot.seat;
-    this.controls.face(seat ? seat.yaw : pilot.yaw);
+    const yaw = seat ? seat.yaw : pilot.yaw, falling = !seat && w !== this.poster?.world && !pilot.grounded && pilot.vel.y < 0;
+    this.controls.face(yaw, falling ? LOOK_DOWN : 0);
     await this.view.settle(w, this.controls.look);
     this.shown = w;
     this.entering = false;
     this.sound.enter(w);
     this.controls.release();
+    // Down at where you will land, and up again on the way there. The mouse works all the while.
+    if (falling) this.controls.turnTo(yaw, 0, LEVEL_OUT);
     this.clock.reset();
     this.alpha = 1;
   }
@@ -400,6 +424,7 @@ export class App {
       while (this.entering) await new Promise((done) => setTimeout(done, 5));
       // What happened in the last room means nothing in this one.
       if (w !== this.shown) { this.events = []; await this.show(w); }
+      if (this.leap) { this.explain(STEP); continue; }
       this.controls.update(STEP);
       this.tick(w);
     }
@@ -436,5 +461,9 @@ export class App {
   }
 }
 
+/** Seconds the explanation of the jump stays at least: nobody means that press. */
+const READS = 0.6;
+/** Falling into a run: how far down you look, in radians, and seconds until you look ahead again. */
+const LOOK_DOWN = -0.75, LEVEL_OUT = 1.45;
 /** Not the game's own randomness: only which run comes next. */
 const freshSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;

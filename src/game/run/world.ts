@@ -4,7 +4,7 @@ import { newWeapon } from '../core/firing';
 import { Content } from '../core/registry';
 import { give, own } from '../core/triggers';
 import type { ArenaLayout, Owned, UpgradeDef } from '../core/types';
-import { dist } from '../core/vec';
+import { copy, dist, vec } from '../core/vec';
 import type { TitanId } from '../core/vocab';
 import { createWorld, hasRoom, type World } from '../core/world';
 import { addTitan } from '../director/arrivals';
@@ -37,6 +37,18 @@ export function buildWorld(run: RunState, arena: ArenaLayout): World {
   const { taken, onFoot } = rulesOf(run.mode);
   player.holder.owned.push(modeRule(taken, onFoot));
   return w;
+}
+
+/** How far up a run begins, how fast you are falling already, and the least room above the ground that is worth it. In metres. */
+const DROP = { high: 30, speed: 6, least: 6, head: 2.4 };
+/** A run begins in the air: straight down on to the spot where you would have stood. Under a roof, from just below it. */
+export function dropIn(w: World): void {
+  const { pilot } = w.player, roof = w.solids.ray(vec(pilot.pos.x, pilot.pos.y + 0.5, pilot.pos.z), vec(0, 1, 0), DROP.high + DROP.head), high = roof ? roof.dist + 0.5 - DROP.head : DROP.high;
+  if (high < DROP.least) return;
+  pilot.pos.y += high;
+  pilot.prev = copy(pilot.pos);
+  pilot.vel = vec(0, -DROP.speed, 0);
+  pilot.grounded = false;
 }
 
 /** Bring the live build up to the run's. Safe to call twice. */

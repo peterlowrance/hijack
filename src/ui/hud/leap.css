@@ -1,0 +1,13 @@
+/* The picture has stopped: everything but the next titan and three short lines steps back. */
+.leap { inset: 0; z-index: 3; background: radial-gradient(circle at 50% 50%, transparent 38%, rgb(10 8 24 / 0.62)); }
+.leaping > :not(.leap, .cross, .sub) { display: none; }
+.leap-ring { position: absolute; width: var(--size); height: var(--size); translate: -50% -50%; border: 0.45rem solid var(--rip); border-radius: 50%; outline: 0.2rem solid var(--ink); box-shadow: inset 0 0 0 0.2rem var(--ink); animation: leap 0.7s infinite; }
+@keyframes leap { 0%, 100% { scale: 1; } 40% { scale: 1.08; } }
+.leap-ring .icon { display: none; position: absolute; left: 50%; top: 50%; translate: -50% -50%; rotate: var(--turn); font-size: 6rem; color: var(--rip); stroke: var(--ink); stroke-width: 6; paint-order: stroke; }
+.leap.edge .leap-ring { width: 8rem; height: 8rem; border: 0; outline: 0; box-shadow: none; } .leap.edge .leap-ring .icon { display: block; }
+.leap.aimed .leap-ring { border-color: var(--mint); animation: none; }
+.leap-words { position: absolute; left: 50%; top: 5%; transform: translate(-50%, 0); display: grid; justify-items: center; gap: 0.5rem; padding: 1rem 2.4rem 1.1rem; --plate: var(--rip); white-space: nowrap; text-align: center; }
+.leap-title { font: 400 2.9rem/1 'HIJACK Cut'; letter-spacing: 0.02em; }
+.leap-words p { margin: 0; font-size: 1.35rem; font-weight: 700; } .leap-worth { color: var(--rip); }
+.leap-key { display: flex; align-items: center; gap: 0.7rem; min-height: 2.6rem; font-size: 1.6rem; font-weight: 800; }
+.leap-skip { display: flex; align-items: center; gap: 0.5rem; font-size: 1rem; font-weight: 700; opacity: 0.75; }

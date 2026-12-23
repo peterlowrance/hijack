@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Teacher, type Moment } from '../../src/ui/hud/teach';
 
 const calm: Moment = {
-  place: 'foot', underfoot: null, newPart: null, settled: 100, fighting: true, opening: null, sprint: false, way: null, soon: null, fell: false, over: false, holding: null, shrugged: false, stunnedAbout: false, rival: false, dazed: false, steal: false, elite: false, late: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
+  place: 'foot', underfoot: null, newPart: null, settled: 100, fighting: true, opening: null, sprint: false, way: null, soon: null, fell: false, over: false, holding: null, shrugged: false, stunnedAbout: false, dazed: false, steal: false, elite: false, late: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
   soldiers: false, soldiersAhead: false, soldiersUnderfoot: false, wall: false, healthLow: false, ammoLow: false, twoGuns: false, chain: 0, landed: false,
   hullLow: false, doomed: false, typing: false, powerReady: false, power: '', arms: null, crew: false, boss: false,
   parts: false, partInReach: null, doorsOpen: false, gate: false,
@@ -55,8 +55,8 @@ describe('prompts', () => {
     // Still said when nothing is attacking.
     expect(t.pick({ ...m, hullLow: true, threats: {} }, 34)).toMatchObject({ id: 'code', danger: false });
   });
-  it('teach stealing the next titan on the first flight, whatever is attacking, and what is lost by landing', () => {
-    const t = walker(), m: Moment = { ...calm, place: 'air', chain: 2, titanAbout: true, threats: { rocket: '', aim: 'The Bulwark' } };
+  it('remind of the next titan on a flight, whatever is attacking, and what is lost by landing', () => {
+    const t = new Teacher({ ...walker().done, leap: 1 }), m: Moment = { ...calm, place: 'air', chain: 2, titanAbout: true, threats: { rocket: '', aim: 'The Bulwark' } };
     expect(t.pick(m, 0)).toMatchObject({ id: 'stayup', keys: ['alt'], rip: true, lead: '', text: 'Stun the next titan and hack it before you land: x3, +30% damage' });
     expect(t.pick({ ...m, stunnedAbout: true }, 0.05).text).toBe('Look down and hack the stunned titan before you land: x3, +30% damage');
     expect(t.pick({ ...m, titanAhead: true, stunnedAbout: true }, 0.1)).toMatchObject({ lead: 'In reach!', text: 'Grapple to it before you land: x3, +30% damage' });
@@ -90,25 +90,19 @@ describe('prompts', () => {
     expect(t.pick({ ...m, place: 'air', typing: false }, 0.1)).toBeNull();
   });
   it('explain the crew, staying in the air and landing the first time each comes up', () => {
-    const t = walker(), titan: Moment = { ...calm, place: 'titan', settled: 6 };
+    const t = new Teacher({ ...walker().done, leap: 1 }), titan: Moment = { ...calm, place: 'titan', settled: 6 };
     expect(t.pick({ ...titan, crew: true }, 0).id).toBe('crew');
     expect(t.pick({ ...calm, place: 'air', chain: 1, titanAbout: true }, 12).id).toBe('stayup');
     expect(t.pick({ ...calm, landed: true }, 18).id).toBe('landed');
     // With nobody left to fight there is no bonus to miss.
     expect(walker().pick({ ...calm, landed: true, fighting: false }, 0)).toBeNull();
   });
-  it('promise what the next titan is worth, before any danger, until somebody has ejected once', () => {
-    const t = walker(), m: Moment = { ...calm, place: 'titan', chain: 1, titanAbout: true, threats: { aim: 'The Bulwark' } };
-    expect(t.pick(m, 0)).toMatchObject({ id: 'prime', keys: ['code'], hold: true, danger: false, lead: 'Blow this one up and jump to the next one: x2, +20% damage!', text: 'and type the arrows' });
-    expect(t.pick({ ...m, rival: true }, 0.1).lead).toBe('Blow this one up and jump to that one: x2, +20% damage!');
-    // It makes room for the danger after a while, and comes back.
-    expect(t.pick(m, 5.5).id).toBe('aim');
-    expect(t.pick(m, 12).id).toBe('prime');
-    t.learned('code');
-    expect(t.pick(m, 20).id).toBe('aim');
-    // Nowhere to jump to, or only just climbed in: no reason to leave.
-    expect(walker().pick({ ...m, titanAbout: false, threats: {} }, 0)).toBeNull();
-    expect(walker().pick({ ...m, settled: 2, threats: {} }, 0).id).toBe('drive');
+  it('say nothing about jumping to the next titan until the picture that stops has explained it', () => {
+    const t = new Teacher({ ...walker().done, rip: 1 }), m: Moment = { ...calm, place: 'air', chain: 1, titanAbout: true };
+    expect(t.pick(m, 0)).toBeNull();
+    expect(t.pick({ ...calm, place: 'titan', chain: 1, titanAbout: true, settled: 6 }, 1)).toBeNull();
+    t.learned('leap');
+    expect(t.pick(m, 2).id).toBe('stayup');
   });
   it('take back a warning the moment the titan it is about is stunned or dead, but not when the attack is only over', () => {
     const m: Moment = { ...calm, titanAbout: true }, warned = (): Teacher => { const t = walker(); expect(t.pick({ ...m, threats: { aim: 'The Minigun Brute' } }, 0).id).toBe('aim'); return t; };

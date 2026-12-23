@@ -194,7 +194,7 @@ export class EffectsView implements ViewPart {
         const who = findBody(w, ev.who);
         if (!who) break;
         p.set(who.pos.x, who.pos.y + 0.05, who.pos.z);
-        if (ev.what === 'land') fx.dust(p, who.titan ? 2.2 : 0.45, who.titan ? 11 : 5);
+        if (ev.what === 'land') { const hard = !who.titan && ev.speed > 24; fx.dust(p, who.titan ? 2.2 : hard ? 1.8 : 0.45, who.titan || hard ? 11 : 5); }
         else if (ev.what === 'dash') { fx.dust(p, who.titan ? 2 : 0.7, 8); if (ev.who === me.id && who.titan) this.thrust(me); else if (ev.who === me.id) fx.screen.burst(0.85); }
         else if (ev.what === 'double') fx.smoke(p, 0.4, 3, 0.4);
         break;

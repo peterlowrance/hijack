@@ -157,8 +157,8 @@ export const GUNS: Record<GunId, GunDef> = {
   },
 
   burst: {
-    hold: { at: [2.15, -1.45, -5.7], turn: [0.03, 0.18, 0.07] }, muzzle: [0, 0.3, 4.6], barrel: { from: [0, 0.3, -0.8], to: [0, 0.3, 4.3], thick: 0.76 }, flash: 0.75,
-    kick: { back: 0.4, climb: 0.05, roll: 0.02 }, right: TRIGGER_HAND,
+    hold: { at: [2.15, -1.45, -5.7], turn: [0.03, 0.18, 0.07] }, muzzle: [0, 0.3, 4.6], barrel: { from: [0, 0.3, -0.8], to: [0, 0.3, 4.3], thick: 0.76 }, flash: 1.05,
+    kick: { back: 0.62, climb: 0.1, roll: 0.03 }, right: TRIGGER_HAND,
     left: { at: [0.78, -1.45, 2.3], ...OVER, curl: 'cradle' },
     sketch(s) {
       s.bone('body', null);

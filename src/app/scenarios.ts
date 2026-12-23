@@ -19,14 +19,15 @@ import { PER_BIOME } from '../game/run/rooms';
 import type { Session, Start } from '../game/run/session';
 import type { RunState } from '../game/run/state';
 
-export const SCENARIOS = ['title', 'first', 'arena', 'titan', 'cockpit', 'sprint', 'boss', 'clear', 'stress'] as const;
+export const SCENARIOS = ['title', 'first', 'leap', 'arena', 'titan', 'cockpit', 'sprint', 'boss', 'clear', 'stress'] as const;
 export type ScenarioId = (typeof SCENARIOS)[number];
 export const isScenario = (id: string | null): id is ScenarioId => (SCENARIOS as readonly string[]).includes(id);
 
 /**
  * What the address asks for. `clear` wins every fight by itself a moment after it starts,
  * to get at what comes after: cards, doors, a boss's wreck (room=3) or the end of a run (room=15).
- *   scenario  one of SCENARIOS. `first` is the start of a player's very first run
+ *   scenario  one of SCENARIOS. `first` is the start of a player's very first run. `leap`: in a titan with
+ *             another in front of you; eject, and the picture stops to explain the jump
  *   seed      number
  *   arena     arena id, e.g. shipyard.drydock
  *   room      0 to 15. 3, 7, 11 and 15 are the bosses
@@ -99,6 +100,10 @@ export function stage(ask: Ask, game: Session): ((w: World) => void) | null {
   } else if (ask.scenario === 'cockpit') {
     const t = titanAt(w, ask.titan, pilot.pos, pilot.yaw, ask.elite);
     if (t) { takeTitan(w, t); setMode(w, { k: 'titan', titan: t, code: null }); }
+  } else if (ask.scenario === 'leap') {
+    const t = titanAt(w, ask.titan, pilot.pos, pilot.yaw), next = titanAt(w, 'bulwark', ahead(w, 24), pilot.yaw + Math.PI);
+    if (t) { takeTitan(w, t); setMode(w, { k: 'titan', titan: t, code: null }); }
+    if (next) next.kneelUntil = Infinity;
   } else if (ask.scenario === 'stress') return stress(w);
   else if (ask.scenario === 'clear') return (now) => { if (now.tick > 60 && game.phase === 'fight') win(now); };
   return ask.change === 'now' ? (now) => { if (now.tick === SOON) changeNow(now); } : null;

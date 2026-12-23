@@ -46,6 +46,8 @@ export const TUNING = {
   rapidFire: 2,
   /** How long a titan with no hull left holds together. */
   doomSeconds: 5,
+  /** Shooting one on its last legs hurries it along: this share of its full hull in damage takes the whole countdown away. */
+  doomShare: 0.35,
   /** Below this share of its health somebody hurt from on foot staggers, for this long. At first they cannot die of it: not of the rest of a burst, and even less of a fire. */
   dazedShare: 0.35, dazedSeconds: 3.5, dazedGrace: 0.8, dazedBurn: 1.5,
   /** Shields: how much damage one takes before it is knocked aside, seconds without a hit until it is as good as new, how long it stays down, and how much of a titan's STUN bar that fills. */

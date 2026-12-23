@@ -54,8 +54,8 @@ export interface Moment {
   threats: Partial<Record<ThreatId, string>>;
   /** Looking at an enemy titan that is still up, or at a stunned one. `titanAhead`: the grapple would catch a stunned titan right now. */
   titan: boolean; stunned: boolean; titanAhead: boolean;
-  /** There is an enemy titan somewhere, or a stunned one. `rival`: in a titan, looking at another that is up. */
-  titanAbout: boolean; stunnedAbout: boolean; rival: boolean;
+  /** There is an enemy titan somewhere, or a stunned one. */
+  titanAbout: boolean; stunnedAbout: boolean;
   /** Somebody staggering is in front of you, close enough to grapple to. */
   dazed: boolean;
   /** A stunned titan is so near that one press climbs it: the crosshair says so. */
@@ -86,9 +86,9 @@ export interface Moment {
 
 export type LessonId =
   | 'move' | 'shoot' | 'jump' | 'wallrun' | 'slide' | 'glory' | 'reload' | 'swap' | 'blocked'
-  | 'hook' | 'find' | 'soften' | 'weakspot' | 'shrugged' | 'late' | 'lock' | 'prime' | 'stunned' | 'rip'
+  | 'hook' | 'find' | 'soften' | 'weakspot' | 'shrugged' | 'late' | 'lock' | 'stunned' | 'rip'
   | 'drive' | 'crew' | 'stomp' | 'power' | 'arms' | 'code' | 'type' | 'climbout'
-  | 'stayup' | 'landed'
+  | 'stayup' | 'launch' | 'leap' | 'landed'
   | 'water' | 'vent' | 'light' | 'newPart'
   | 'bossparts' | 'wreck' | 'part' | 'doors' | 'gate'
   | `way.${Way}`
@@ -157,17 +157,15 @@ const KNOWS = 3;
 const ON_THE_RUN: ReadonlySet<LessonId> = new Set<LessonId>(['circle', 'acid', 'slam', 'rocket', 'drone', 'harpooner', 'aim', 'way.run', 'way.jump', 'way.slide', 'way.under', 'way.wallrun', 'way.grapple']);
 
 /** What the next titan in a row is worth. */
-const worth = (m: Moment): string => `x${m.chain + 1}, +${Math.round((m.chain + 1) * TUNING.chainBonus * 100)}% damage`;
+export const worth = ({ chain }: { chain: number }): string => `x${chain + 1}, +${Math.round((chain + 1) * TUNING.chainBonus * 100)}% damage`;
 /** The two halves of the signature move. Each comes round only a few times in a fight and is over in seconds, so
  *  until it has been done once it goes before any danger. After that a danger is worth more than a reminder. */
 const EJECT = { id: 'code', keys: ['code'], hold: true, where: 'titan', lead: 'Titan nearly dead!', text: 'and type the arrows to eject', when: (m) => m.hullLow && m.fighting && !m.typing } satisfies Rule;
-/** Said while the titan is still fine, because nobody gives up a healthy one without a reason. */
-const JUMP_OVER = { id: 'prime', keys: ['code'], hold: true, rip: true, strict: true, where: 'titan', lead: (m) => `Blow this one up and jump to ${m.rival ? 'that one' : 'the next one'}: ${worth(m)}!`, text: 'and type the arrows', shows: 10,
-  when: (m, done) => !done.code && m.titanAbout && m.fighting && m.settled > 4 } satisfies Rule;
+/** From titan to titan. Not a word about it on the first way up, there is enough to take in: the picture that stops explains it, see `leap.ts`. After that this is a reminder. */
 const STEAL_NEXT = {
   id: 'stayup', keys: ['alt'], rip: true, strict: true, where: 'foot', lead: (m) => (m.titanAhead ? 'In reach!' : ''),
   text: (m) => `${m.titanAhead ? 'Grapple to it' : m.stunnedAbout ? 'Look down and hack the stunned titan' : 'Stun the next titan and hack it'} before you land: ${worth(m)}`,
-  when: (m) => m.place === 'air' && m.chain > 0 && m.titanAbout,
+  when: (m, done) => m.place === 'air' && m.chain > 0 && m.titanAbout && !!(done.leap || done.stayup),
 } satisfies Rule;
 
 /** Most urgent first. */
@@ -180,7 +178,6 @@ const RULES: readonly Rule[] = [
   { id: 'type', keys: ['code'], hold: true, strict: true, where: 'titan', text: 'and type from left to right', until: 3, when: (m) => m.typing },
   { id: 'code', keys: ['code'], hold: true, where: 'titan', danger: true, text: 'and type the arrows to eject before it blows up', until: 6, when: (m) => m.doomed && !m.typing },
   { ...EJECT, danger: true, until: 1 },
-  JUMP_OVER,
   { ...STEAL_NEXT, until: 1 },
   ...GRAVE.map(threat),
   ...(Object.keys(WAYS) as Way[]).map(onTheWay),

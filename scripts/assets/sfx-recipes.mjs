@@ -89,8 +89,9 @@ export const SOUNDS = {
       [click(2, 1800), 0.3, 0.3], [click(3, 2700), 0.35, 0.39],
     ))],
   burst: [-15, () =>
-    mix([drive(hiss(0.12, 4, 1800, 0.018), 2), 0.9], [note(0.09, glide(320, 110, 0.06), 'square', 0.022), 0.5],
-      [sample('laserSmall_001', { rate: 0.8 }), 0.3], [sub(0.1, 160, 70, 0.03), 0.4])],
+    // One round of three, 83 ms apart: a hard crack that is over before the next one, so that you can count them.
+    mix([drive(hp(thump(0.075, 4, 9000, 1600, 0.014), 500), 3), 1], [drive(hiss(0.05, 9, 2600, 0.008), 2), 0.55],
+      [note(0.06, glide(300, 95, 0.04), 'square', 0.014), 0.45], [sub(0.08, 170, 60, 0.024), 0.75], [click(7, 3400), 0.3, 0.05])],
   handcannon: [-11, () =>
     gunTail(mix(
       [drive(hp(thump(0.3, 5, 12000, 2500, 0.05), 900), 3), 1],

@@ -13,7 +13,8 @@ interface Made { by: number; source: string | null; element: Element | null }
 
 export type SimEvent =
   // Weapons and verbs. One per thing worth drawing.
-  | ({ t: 'fired'; weapon: string; at: Vec; aim: Vec; lastInMag: boolean } & Made)
+  /** `nth`: a later round of the same pull, 1 for the second. */
+  | ({ t: 'fired'; weapon: string; at: Vec; aim: Vec; lastInMag: boolean; nth?: number } & Made)
   /** An instant shot's path, from the eye. Draw it from the visible barrel. */
   | ({ t: 'tracer'; from: Vec; to: Vec } & Made)
   | ({ t: 'burst'; at: Vec; radius: number } & Made)

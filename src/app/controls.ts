@@ -63,6 +63,9 @@ export class Controls {
     this.letters = [];
   }
 
+  /** Presses it once more, for the next tick: it was asked for while time stood still. */
+  again(button: Button): void { this.pressed |= Btn[button]; }
+
   /** The mouse moved by this many counts. */
   move(dx: number, dy: number): void {
     const k = RADIANS * this.settings.sensitivity * this.scale;

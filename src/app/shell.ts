@@ -1,7 +1,7 @@
 import type { SimEvent } from '../game/core/events';
 import { cardText, Content } from '../game/core/registry';
 import { own } from '../game/core/triggers';
-import type { PartDef } from '../game/core/types';
+import type { Actor, PartDef } from '../game/core/types';
 import { add, vec } from '../game/core/vec';
 import type { World } from '../game/core/world';
 import { PILOT } from '../game/player/tuning';
@@ -75,7 +75,7 @@ export class Shell {
   }
   private intro(): void {
     const { voice } = this.app;
-    this.screens.show(introScreen({ lines: voice.hook, say: (n) => voice.tell(n), onDone: () => { voice.hookDone(); this.app.launch(); } }));
+    this.screens.show(introScreen({ lines: voice.hook, say: (n) => voice.tell(n), onDone: () => { voice.hookDone(); this.app.begin(); } }));
   }
   private setup(): void {
     const { app } = this, { save } = app, guns = open(Content.weapons.all, save.career);
@@ -144,6 +144,13 @@ export class Shell {
   /** A face comes on the cockpit's screen for this many seconds, or goes with 0. */
   face(seconds: number): void { this.reader.crew(seconds); }
   hush(): void { this.hud.hush(); }
+  /** The titan to stop the picture for, so that the jump to it can be explained, or null. See ui/hud/leap.ts. */
+  leapDue(w: World): Actor | null { return this.reader.leapDue(w); }
+  /** Explains it for as long as `to` is a titan. */
+  leap(to: Actor | null): void {
+    this.reader.leapTo = to;
+    if (to) this.reader.teacher.learned('leap');
+  }
 
   hear(news: readonly News[]): void {
     const { game } = this.app;
