@@ -45,7 +45,7 @@ const WAIT = 0.5;
 export default part({
   boss: 'stormcaller', slot: 'arm',
   name: 'Marching Thunder',
-  text: 'Every titan you hack can call {bolts} lightning bolts from the sky. They march away from you in a line, wherever you aim. Triple damage to titans.',
+  text: 'Your titans call down {bolts} lightning bolts in a line.',
   values: { bolts: per(7, 2, 15), damage: per(45, 12) },
   gives: ['shocked'],
   weapon: {

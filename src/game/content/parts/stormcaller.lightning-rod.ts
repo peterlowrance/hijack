@@ -11,7 +11,7 @@ const WAIT = 0.45;
 export default part({
   boss: 'stormcaller', slot: 'core',
   name: 'Lightning Rod Core',
-  text: 'After your ult, your next {bolts} hits each call a lightning bolt onto the enemy, whatever weapon you use. Triple damage to titans.',
+  text: 'After your ult, your next {bolts} hits each call down lightning.',
   values: { bolts: per(8, 4, 24), damage: per(60, 15) },
   gives: ['shocked'],
   unlock: { how: 'Destroy Stormcaller three times.', when: (career) => (career.bossKills.stormcaller ?? 0) >= 3 },

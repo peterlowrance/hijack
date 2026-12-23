@@ -10,7 +10,7 @@ const ON_FOOT = 0.53;
 
 export default gun({
   name: 'Burst Rifle',
-  text: 'Three quick rounds a pull, accurate at any distance. Hits titans harder than soldiers.',
+  text: 'Three quick shots a pull. Good at stunning titans.',
   trigger: 'auto', rate: 2.4, mag: 10, rounds: ROUNDS, reload: 1.3, damage: 17, proc: 0.6,
   fire({ do: act, body, muzzle, aim, damage, proc }) {
     const round = (from: Vec, dir: Vec): void => {

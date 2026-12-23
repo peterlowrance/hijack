@@ -1,6 +1,6 @@
 // Turns the plain run into a live world for one room, and copies back what the player walks out with.
 import { destroy, settle } from '../core/damage';
-import { newWeapon } from '../core/firing';
+import { magOf, newWeapon } from '../core/firing';
 import { Content } from '../core/registry';
 import { give, own } from '../core/triggers';
 import type { ArenaLayout, Owned, UpgradeDef } from '../core/types';
@@ -30,12 +30,13 @@ export function buildWorld(run: RunState, arena: ArenaLayout): World {
   const { player } = w;
   player.pilot.hp = run.hp;
   player.revives = run.revives;
-  player.guns = run.guns.map(({ id, mark }) => newWeapon(id, Content.weapons.get(id).mag, mark));
   player.hand = run.hand;
   for (const { worn } of boostsOf(run.boosts)) if (worn) player.holder.owned.push(own(worn));
   syncBuild(w, run);
   const { taken, onFoot } = rulesOf(run.mode);
   player.holder.owned.push(modeRule(taken, onFoot));
+  // Last, because upgrades make room for more in a magazine.
+  player.guns = run.guns.map(({ id, mark }) => newWeapon(id, magOf(player.holder, Content.weapons.get(id)), mark));
   return w;
 }
 

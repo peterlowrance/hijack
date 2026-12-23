@@ -13,7 +13,7 @@ const HIGH = 1;
 export default part({
   boss: 'icebreaker', slot: 'legs',
   name: 'Ice Road',
-  text: 'Dashing shoots a road of ice {length} metres ahead, on foot or in a titan. You run {boost%} faster on it. Enemies who stand on it freeze.',
+  text: 'Dashing lays {length} metres of ice. You run {boost%} faster on it, enemies freeze.',
   values: { length: per(20, 6, 38), boost: per(0.4, 0.1, 0.8) },
   gives: ['frozen'],
   unlock: { how: 'Destroy Icebreaker twice.', when: (career) => (career.bossKills.icebreaker ?? 0) >= 2 },

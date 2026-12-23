@@ -219,14 +219,14 @@ describe('the Colossus', () => {
     expect(fired).toBeGreaterThan(40);
   }, 60000);
   it('flattens cover under its feet and never leaves its patch', () => {
-    const { w, boss } = fight('colossus', [], 1, ['nailgun']);
+    const { w, boss } = fight('colossus', [], 1, ['machinegun']);
     w.player.pilot.maxHp = w.player.pilot.hp = 1e7;
     for (let i = 0; i < 60 * 60; i++) { stepWorld(w, NO_INPUT); w.events.length = 0; }
     expect(Math.abs(boss.pos.x)).toBeLessThan(w.arena.size.x / 2 - 10);
     expect(Math.abs(boss.pos.z)).toBeLessThan(w.arena.size.z / 2 - 10);
   }, 60000);
   it('can be beaten in two to five minutes by climbing and shooting what glows', () => {
-    const bot = fight('colossus', [], 2, ['nailgun'], [['gun.shock', 2], ['gun.fire', 2], ['gun.overdrive', 1], ['move.shock', 1]]);
+    const bot = fight('colossus', [], 2, ['machinegun'], [['gun.shock', 2], ['gun.fire', 2], ['gun.overdrive', 1], ['move.shock', 1]]);
     bot.w.player.pilot.maxHp = bot.w.player.pilot.hp = 1e7;
     while (bot.boss.alive && bot.w.tick < 60 * 330) { stepWorld(bot.w, player(bot.w, bot.boss)); bot.w.events.length = 0; }
     expect(bot.boss.alive).toBe(false);

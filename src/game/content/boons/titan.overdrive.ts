@@ -6,7 +6,7 @@ const NOTCH = 0.25;
 
 export default boon('titan', 'overdrive', {
   name: 'Spin Up',
-  text: 'Keep firing and your titan weapon shoots faster and faster: {top%} faster after {seconds} seconds.',
+  text: 'Keep firing, and your titan shoots up to {top%} faster.',
   values: { top: per(0.6, 0.3, 1.5), seconds: per(2.5) },
   gives: ['hasted'],
   state: () => ({ spinning: false }),

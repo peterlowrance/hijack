@@ -12,7 +12,7 @@ const MOST = 5;
 export default part({
   boss: 'stormcaller', slot: 'legs',
   name: 'Storm Tracks',
-  text: 'Every {gap} metres you travel, even in the air, lightning strikes the ground you just passed over. Each enemy it hits makes you {boost%} faster for {seconds} seconds, up to 5 times.',
+  text: 'Lightning strikes behind you as you move. Each hit makes you {boost%} faster.',
   values: { gap: per(6, -1, 3), damage: per(35, 12), boost: per(0.07, 0.02, 0.13), seconds: per(3) },
   gives: ['shocked'],
   unlock: { how: 'Destroy Stormcaller once.', when: (career) => (career.bossKills.stormcaller ?? 0) >= 1 },

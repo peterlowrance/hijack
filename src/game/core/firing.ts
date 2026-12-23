@@ -1,10 +1,12 @@
 import { stat } from './stats';
 import { DT, ticks, TICK_RATE, TUNING } from './tuning';
-import type { Actor, Owned, WeaponDef, WeaponState } from './types';
+import type { Actor, Holder, Owned, WeaponDef, WeaponState } from './types';
 import { fireWeapon } from './use';
 import type { World } from './world';
 
 export const newWeapon = (id: string, ammo = 0, mark = 1): WeaponState => ({ id, mark, ammo, heat: 0, charge: 0, readyAt: 0, reloadUntil: 0 });
+/** Shots in a full magazine of whoever holds it. 0 for a weapon without one. For the pilot's guns; what a titan carries stays as it is. */
+export const magOf = (h: Holder, def: Pick<WeaponDef, 'mag'>): number => (def.mag ? Math.max(1, Math.round(def.mag * stat(h, 'gun.mag'))) : 0);
 /** What a gun of this mark does to its damage. */
 export const powerOf = (mark: number): number => 1 + (mark - 1) * TUNING.perMark;
 
@@ -15,13 +17,13 @@ export const powerOf = (mark: number): number => 1 + (mark - 1) * TUNING.perMark
  * A pilot's empty gun waits for `reload`. Everything else reloads itself.
  */
 export function stepWeapon(w: World, body: Actor, s: WeaponState, def: WeaponDef, held: boolean, o: { reload?: boolean; arm?: Owned; faster?: number } = {}): void {
-  const h = body.holder, onFoot = body.kind === 'pilot';
+  const h = body.holder, onFoot = body.kind === 'pilot', full = onFoot ? magOf(h, def) : def.mag ?? 0;
   if (s.reloadUntil) {
     if (w.tick < s.reloadUntil) return;
-    s.reloadUntil = 0; s.heat = 0; s.ammo = def.mag ?? 0;
+    s.reloadUntil = 0; s.heat = 0; s.ammo = full;
   }
   if (!held) s.heat = Math.max(0, s.heat - TUNING.cooling * DT);
-  if (def.mag && (o.reload ? s.ammo < def.mag : s.ammo <= 0)) {
+  if (def.mag && (o.reload ? s.ammo < full : s.ammo <= 0)) {
     s.charge = 0;
     if (onFoot && !o.reload) return;
     s.reloadUntil = w.tick + Math.max(1, ticks((def.reload ?? 1) * stat(h, 'gun.reload')));

@@ -1,6 +1,7 @@
 // Reads the world and says what the HUD should show, as plain numbers and
 // words. No DOM, so tests can play a fight and check what the player is told.
 import { Content } from '../../game/core/registry';
+import { magOf } from '../../game/core/firing';
 import { gunName } from '../../game/player/guns';
 import type { SimEvent } from '../../game/core/events';
 import { stat } from '../../game/core/stats';
@@ -338,7 +339,7 @@ export class HudReader {
     const held = p.guns[p.hand];
     if (held) {
       const g = this.gun, def = Content.weapons.get(held.id);
-      g.id = held.id; g.name = gunName(held); g.ammo = held.ammo * (def.rounds ?? 1); g.mag = (def.mag ?? 0) * (def.rounds ?? 1); g.charge = held.charge;
+      g.id = held.id; g.name = gunName(held); g.ammo = held.ammo * (def.rounds ?? 1); g.mag = magOf(holder, def) * (def.rounds ?? 1); g.charge = held.charge;
       g.reload = held.reloadUntil > tick ? this.wait(`reload${held.id}`).ready(held.reloadUntil, tick) : null;
       if (g.reload !== null && !this.reloading) this.teacher.learned('reload');
       this.reloading = g.reload !== null;

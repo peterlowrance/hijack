@@ -3,7 +3,7 @@ import { copy } from '../../core/vec';
 
 export default boon('eject', 'fire', {
   name: 'Burn Notice',
-  text: 'Your exploding titan leaves a crater that burns for {seconds} seconds, setting fire to anyone within {radius} metres.',
+  text: 'Your exploding titan leaves the ground burning for {seconds} seconds.',
   values: { seconds: per(6, 3, 15), radius: per(8, 2, 14) },
   gives: ['burning', 'zone'],
   on: {

@@ -2,7 +2,7 @@ import { gamble, per } from '../../core/define';
 
 export default gamble({
   name: 'Pyromaniac',
-  text: 'Burning enemies burn {longer} times as long and take {bonus%} more damage from you. Enemies not on fire take {penalty%} less.',
+  text: '+{bonus%} damage to burning enemies, -{penalty%} to all others.',
   values: { longer: per(1.5, 0.5, 2.5), bonus: per(0.6, 0.3, 1.2), penalty: per(0.3, 0.05, 0.4) },
   needs: ['burning'],
   change: {

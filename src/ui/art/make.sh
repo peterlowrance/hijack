@@ -24,9 +24,10 @@ wide 02-variety/titan-meteor.jpg     bomber
 wide 07-weapons/shotgun.jpg          shotgun
 wide 07-weapons/burst-rifle.jpg      burst
 wide 07-weapons/hand-cannon.jpg      handcannon
-wide 07-weapons/nailgun.jpg          nailgun
+wide 07-weapons/machinegun.jpg          machinegun
 wide 07-weapons/grenade-launcher.jpg grenade
 wide 07-weapons/arc-bow.jpg          bow
+wide 07-weapons/rocket-launcher.jpg  rpg
 
 
 # What the upgrade cards are printed from. Grey, because card-art.ts puts the colours in: the three numbers

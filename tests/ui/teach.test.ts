@@ -128,9 +128,9 @@ describe('prompts', () => {
   });
   it('mean what they say about jetpacks, shields and doors', () => {
     const say = (m: Partial<Moment>): string => walker().pick({ ...calm, ...m }, 0).text;
-    expect(say({ threats: { jetpack: '' } })).toBe('Jetpack soldier! Shoot him in the air, or when he lands to rest');
-    expect(say({ threats: { shield: '' } })).toBe('Shield trooper! Shoot the shield aside, or get behind it');
-    expect(say({ doorsOpen: true, fighting: false })).toBe('Walk through a door. Its sign says what is behind it');
+    expect(say({ threats: { jetpack: '' } })).toBe('Jetpack soldier! Shoot him down');
+    expect(say({ threats: { shield: '' } })).toBe('Shoot the shield aside, or get behind it');
+    expect(say({ doorsOpen: true, fighting: false })).toBe('Go through a door');
   });
   it('do not look for health among climbers, who have none to give', () => {
     const t = walker(), m: Moment = { ...calm, soldiers: true, healthLow: true };

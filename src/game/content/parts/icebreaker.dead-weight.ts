@@ -12,7 +12,7 @@ const REST = 4;
 export default part({
   boss: 'icebreaker', slot: 'legs',
   name: 'Dead Weight',
-  text: 'Press slide in mid-air to drop like an anchor. The slam hits {radius} metres, up to double after a long fall, and bounces you back up. Hold stomp in a titan to leap, and land the same way.',
+  text: 'Slide in mid-air to slam everyone within {radius} metres. In a titan, hold stomp.',
   values: { radius: per(4, 1, 8), damage: per(40, 15) },
   state: () => ({ who: 0, top: 0, dropping: false, leaping: false, pressed: false, rest: 0 }),
   holdsJump: true,

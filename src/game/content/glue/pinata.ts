@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Piñata',
-  text: 'When a titan you ejected from blows up, it throws {bombs} firebombs in a ring around the wreck. Each does {damage} damage and sets enemies on fire.',
+  text: 'Your exploding titan throws {bombs} firebombs, {damage} damage each.',
   values: { bombs: per(3, 2, 7), damage: per(50, 15, 95) },
   gives: ['burning'],
   on: {

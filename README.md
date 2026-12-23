@@ -56,6 +56,10 @@ without a browser, so bots can play hundreds of runs to check the balance. The e
 `src/main.ts`, everything you see is drawn in `src/render`, and each titan, boss, weapon and
 upgrade is one file in `src/game/content`.
 
+## Licence
+
+The code is [MIT](LICENSE). Music, voices, pictures and packs have their own terms, see below.
+
 ## Credits
 
 - Code written with Claude Code.

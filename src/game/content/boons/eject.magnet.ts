@@ -6,7 +6,7 @@ const FUSE = 0.9;
 
 export default boon('eject', 'magnet', {
   name: 'Group Hug',
-  text: 'Ejecting drags every soldier within {radius} metres into your titan just before it blows up.',
+  text: 'Ejecting pulls soldiers within {radius} metres into the explosion.',
   values: { radius: per(16, 4, 32) },
   gives: ['pulled'],
   change: {

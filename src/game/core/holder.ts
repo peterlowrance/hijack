@@ -3,13 +3,12 @@ import { gapTo } from '../collision/capsule';
 import { endWork } from './effects';
 import { clearStatus } from './status';
 import { plan, tell } from './triggers';
-import { ticks, TUNING } from './tuning';
 import type { Actor, Holder } from './types';
 import { add, copy, forward, type Vec } from './vec';
 import { newIntent, out, type World } from './world';
 
 export const newHolder = (body: Actor, isPlayer: boolean): Holder =>
-  ({ isPlayer, team: body.team, body, owned: [], buffs: [], chain: 0, lostChain: 0, lostUntil: 0 });
+  ({ isPlayer, team: body.team, body, owned: [], buffs: [], chain: 0 });
 
 /** A titan gets a new driver. Nothing the last one asked for carries over. */
 function handOver(titan: Actor, to: Holder): void {
@@ -25,8 +24,7 @@ function handOver(titan: Actor, to: Holder): void {
  */
 export function takeTitan(w: World, titan: Actor): void {
   const { holder, pilot } = w.player;
-  const had = [...titan.status.keys()], lost = w.tick < holder.lostUntil ? holder.lostChain : 0;
-  const { chain } = plan(w, holder, 'steal', { titan, had, lost, chain: holder.chain + 1 });
+  const had = [...titan.status.keys()], chain = holder.chain + 1;
   endWork(w, titan.holder);
   for (const id of had) clearStatus(w, titan, id);
   titan.buildup = {};
@@ -34,7 +32,7 @@ export function takeTitan(w: World, titan: Actor): void {
   titan.stagger = 0; titan.kneelUntil = 0;
   pilot.seat = titan;
   holder.body = titan;
-  holder.chain = chain; holder.lostChain = 0;
+  holder.chain = chain;
   w.player.bestChain = Math.max(w.player.bestChain, holder.chain);
   out(w, { t: 'stolen', titan: titan.id, def: titan.def, chain: holder.chain });
   tell(w, holder, 'steal', { titan, at: copy(titan.pos), chain, had });
@@ -61,7 +59,6 @@ export function landed(w: World, at: Vec): void {
   const h = w.player.holder;
   if (!h.chain || !plan(w, h, 'touch', { at, breaksChain: true }).breaksChain) return;
   out(w, { t: 'chainLost', count: h.chain });
-  h.lostChain = h.chain; h.lostUntil = w.tick + ticks(TUNING.chainRestore);
   h.chain = 0;
 }
 

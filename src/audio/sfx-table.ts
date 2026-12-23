@@ -33,8 +33,9 @@ const ui = (o: Partial<SfxDef> = {}) => s(2, 2, { ui: true, jitter: 0, ...o });
 const tune = (p: SfxDef['p'], max: number, o: Partial<SfxDef> = {}) => s(p, max, { jitter: 0, clear: true, ...o });
 
 export const SFX = {
-  shotgun: s(2, 3), burst: s(2, 5, { gap: 0.025 }), handcannon: s(2, 3), nailgun: s(2, 5, { gap: 0.045, jitter: 0.08 }),
+  shotgun: s(2, 3), burst: s(2, 5, { gap: 0.025 }), handcannon: s(2, 3), machinegun: s(2, 5, { gap: 0.045, jitter: 0.08 }),
   grenade: s(2, 3), grenade_explode: s(2, 4, { ref: 14 }), bow_draw: s(2, 1), bow: s(2, 2), bow_explode: s(2, 3, { ref: 14 }),
+  rpg: s(2, 2), rpg_explode: s(2, 3, { ref: 18 }),
   reload: s(2, 1), swap: s(2, 1), dry: s(2, 1, { gap: 0.15 }),
 
   t_minigun: s(2, 3, { ref: 12 }), t_minigun_spinup: s(2, 2, { ref: 12 }), t_minigun_spindown: s(1, 2, { ref: 12 }),

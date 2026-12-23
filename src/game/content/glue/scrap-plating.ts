@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Scrap Plating',
-  text: 'Every enemy your titan\'s stomp hits adds a plate of armour worth {gain%} for {seconds} seconds, up to {max} plates.',
+  text: 'Every enemy you stomp gives {gain%} armour for {seconds} seconds, up to {max} times.',
   values: { gain: per(0.08, 0.04, 0.16), max: per(5, 2, 9), seconds: per(8) },
   /** The plates on the titan now, for the bar. The armour itself is a buff. */
   state: () => ({ plates: 0, until: 0 }),

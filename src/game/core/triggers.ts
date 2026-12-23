@@ -32,10 +32,9 @@ export function give(h: Holder, def: UpgradeDef, levels = 1): Owned {
   setLevel(had, had.level + levels);
   return had;
 }
-/** Forget private memory, timed buffs and the chain a landing ended. Called at the start of every arena. */
+/** Forget private memory and timed buffs. Called at the start of every arena. */
 export function resetBuild(h: Holder): void {
   h.buffs = [];
-  h.lostChain = 0;
   for (const up of h.owned) up.state = up.def.state?.() ?? null;
 }
 

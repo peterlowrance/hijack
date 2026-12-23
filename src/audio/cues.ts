@@ -70,7 +70,7 @@ const TITAN_SHOT: Record<string, SfxId> = {
   railgun: 't_railgun', artillery: 't_missile', duelist: 't_blade', bulwark: 't_shotgun', tesla: 't_tesla', bomber: 't_bomb',
 };
 const GUN_SHOT: Record<string, SfxId> = {
-  shotgun: 'shotgun', burst: 'burst', handcannon: 'handcannon', nailgun: 'nailgun', grenade: 'grenade', bow: 'bow',
+  shotgun: 'shotgun', burst: 'burst', handcannon: 'handcannon', machinegun: 'machinegun', grenade: 'grenade', bow: 'bow', rpg: 'rpg',
 };
 const ENEMY_SHOT: Record<string, SfxId> = { grunt: 'e_rifle', shield: 'e_rifle', rocket: 'e_rocket', engineer: 'e_rifle', jetpack: 'e_rifle', harpooner: 'grapple_fire' };
 const WARNING: Record<string, SfxId> = {
@@ -97,7 +97,7 @@ const HARD = 24;
 
 const DRAW: Record<string, SfxId> = { bow: 'bow_draw', railgun: 't_rail_charge' };
 /** Weapons whose blast has its own sound. */
-const BLAST: Record<string, SfxId> = { grenade: 'grenade_explode', bow: 'bow_explode' };
+const BLAST: Record<string, SfxId> = { grenade: 'grenade_explode', bow: 'bow_explode', rpg: 'rpg_explode' };
 /** Seconds: the railgun digs in, the furnace wall burns, the bomber flies. */
 const BRACE = 0.7, WALL_BURNS = 7, ULT_BURNS = 6, HOP = 1.05, METEOR = 1.5;
 /** How far ahead the furnace's wall of fire lands. */

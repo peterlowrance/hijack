@@ -109,7 +109,7 @@ function jump(w: World, speed: number): void {
     jumped(w, 'jump');
   } else if (b.wall && b.wall.solid !== o.lastWall && w.solids.solids[b.wall.solid].tag !== 'ground') {
     kickOff(w, b.wall.normal, b.wall.solid);
-  } else if (p.jumps < P.airJumps) {
+  } else if (p.jumps < stat(p.holder, 'jump.air', P.airJumps)) {
     p.jumps++;
     vel.y = Math.max(vel.y, P.doubleJump);
     o.rising = true;

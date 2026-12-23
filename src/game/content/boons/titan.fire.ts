@@ -6,7 +6,7 @@ const PATCHES = 12;
 
 export default boon('titan', 'fire', {
   name: 'Napalm Rounds',
-  text: 'Titan weapon hits leave patches of fire {radius} metres wide on the ground for {seconds} seconds.',
+  text: 'Enemies your titan hits get fire under their feet for {seconds} seconds.',
   values: { radius: per(3, 1, 6), seconds: per(3, 1, 6) },
   gives: ['burning', 'zone'],
   state: () => ({ patches: [] as Vec[] }),

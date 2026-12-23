@@ -312,7 +312,7 @@ function holdShield(w: World, t: Actor, def: TitanDef | BossDef, still: boolean)
 function usePower(w: World, t: Actor, def: TitanDef | BossDef): void {
   const r = t.titan;
   if (!t.intent.power || !('power' in def) || r.braced || w.tick < r.powerReadyAt) return;
-  r.powerReadyAt = w.tick + ticks(def.power.cooldown);
+  r.powerReadyAt = w.tick + ticks(def.power.cooldown * stat(t.holder, 'titan.recharge'));
   // A power that moves differently says so itself, in `use`.
   setAct(w, t, POWER[t.def as TitanId].act, ticks(0.8));
   const source = `${def.id}.power`, muzzle = eyeOf(t), aim = aimOf(t), { damage, proc } = def.weapon;

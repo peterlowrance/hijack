@@ -5,7 +5,7 @@ const PAUSE = 0.35;
 
 export default elite({
   name: 'Overspun Barrels',
-  text: 'After {shots} shots in a row, this titan sprays {streams} streams of bullets at once.',
+  text: 'After {shots} shots in a row it fires {streams} streams of bullets.',
   trick: 'It soon fires two streams of bullets at once',
   values: { shots: per(10, -2, 6), streams: per(2, 1, 4) },
   state: () => ({ run: 0, last: 0 }),

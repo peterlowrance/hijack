@@ -2,7 +2,7 @@ import { duo, per } from '../../core/define';
 
 export default duo('magnet', 'overdrive', {
   name: 'Return to Sender',
-  text: 'After a dash, shots bounce off you for {seconds} seconds. Bullets and rockets fly back where you look, for {damage} damage, and drag in whoever is near the enemy they hit.',
+  text: 'After a dash, shots bounce off you for {seconds} seconds.',
   values: { seconds: per(0.6, 0.25, 1.6), damage: per(25, 12, 73), radius: per(4, 1, 8) },
   gives: ['pulled'],
   on: {

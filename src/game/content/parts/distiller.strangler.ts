@@ -18,7 +18,7 @@ const DRAG = 0.6;
 export default part({
   boss: 'distiller', slot: 'arm',
   name: 'Strangler Roots',
-  text: 'Every titan you hack sends roots racing {metres} metres along the ground. They drag every soldier they catch back to its feet, ready to stomp. Rows of roots: {rows}.',
+  text: 'Your titans send out roots that drag soldiers in. Rows of roots: {rows}.',
   values: { rows: per(1, 2, 5), metres: per(27, 6, 45), damage: per(30, 10) },
   gives: ['pulled'],
   weapon: {

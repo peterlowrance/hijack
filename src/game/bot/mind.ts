@@ -22,7 +22,7 @@ import type { BotKind, Skill } from './skills';
 const THINK = 4;
 /** Closest and furthest it likes to fight with each gun. */
 const RANGES: Record<string, [number, number]> = {
-  shotgun: [3, 9], burst: [10, 26], handcannon: [10, 28], nailgun: [6, 18], grenade: [9, 20], bow: [12, 34],
+  shotgun: [3, 9], burst: [10, 26], handcannon: [10, 28], machinegun: [6, 18], grenade: [9, 20], bow: [12, 34], rpg: [10, 26],
 };
 const GRAPPLE_REACH = 29, HEALING_RANGE = 6;
 /** Where the ramps up the fallen Colossus start, in its body space: this far out on either side, this far along it. */

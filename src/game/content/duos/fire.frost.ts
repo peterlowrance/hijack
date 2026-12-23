@@ -18,7 +18,7 @@ function steam(c: Ctx<any, unknown>, at: Vec, from: Actor): void {
 
 export default duo('fire', 'frost', {
   name: 'Steam Bath',
-  text: 'A frozen enemy that shatters or dies explodes into steam: {damage} damage within {radius} metres. Frozen enemies caught in it explode too.',
+  text: 'Frozen enemies explode into steam when they die: {damage} damage.',
   values: { radius: per(5, 1, 10), damage: per(50, 20, 150) },
   // Killing something frozen shatters it, so any way of freezing is enough.
   needs: ['frozen'], gives: ['shatter'],

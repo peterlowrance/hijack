@@ -2,7 +2,7 @@ import { boon, per } from '../../core/define';
 
 export default boon('gun', 'fire', {
   name: 'Pilot Light',
-  text: 'Your gun hits set enemies on fire (flames per hit: {stacks}, up to 5). Shoot a burning enemy dead and it bursts, setting everyone within {radius} metres on fire.',
+  text: 'Your gun sets enemies on fire, and burning ones explode when shot dead. Flames per hit: {stacks}.',
   values: { stacks: per(1, 1, 5), radius: per(3.5, 1, 7), damage: per(10, 6, 34) },
   gives: ['burning'],
   on: {

@@ -24,6 +24,6 @@ export function hashWorld(w: World): number {
   if (c) { n(c.warnedAt ?? -1); n(c.doneAt ?? -1); n(c.owes ? 1 : 0); n(w.gravity); for (const p of c.pieces) n(p.solid ?? -1); for (const v of c.vents) n(v.blowsAt); }
   const s = w.sprint;
   if (s) { n(s.reached); n(s.falls); n(s.doneAt ?? -1); n(s.chase?.at ?? 0); for (const p of s.pieces) n(p.movesAt ?? -1); }
-  n(w.timers.length); n(w.player.holder.chain); n(w.player.holder.lostChain); n(w.player.holder.buffs.length);
+  n(w.timers.length); n(w.player.holder.chain); n(w.player.holder.buffs.length);
   return h >>> 0;
 }

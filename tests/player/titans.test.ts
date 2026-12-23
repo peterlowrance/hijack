@@ -391,26 +391,26 @@ describe('being dragged', () => {
 describe('guns', () => {
   it('carries two, swaps, and the one put away finishes reloading', () => {
     const p = play();
-    giveGun(p.w, 'nailgun'); p.tick(20);
-    p.p.guns.push(newWeapon('nailgun', 45));
+    giveGun(p.w, 'machinegun'); p.tick(20);
+    p.p.guns.push(newWeapon('machinegun', 45));
     p.down('fire').tick(60).up('fire').tap('reload').tick(2);
     expect(p.p.guns[0].reloadUntil).toBeGreaterThan(p.w.tick);
     const load = p.saw('reload');
-    expect(load).toMatchObject([{ who: p.me.id, weapon: 'nailgun' }]);
+    expect(load).toMatchObject([{ who: p.me.id, weapon: 'machinegun' }]);
     expect(load[0].seconds).toBeGreaterThan(0.5);
     const shots = p.saw('fired').length;
     expect(shots).toBeGreaterThan(8);
     p.tap('swap').down('fire').tick(6);
     expect(p.p.hand).toBe(1);
-    expect(p.saw('swap').at(-1)).toMatchObject({ weapon: 'nailgun' });
+    expect(p.saw('swap').at(-1)).toMatchObject({ weapon: 'machinegun' });
     expect(p.saw('fired')).toHaveLength(shots);        // still coming up
     p.tick(90);
     expect(p.saw('fired').length).toBeGreaterThan(shots);
-    expect(p.p.guns[0].ammo).toBe(45);
+    expect(p.p.guns[0].ammo).toBe(60);
   });
   it('1 and 2 pick a gun outright, and picking the one in hand does nothing', () => {
     const p = play();
-    giveGun(p.w, 'shotgun'); giveGun(p.w, 'nailgun'); p.tick(20);
+    giveGun(p.w, 'shotgun'); giveGun(p.w, 'machinegun'); p.tick(20);
     p.tap('gun1').tick(20);
     expect(p.p.hand).toBe(0);
     const swaps = p.saw('swap').length;
@@ -436,8 +436,8 @@ describe('guns', () => {
   it('a third gun replaces the one in hand', () => {
     const p = play();
     p.p.guns = [newWeapon('shotgun'), newWeapon('burst')]; p.p.hand = 1;
-    giveGun(p.w, 'nailgun');
-    expect(p.p.guns.map((g) => g.id)).toEqual(['shotgun', 'nailgun']);
+    giveGun(p.w, 'machinegun');
+    expect(p.p.guns.map((g) => g.id)).toEqual(['shotgun', 'machinegun']);
   });
 });
 

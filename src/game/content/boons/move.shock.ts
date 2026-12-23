@@ -3,7 +3,7 @@ import { dist, lerp } from '../../core/vec';
 
 export default boon('move', 'shock', {
   name: 'Live Rail',
-  text: 'Dash past enemies to zap everyone within {reach} metres of you. The lightning then jumps onward; extra enemies hit: {jumps}.',
+  text: 'Dash past enemies to zap them. It jumps to {jumps} more enemies.',
   values: { reach: per(3, 0.75, 5), damage: per(20, 10, 50), jumps: per(1, 1, 4) },
   gives: ['shocked', 'arc'],
   on: {

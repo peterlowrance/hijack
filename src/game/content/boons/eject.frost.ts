@@ -2,8 +2,8 @@ import { boon, per } from '../../core/define';
 
 export default boon('eject', 'frost', {
   name: 'Flash Freeze',
-  text: 'Enemies who survive your exploding titan freeze solid for {seconds} seconds, even {reach} metres past the blast. Titans thaw sooner.',
-  values: { seconds: per(4, 1, 7), reach: per(3, 2, 11) },
+  text: 'Enemies that survive your exploding titan freeze for {seconds} seconds.',
+  values: { seconds: per(4, 1, 7), reach: per(3, 2, 9) },
   gives: ['frozen'],
   on: {
     crash(c, ev) {

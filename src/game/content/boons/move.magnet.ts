@@ -6,7 +6,7 @@ const REGRIP = 0.2;
 
 export default boon('move', 'magnet', {
   name: 'Tow Truck',
-  text: 'Dash past enemies to hook everyone within {reach} metres. Hooked soldiers are dragged along behind you for {seconds} seconds.',
+  text: 'Dash past soldiers to drag them behind you for {seconds} seconds.',
   values: { reach: per(3.5, 1, 6), seconds: per(1, 0.4, 2.2) },
   gives: ['pulled'],
   on: {

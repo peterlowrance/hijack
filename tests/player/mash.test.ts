@@ -14,7 +14,7 @@ it('a minute of mashing, eight times over', { timeout: 60_000 }, () => {
   for (let seed = 1; seed <= 8; seed++) {
     const arena = layoutArena(Content.arenas.get('shipyard.drydock')), r = new Rng(seed, 'test');
     const p = new Pad(createWorld({ seed, arena, hp: 1e6 })), { titan: spots, infantry } = arena.spawns;
-    giveGun(p.w, 'nailgun');
+    giveGun(p.w, 'machinegun');
     for (let i = 0; i < 12; i++) spawn(p.w, { kind: 'trooper', def: 'grunt', team: 'enemy', at: infantry[i % infantry.length], hp: 30 });
     for (let i = 0; i < 3600; i++) {
       const foes = p.w.actors.filter((a) => a.kind === 'titan' && a.alive && a.team === 'enemy');

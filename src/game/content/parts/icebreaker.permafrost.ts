@@ -13,7 +13,7 @@ const FOR_GOOD = 600;
 export default part({
   boss: 'icebreaker', slot: 'core',
   name: 'Permafrost Core',
-  text: 'Your ults send a wave of ice {reach} metres along the ground. Soldiers it touches stay frozen until you kill them, titans for {seconds} seconds.',
+  text: 'Your ults freeze everyone within {reach} metres.',
   values: { reach: per(24, 6, 42), seconds: per(3, 1, 6) },
   gives: ['frozen'],
   on: {

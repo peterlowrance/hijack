@@ -72,5 +72,5 @@ export function cardText(def: UpgradeDef, v: Record<string, number>): string {
   return def.text.replace(/\{(\w+)(%?)\}/g, (_, name: string, percent: string) => {
     if (!(name in v)) throw new Error(`${def.id}: the text uses {${name}} but values has no "${name}"`);
     return percent ? `${Math.round(v[name] * 100)}%` : `${+v[name].toFixed(1)}`;
-  }).replace(/(^|[^\d.])1 (second|metre|time|enemie|shot|soldier|jump|dashe)s\b/g, (_, before: string, one: string) => `${before}1 ${SINGLE[one] ?? one}`);
+  }).replace(/(^|[^\d.])1 ((?:more |extra )?)(second|metre|time|enemie|shot|soldier|jump|dashe|titan)s\b/g, (_, before: string, how: string, one: string) => `${before}1 ${how}${SINGLE[one] ?? one}`);
 }

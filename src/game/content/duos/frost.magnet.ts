@@ -9,7 +9,7 @@ const BALLS = 3;
 
 export default duo('frost', 'magnet', {
   name: 'Ten Pin',
-  text: 'Hit a frozen soldier and it flies {metres} metres like a bowling ball, dealing {damage} damage to everyone in the way and freezing them. Then it shatters.',
+  text: 'Hit a frozen soldier and it flies off like a bowling ball: {damage} damage.',
   values: { metres: per(16, 6, 40), damage: per(40, 20, 120), width: per(0.8, 0.3, 2) },
   needs: ['frozen'], gives: ['frozen', 'pulled', 'shatter'],
   state: () => ({ flying: new Set<number>() }),

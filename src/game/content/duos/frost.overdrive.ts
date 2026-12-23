@@ -2,7 +2,7 @@ import { duo, per } from '../../core/define';
 
 export default duo('frost', 'overdrive', {
   name: 'Cold Streak',
-  text: 'Kill {kills} enemies within {window} seconds and everything within {radius} metres of you freezes. You get your dash back and run faster. Works once every {rest} seconds.',
+  text: 'Kill {kills} enemies quickly to freeze everyone within {radius} metres. Recharges in {rest} seconds.',
   values: { kills: per(5, -1, 3), window: per(4, 0.5, 6), radius: per(10, 3, 22), rest: per(8, -1, 4) },
   gives: ['frozen', 'hasted'],
   /** When each kill of the streak happened, and when it may work again. */

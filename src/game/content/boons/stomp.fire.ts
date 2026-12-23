@@ -9,7 +9,7 @@ const STEP = 0.12;
 
 export default boon('stomp', 'fire', {
   name: 'Fault Line',
-  text: 'Stomps split the ground: {blasts} fire blasts march out the way you are looking, setting enemies alight.',
+  text: 'Stomps send {blasts} fire blasts forward.',
   values: { blasts: per(3, 1, 7), damage: per(40, 15, 100), flames: per(2, 0.5, 4) },
   gives: ['burning'],
   on: {

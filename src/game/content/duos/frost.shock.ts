@@ -3,7 +3,7 @@ import type { Actor } from '../../core/types';
 
 export default duo('frost', 'shock', {
   name: 'Frozen Assets',
-  text: 'Enemies you freeze become lightning towers. Up to {towers} at once zap {jumps} enemies near them for {damage} damage, twice a second until they thaw.',
+  text: 'Frozen enemies zap the ones near them for {damage} damage.',
   values: { towers: per(2, 1, 6), jumps: per(2, 1, 5), damage: per(12, 4, 28) },
   needs: ['frozen'], gives: ['shocked', 'arc'],
   state: () => ({ towers: [] as Actor[] }),

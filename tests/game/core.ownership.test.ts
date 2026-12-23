@@ -19,7 +19,7 @@ import { add, lost, row, run, scene, settle } from './scene';
 /** A throwaway upgrade. */
 const up = (id: string, d: Partial<UpgradeDef>): UpgradeDef => ({ ...glue({ name: '', text: '', values: {} }), ...d, id });
 const verbs = (w: World, body: Actor, source: string | null = null) => new Verbs(w, body.holder, { cause: null, action: 'titan', element: null, source });
-const nailgun = Content.weapons.get('nailgun');
+const machinegun = Content.weapons.get('machinegun');
 
 describe('shields', () => {
   const trooper = enemy({
@@ -34,9 +34,9 @@ describe('shields', () => {
   it('stop projectiles from the front and not from behind, with nothing to do in the weapon', () => {
     for (const facing of [true, false]) {
       const { w, pilot, foe } = guard(facing);
-      fireWeapon(w, pilot, 'nailgun', nailgun);
+      fireWeapon(w, pilot, 'machinegun', machinegun);
       run(w, 0.5);
-      expect(lost(foe)).toBe(facing ? 0 : nailgun.damage);
+      expect(lost(foe)).toBe(facing ? 0 : machinegun.damage);
       expect(drain(w).filter((e) => e.t === 'blocked')).toHaveLength(facing ? 1 : 0);
     }
   });
@@ -242,17 +242,6 @@ describe('fire rate', () => {
 });
 
 describe('a titan changing hands', () => {
-  it('Cold Feet: stealing a frozen titan after landing carries the chain on', () => {
-    for (const [ups, frozen, chain] of [[['cold-feet'], true, 4], [['cold-feet'], false, 1], [[], true, 1]] as const) {
-      const { w, me } = scene(...ups), t = add(w, 'titan', vec(), 900);
-      me.chain = 3;
-      landed(w, vec(-50));
-      expect(me.chain).toBe(0);
-      if (frozen) applyStatus(w, me, t, 'frozen');
-      takeTitan(w, t);
-      expect([me.chain, me.lostChain]).toEqual([chain, 0]);
-    }
-  });
   it('tells `steal` what the titan had, and tells the view it lost it', () => {
     const { w, me } = scene(), t = add(w, 'titan', vec(), 900), had: unknown[] = [];
     give(me, up('ears', { on: { steal(_, ev) { had.push(...ev.had); } } }));

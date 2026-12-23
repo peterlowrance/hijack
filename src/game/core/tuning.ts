@@ -30,8 +30,6 @@ export const TUNING = {
   /** Extra damage for each mark of a pilot's gun. */
   perMark: 0.25,
   chainBonus: 0.1,
-  /** Seconds after a landing in which a steal may still win the lost chain back. */
-  chainRestore: 4,
   weakPoint: 2,
   /** Damage a titan takes while its driver is typing a code. */
   braced: 0.5,

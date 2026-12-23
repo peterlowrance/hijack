@@ -28,7 +28,7 @@ function watch(c: C, t: Actor, links: number): void {
 
 export default duo('fire', 'shock', {
   name: 'Hot Gossip',
-  text: 'When a burning enemy dies, lightning carries its flames to {targets} more. Burn one of those to death and it spreads again. Extra spreads: {links}.',
+  text: 'When a burning enemy dies, its fire jumps to {targets} more enemies.',
   values: { targets: per(2, 1, 5), links: per(1, 1, 4), damage: per(12, 4, 24) },
   needs: ['burning'], gives: ['burning', 'shocked', 'arc'],
   state: () => ({ told: new Set<number>(), ready: 0 }),

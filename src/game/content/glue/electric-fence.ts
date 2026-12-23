@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Electric Fence',
-  text: 'An enemy that hurts you is zapped and shocked, and the lightning jumps on to {jumps} more.',
+  text: 'Enemies that hurt you get zapped for {damage} damage.',
   values: { jumps: per(1, 1, 5), damage: per(20, 10, 60) },
   gives: ['shocked', 'arc'],
   state: () => ({ zapped: new Set<number>() }),

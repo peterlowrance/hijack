@@ -6,7 +6,7 @@ const FUSE = 0.7;
 
 export default duo('fire', 'magnet', {
   name: 'Critical Mass',
-  text: 'Pulling burning enemies together fuses their flames into one fireball. Every flame, up to {flames}, makes it wider and adds {damage} damage.',
+  text: 'Pull burning enemies together for a fireball: {damage} damage per flame.',
   values: { flames: per(10, 6, 34), damage: per(9, 2, 17) },
   needs: ['burning', 'pulled'],
   state: () => ({ fusing: [] as Vec[] }),

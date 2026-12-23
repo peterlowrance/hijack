@@ -24,9 +24,9 @@ interface Style {
 
 /** By weapon, enemy or upgrade id. Anything new falls back on its size and element. */
 const STYLES: Record<string, Style> = {
-  nailgun: { shape: 'bolt', wide: 0.035, long: 0.7, color: 0xffd27a },
   grenade: { shape: 'shell', wide: 0.13, long: 0.26, trail: 0.12, tumble: true },
   bow: { shape: 'bolt', wide: 0.05, long: 1.3, color: 0xffb04a },
+  rpg: { shape: 'rocket', wide: 0.13, long: 1.0, color: 0xff6a24, trail: 0.3 },
   grunt: { shape: 'bolt', wide: 0.075, long: 1.0, color: 0xff4a2a },
   engineer: { shape: 'bolt', wide: 0.075, long: 0.8, color: 0xff4a2a },
   jetpack: { shape: 'bolt', wide: 0.075, long: 1.0, color: 0xff4a2a },
@@ -46,7 +46,6 @@ const STYLES: Record<string, Style> = {
   duelist: { shape: 'bolt', wide: 4, tall: 0.45, long: 1.3, color: 0xfff2dc },
   'duelist.blade-wave': { shape: 'bolt', wide: 2, tall: 0.25, long: 0.8, color: 0xfff2dc },
   'bomber.cluster-bombs': { shape: 'shell', wide: 0.25, long: 0.5, trail: 0.15, tumble: true },
-  'thrown-magazine': { shape: 'shell', wide: 0.06, tall: 0.1, long: 0.2, tumble: true },
   curling: { shape: 'ball', wide: 0.8, long: 0.8, color: 0x9ff0ff },
   'frost.magnet': { shape: 'ball', wide: 1.3, long: 1.3, color: 0x9ff0ff },
   'icebreaker.harpoon': { shape: 'shell', wide: 0.22, long: 2.6 },
@@ -85,7 +84,7 @@ const SHED = 3.5, SHEDS = 0.12;
 const FORWARD = new THREE.Vector3(0, 0, 1);
 const color = new THREE.Color();
 
-/** Everything that flies: nails, grenades, rockets, bullets, shards. Four draw calls however many there are. */
+/** Everything that flies: grenades, rockets, bullets, shards. Four draw calls however many there are. */
 export class ShotsView implements ViewPart {
   readonly group = new THREE.Group();
   private readonly meshes: Record<RoundShape, Rounds>;

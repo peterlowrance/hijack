@@ -40,7 +40,7 @@ export const COLOSSUS = {
   fall: 1.8, crash: 13, crashDamage: 40,
   down: 27, rise: 2.2,
   /** Shares of its whole hull. */
-  leg: 0.05, battery: 0.04,
+  leg: 0.05, battery: 0.058,
   ventGap: 3, vent: 2.6, ventDamage: 14,
   ringGap: 6, ringSpeed: 17, ringReach: 62, ringDamage: 28,
 } as const;
@@ -87,6 +87,8 @@ export function stepColossus(w: World, a: Actor): void {
   // While batteries feed its hull, only destroying them takes the bar past the next mark.
   const now = batteries(a);
   if (now) a.hp = Math.max(a.hp, a.maxHp * (LEFT[now - 1] + 0.015));
+  // Whatever broke the last one does not count twice: the heart always opens at its mark.
+  else if (left && a.alive) a.hp = Math.max(a.hp, a.maxHp * LEFT[0]);
   if (a.status.has('frozen')) { f.until++; f.nextStepAt++; rig.move.until++; return; }
 
   if (f.stage === 'march') march(w, a, f);

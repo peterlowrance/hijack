@@ -10,7 +10,7 @@ const RICOCHET = 14;
 
 export default gun({
   name: 'Hand Cannon',
-  text: 'Slow and very heavy. A shot that hits a wall or the floor ricochets into the nearest enemy.',
+  text: 'Slow, and hits very hard. Shots bounce off walls to the nearest enemy.',
   trigger: 'auto', rate: 1.5, mag: 6, reload: 1.5, damage: 70, proc: 1,
   fire({ do: act, find, muzzle, aim, damage, proc }) {
     const strike = (hits: Hit[]): void => {

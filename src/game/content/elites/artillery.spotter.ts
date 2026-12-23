@@ -5,7 +5,7 @@ const FALL = 1.2;
 
 export default elite({
   name: 'Sky Spotter',
-  text: 'While it fires, extra shells drop on up to {shells} enemies, even behind cover. Circles show where. Its ult rains twice.',
+  text: 'Extra shells drop on {shells} enemies, even behind cover.',
   trick: 'Its shells find you behind cover. Watch the circles',
   values: { shells: per(2, 1, 4), radius: per(3.5, 0.5, 4.5), damage: per(70, 15) },
   gives: ['extraUlt'],

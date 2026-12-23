@@ -9,7 +9,7 @@ const BLAST = 5;
 export default part({
   boss: 'stormcaller', slot: 'arm',
   name: 'Magnet Bomb',
-  text: 'Every titan you hack can throw a giant magnet. It drags in every soldier within {reach} metres, then blows up. Triple damage to titans.',
+  text: 'Your titans throw a magnet that pulls soldiers in from {reach} metres, then explodes.',
   values: { reach: per(13, 3, 25), damage: per(60, 25) },
   gives: ['pulled'],
   weapon: {

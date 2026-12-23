@@ -15,7 +15,7 @@ const AT_YOUR_FEET = -0.75;
 
 export default gun({
   name: 'Grenade Launcher',
-  text: 'Lobs bouncing grenades that clear groups. Fire at your feet to be thrown high into the air by the blast, unharmed.',
+  text: 'Bouncing grenades that clear groups. Shoot your feet to jump high.',
   trigger: 'auto', rate: 1.3, mag: 4, reload: 1.7, damage: 60, proc: 0.7,
   unlock: { how: 'Beat the first boss.', when: (career) => career.deepest >= 4 },
   fire({ do: act, body, muzzle, aim, damage, proc }) {

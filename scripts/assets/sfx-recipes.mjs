@@ -99,8 +99,9 @@ export const SOUNDS = {
       [ring(0.8, [1320, 2090, 3170], 0.3), 0.5, 0.004],
       [click(6, 4200), 0.5],
     ), { size: 1.6, decay: 0.72, wet: 0.3, tail: 0.5 })],
-  nailgun: [-18, () =>
-    mix([click(7, 5200, 3), 0.9], [ring(0.07, [3150, 4720], 0.014), 0.5], [hiss(0.08, 8, 6000, 0.022), 0.35, 0.008], [sub(0.05, 240, 120, 0.012), 0.45])],
+  machinegun: [-17, () =>
+    // Thirteen a second: a short bark with some weight under it, over before the next.
+    mix([drive(hp(thump(0.06, 21, 8000, 1300, 0.012), 420), 3), 1], [note(0.05, glide(230, 80, 0.03), 'square', 0.012), 0.4], [sub(0.065, 150, 60, 0.02), 0.8], [click(9, 2900), 0.25, 0.03])],
   grenade: [-14, () =>
     mix([note(0.3, glide(260, 82, 0.12), 'sine', 0.07), 1], [shape(bp(noise(0.25, 9), 480, 9), ad(0.002, 0.05)), 0.7],
       [click(10, 1500), 0.3], [click(11, 900), 0.25, 0.2])],
@@ -119,6 +120,21 @@ export const SOUNDS = {
   bow_explode: [-10, () =>
     reverb(mix([explosion(16, 'explosionCrunch_002', 1.3, 150, 0.1, 0.4), 1], [ring(0.7, [2350, 3520, 5270], 0.2), 0.25],
       [sample('laserLarge_002', { rate: 0.55 }), 0.35]), { wet: 0.25, tail: 0.4 })],
+  rpg: [-12, () =>
+    // The charge kicks it out of the tube, then the motor carries it away.
+    gunTail(mix(
+      [drive(thump(0.3, 181, 3200, 220, 0.07), 2.5), 1],
+      [sub(0.45, 120, 36, 0.12), 1],
+      [whoosh(0.75, 182, glide(2400, 420, 0.65), 1.3, 0.05), 0.9, 0.04],
+      [sample('thrusterFire_001', { rate: 1.1, dur: 0.6, fadeOut: 0.4 }), 0.5, 0.04],
+      [click(183, 1300), 0.4],
+    ), { size: 1.2, tail: 0.35 })],
+  rpg_explode: [-9, () =>
+    reverb(mix(
+      [explosion(184, 'explosionCrunch_002', 0.85, 115, 0.16, 0.6), 1],
+      [sample('explosionCrunch_000', { rate: 0.9, fadeOut: 0.3 }), 0.6, 0.03],
+      [sub(0.9, 60, 26, 0.3), 0.9],
+    ), { size: 1.5, decay: 0.7, wet: 0.2, tail: 0.6 })],
   reload: [-20, () =>
     mix([click(17, 1400), 0.9], [sub(0.06, 300, 150, 0.015), 0.4], [whoosh(0.2, 18, glide(900, 2600, 0.2), 3, 0.1), 0.3, 0.12],
       [click(19, 2600), 1, 0.36], [click(20, 800), 0.6, 0.4])],

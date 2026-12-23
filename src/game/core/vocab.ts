@@ -5,7 +5,7 @@ export const ELEMENTS = ['shock', 'fire', 'frost', 'magnet', 'overdrive'] as con
 export const BIOMES = ['shipyard', 'refinery', 'skycity', 'graveyard'] as const;
 export const BOSSES = ['icebreaker', 'distiller', 'stormcaller', 'colossus'] as const;
 export const TITANS = ['minigun', 'railgun', 'furnace', 'artillery', 'duelist', 'bulwark', 'tesla', 'bomber'] as const;
-export const GUNS = ['shotgun', 'burst', 'handcannon', 'nailgun', 'grenade', 'bow'] as const;
+export const GUNS = ['shotgun', 'burst', 'handcannon', 'machinegun', 'grenade', 'bow', 'rpg'] as const;
 export const ENEMIES = ['grunt', 'shield', 'climber', 'rocket', 'drone', 'sniper', 'engineer', 'jetpack', 'harpooner'] as const;
 
 /**
@@ -36,9 +36,12 @@ export const STATS = {
   // Multipliers on the thing's own number: base 1.
   'gun.fireRate': { min: 0.25, max: 4 },
   'gun.reload': { min: 0.2, max: 3 },
+  'gun.mag': { min: 0.5, max: 4 },
   'titan.fireRate': { min: 0.25, max: 4 },
   'titan.armour': { min: 0.1, max: 3 },
   'titan.doomTime': { min: 0.25, max: 3 },
+  'titan.recharge': { min: 0.3, max: 2 },
+  'blast.radius': { min: 0.5, max: 2 },
   'move.speed': { min: 0, max: 2.2 },
   'slide.friction': { min: 0, max: 2 },
   'grapple.range': { min: 0.5, max: 3 },
@@ -54,6 +57,7 @@ export const STATS = {
   /** Health a second for the person, once nothing has hurt them for a while. See TUNING.regenAfter. */
   'health.regen': { min: 0, max: 10 },
   'dash.charges': { min: 0, max: 5 },
+  'jump.air': { min: 0, max: 4 },
   'stun.seconds': { min: 1, max: 12 },
 } as const;
 export type StatId = keyof typeof STATS;

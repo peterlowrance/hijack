@@ -71,15 +71,6 @@ describe('Cold Call (steal + frost)', () => {
     expect(near.status.has('frozen')).toBe(false);
   });
 
-  it('with Cold Feet, a titan frozen by the grapple keeps a chain that a landing had ended', () => {
-    const { w, me } = scene('steal.frost', 'cold-feet');
-    const titan = enemyTitan(w, 30);
-    me.lostChain = 3; me.lostUntil = Infinity;
-    hook(w, titan);
-    takeTitan(w, titan);
-    expect(me.chain).toBe(4);
-    expect(titan.status.has('frozen')).toBe(false);
-  });
 });
 
 describe('Long Arm (steal + magnet)', () => {

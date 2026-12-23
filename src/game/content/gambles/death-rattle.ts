@@ -2,7 +2,7 @@ import { gamble, per } from '../../core/define';
 
 export default gamble({
   name: 'Death Rattle',
-  text: 'A titan of yours with no hull left fires {rate} times as fast until it explodes. It also explodes twice as soon.',
+  text: 'Your dying titans fire {rate} times as fast, but blow up twice as soon.',
   values: { rate: per(2, 0.5, 3) },
   /** The titan already raging, so one timer runs per wreck. */
   state: () => ({ titan: 0 }),

@@ -4,8 +4,8 @@ import { dist, lerp } from '../../core/vec';
 
 export default boon('move', 'frost', {
   name: 'Cold Shoulder',
-  text: 'Dash past enemies to freeze soldiers within {reach} metres solid for {seconds} seconds. A titan freezes after {passes} passes.',
-  values: { reach: per(2.5, 0.75, 5), seconds: per(2, 0.75, 4.25), passes: per(4, -1, 2) },
+  text: 'Dash past soldiers to freeze them for {seconds} seconds.',
+  values: { reach: per(2.5, 0.75, 4.75), seconds: per(2, 0.75, 4.25), passes: per(4, -1, 2) },
   gives: ['frozen', 'shatter'],
   on: {
     dash(c, ev) {

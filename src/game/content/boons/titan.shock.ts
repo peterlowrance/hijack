@@ -2,7 +2,7 @@ import { boon, per } from '../../core/define';
 
 export default boon('titan', 'shock', {
   name: 'Daisy Chain',
-  text: 'Titan weapon hits throw lightning that jumps to {jumps} more enemies.',
+  text: 'Your titan\'s hits jump to {jumps} more enemies.',
   values: { jumps: per(2, 1, 6), share: per(0.5, 0.1, 0.9) },
   gives: ['shocked', 'arc'],
   state: () => ({ charge: 0, stored: 0 }),

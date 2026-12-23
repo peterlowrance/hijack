@@ -21,27 +21,6 @@ describe.each([{ level: 1, hurt: [30, 30, 0, 0, 0] }, { level: 3, hurt: [50, 50,
   });
 });
 
-describe.each([{ level: 1, stacks: 1 }, { level: 3, stacks: 3 }])('Tin Opener, level $level', ({ level, stacks }) => {
-  const shoot = (grounded: boolean) => {
-    const { w, me, pilot } = scene(['tin-opener', level]);
-    pilot.grounded = grounded;
-    const [mob] = row(w, 1);
-    strike(w, me, mob, 20, { action: 'gun' });
-    settle(w);
-    return { w, me, mob };
-  };
-  it(`melts ${stacks} layer(s) from the air, so the next shot hurts more`, () => {
-    const { w, me, mob } = shoot(false);
-    expect(mob.status.get('melted').stacks).toBe(stacks);
-    strike(w, me, mob, 20, { action: 'gun' });
-    settle(w);
-    expect(lost(mob)).toBeCloseTo(20 + 20 * 1.25 ** stacks);
-  });
-  it('does nothing from the ground', () => {
-    expect(shoot(true).mob.status.has('melted')).toBe(false);
-  });
-});
-
 describe.each([{ level: 1, steps: 4, seconds: 4 }, { level: 3, steps: 2, seconds: 6 }])('Tailwind, level $level', ({ level, steps, seconds }) => {
   const set = () => {
     const s = scene(['tailwind', level]);

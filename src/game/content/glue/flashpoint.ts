@@ -3,7 +3,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Flashpoint',
-  text: 'Pile {flames} flames onto one enemy and it flashes over: a {radius} metre blast that sets everyone caught in it on fire.',
+  text: 'Put {flames} flames on one enemy and it explodes for {damage} damage.',
   values: { flames: per(5, -1, 3), radius: per(4, 1.25, 8), damage: per(50, 25, 150) },
   needs: ['burning'],
   state: () => ({ spent: new Set<number>() }),

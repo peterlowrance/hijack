@@ -24,7 +24,7 @@ function erupt(c: Ctx<Nums<typeof values>, { ready: number }>, at: Vec, force: n
 export default part({
   boss: 'distiller', slot: 'legs',
   name: 'Molten Boots',
-  text: 'Your landings erupt in flame. The harder you hit the ground, the bigger the blast: {radius} metres after a good fall. Titan stomps erupt too, nearly twice as wide.',
+  text: 'Your landings explode, hitting everyone within {radius} metres after a good fall.',
   values,
   gives: ['burning'],
   state: () => ({ ready: 0 }),

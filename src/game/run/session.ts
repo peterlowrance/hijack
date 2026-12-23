@@ -24,7 +24,7 @@ import type { InputFrame } from '../input';
 import { giveGun } from '../player';
 import { startSprint } from '../sprint';
 import { BOOST_SLOTS, boostsOf, MODES, rulesOf } from './modes';
-import { deal, dealDoors, doorText, healing, rollParts, take, type Card } from './offers';
+import { deal, dealDoors, doorsOf, doorText, healing, rollParts, take, type Card } from './offers';
 import { biomeOf, bossOf, isBossRoom, pickArenas, pickOrder, pickSprint, roll, ROOMS, roomSpec } from './rooms';
 import { writeSave, type Save } from './save';
 import type { Career, Door, Reward, RoomSpec, RunState } from './state';
@@ -95,8 +95,8 @@ export interface Start {
 
 /** You go through a door by walking into it: this far to each side of its middle, and from this far in front. A titan breaks through a gate from further off. */
 const DOOR = { side: 2, front: 1.1, up: 3 }, GATE_REACH = 5;
-/** A boss's health, by how many places came before: whichever one you meet first has the least. Set so that it outlasts the build that meets it: about a minute for a bot, longer for a person. The Colossus has its hull on top. */
-const BOSS_HEALTH = [22400, 30600, 37000, 21000] as const;
+/** A boss's health, by how many places came before: whichever one you meet first has the least. Set so that it outlasts the build that meets it: a little over a minute for a bot, longer for a person. The Colossus has its hull on top. */
+const BOSS_HEALTH = [15700, 21400, 25900, 14500] as const;
 /** The Stormcaller is in the air and hard to reach for much of its fight, so it has less to get through and lasts as long as the others. */
 const BOSS_SHARE: Partial<Record<BossId, number>> = { stormcaller: 0.75 };
 /** The Distiller hits hardest. As the first boss of a run it hurts you this much less, or a beginner would seldom get past it. */
@@ -253,7 +253,9 @@ export class Session {
     if (this.run.sprint) { this.enterSprint(); return; }
     const { run } = this, spec: RoomSpec = { ...roomSpec(run, this.career, this.changes), opening: this.opening && run.room === 0 };
     run.seenArenas.push(run.arena);
-    this.world = buildWorld(run, layoutArena(Content.arenas.get(run.arena)));
+    const arena = layoutArena(Content.arenas.get(run.arena));
+    // Only the ways out that can be taken are there at all.
+    this.world = buildWorld(run, { ...arena, doors: arena.doors.slice(0, doorsOf(run.room)) });
     startFight(this.world, spec);
     prepareEnemies(this.world);
     if (spec.boss && !spec.stage) this.world.player.holder.owned.push(modeRule(FIRST_HURTS[spec.boss.id] ?? 1, 1));

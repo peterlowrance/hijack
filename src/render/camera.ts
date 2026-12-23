@@ -19,7 +19,7 @@ const LEAN_IN = 14, SWING = 0.7, NOD = 0.1;
 const KICK = 0.3;
 /** Guns that shove back: how far up and how far out the view jumps. The rest only tremble. */
 const SHOVE: Record<string, readonly [up: number, out: number]> = {
-  shotgun: [1.3, 26], handcannon: [1.5, 20], grenade: [0.8, 12], bow: [0.6, 14],
+  shotgun: [1.3, 26], handcannon: [1.5, 20], grenade: [0.8, 12], bow: [0.6, 14], rpg: [1.6, 28],
   railgun: [2, 90], bulwark: [1.2, 50], artillery: [0.7, 24], bomber: [0.7, 24],
 };
 /** The view snaps in by this much on a kill, and by no more than so much however many fall at once. */

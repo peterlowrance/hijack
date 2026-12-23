@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Avalanche',
-  text: 'Breaking or killing a frozen enemy throws ice over up to {count} others within {radius} metres and freezes them. Titans take several doses.',
+  text: 'Kill a frozen enemy to freeze {count} more enemies.',
   values: { count: per(2, 1, 6), radius: per(6, 1, 10) },
   needs: ['frozen'], gives: ['frozen'],
   state: () => ({ ready: 0 }),

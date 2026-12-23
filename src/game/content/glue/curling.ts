@@ -18,7 +18,7 @@ function smash(act: Verbs, v: V, t: Actor, way: Vec): void {
 
 export default glue({
   name: 'Curling',
-  text: 'Dash or slide into a frozen enemy to smash it. A block of ice flies on {range} metres and hits everyone in its way.',
+  text: 'Dash or slide into a frozen enemy to knock it into others: {damage} damage.',
   values: { range: per(10, 4, 22), width: per(0.6, 0.5, 2), damage: per(70, 30, 160) },
   needs: ['frozen'], gives: ['shatter'],
   on: {

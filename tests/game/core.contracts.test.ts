@@ -51,21 +51,6 @@ describe('a railgun', () => {
   });
 });
 
-describe('a steal chain ended by landing', () => {
-  it(`can be won back for ${TUNING.chainRestore} seconds, and not after`, () => {
-    for (const [wait, chain] of [[TUNING.chainRestore - 0.1, 4], [TUNING.chainRestore + 0.1, 1]]) {
-      const { w, me } = scene('cold-feet'), t = add(w, 'titan', vec(40), 900);
-      me.chain = 3;
-      landed(w, vec(-50));
-      expect(me.chain).toBe(0);
-      w.tick += wait * 60;
-      applyStatus(w, me, t, 'frozen');
-      takeTitan(w, t);
-      expect(me.chain).toBe(chain);
-    }
-  });
-});
-
 describe('who and what gets the credit', () => {
   it('fire lit by your gun staggers a titan instead of wrecking it, like the shots do', () => {
     const { w, me } = scene('gun.fire'), t = add(w, 'titan', vec(10), 800);
@@ -99,11 +84,11 @@ describe('who and what gets the credit', () => {
   });
   it('a death says what did it and how: shot, flattened, or thrown', () => {
     const { w, me, pilot } = scene(), [a, b, c] = row(w, 3, 10);
-    strike(w, me, a, 50, { action: 'gun', source: 'nailgun' });
+    strike(w, me, a, 50, { action: 'gun', source: 'machinegun' });
     strike(w, me, b, 50, { action: 'stomp' });
     verbs(w, pilot, 'grenade').burst(c.pos, 1, 50);
     settle(w);
-    expect(saw(w, 'died').map((e) => [e.target, e.action, e.how, e.source])).toEqual([[a.id, 'gun', 'shot', 'nailgun'], [b.id, 'stomp', 'stomp', null], [c.id, 'titan', 'blast', 'grenade']]);
+    expect(saw(w, 'died').map((e) => [e.target, e.action, e.how, e.source])).toEqual([[a.id, 'gun', 'shot', 'machinegun'], [b.id, 'stomp', 'stomp', null], [c.id, 'titan', 'blast', 'grenade']]);
   });
 });
 

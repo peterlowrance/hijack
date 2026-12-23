@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Winning Streak',
-  text: 'Hack a second titan without touching the ground and your titan fires extra bullets and rockets side by side, for as long as that hack chain lasts. Extra shots: {extra}.',
+  text: 'Hack a second titan before you land and it fires {extra} extra shots at once.',
   values: { extra: per(1, 1, 3) },
   change: {
     shot(c, shot) {

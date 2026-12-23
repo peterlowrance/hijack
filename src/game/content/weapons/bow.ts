@@ -9,7 +9,7 @@ const FUSE = 0.9;
 
 export default gun({
   name: 'Explosive Bow',
-  text: 'Hold to draw, release to shoot. A fully drawn arrow sticks to what it hits, even a titan, then explodes.',
+  text: 'Hold to draw. A full shot sticks, then explodes.',
   trigger: 'charge', rate: 1.1, mag: 5, reload: 1.2, damage: 100, proc: 1,
   unlock: {
     how: 'Hack 10 titans.',

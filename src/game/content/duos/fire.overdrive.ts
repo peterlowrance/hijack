@@ -3,7 +3,7 @@ import type { Actor } from '../../core/types';
 
 export default duo('fire', 'overdrive', {
   name: 'Burning Rubber',
-  text: 'Dash through a burning enemy to blow it up for {damage} damage, set fire to everyone within {radius} metres and get your dash back.',
+  text: 'Dash through a burning enemy to blow it up for {damage} damage.',
   values: { radius: per(4, 1, 9), damage: per(45, 20, 145) },
   needs: ['burning'], gives: ['burning'],
   on: {

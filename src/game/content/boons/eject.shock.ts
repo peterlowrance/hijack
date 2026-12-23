@@ -7,7 +7,7 @@ const SPLASH = 2.5;
 
 export default boon('eject', 'shock', {
   name: 'Storm Front',
-  text: 'Where your titan blows up, a lightning storm hangs for {seconds} seconds, striking {bolts} enemies at a time.',
+  text: 'Your exploding titan leaves a lightning storm for {seconds} seconds.',
   values: { seconds: per(4, 1, 7), bolts: per(2, 1, 5), radius: per(12, 2, 18), damage: per(45, 15, 90) },
   gives: ['shocked', 'zone'],
   on: {

@@ -2,7 +2,7 @@ import { duo, per } from '../../core/define';
 
 export default duo('magnet', 'shock', {
   name: 'Live Wire',
-  text: 'Pulled enemies are wired together: hurting one hurts up to {links} others for {share%} of the damage.',
+  text: 'Hurt one pulled enemy and the others take {share%} of it.',
   values: { links: per(3, 2, 8), share: per(0.5, 0.1, 0.9) },
   needs: ['pulled'],
   on: {

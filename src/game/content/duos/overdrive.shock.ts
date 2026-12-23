@@ -5,7 +5,7 @@ const STRIDE = 1.5;
 
 export default duo('overdrive', 'shock', {
   name: 'Static Cling',
-  text: 'Every {metres} metres you run charges a lightning bolt. You can hold {bolts}. Each hit releases one: {damage} damage, jumping to {jumps} more enemies.',
+  text: 'Running charges up lightning for your next hit: {damage} damage.',
   values: { metres: per(24, -3, 12), bolts: per(1, 1, 5), jumps: per(3, 1, 8), damage: per(35, 10, 85) },
   gives: ['shocked', 'arc'],
   state: () => ({ run: 0 }),

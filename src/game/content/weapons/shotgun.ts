@@ -17,8 +17,8 @@ const HOOK_FROM = 6, HOOK_TO = 18;
 interface Struck { target: Actor; weak: boolean; at: Vec; damage: number; pellets: number }
 
 export default gun({
-  name: 'Hooked Shotgun',
-  text: 'Deadly up close. A soldier who survives a shot from further off is hooked and dragged to your feet.',
+  name: 'Shotgun',
+  text: 'Deadly up close. Pulls in soldiers it does not kill.',
   trigger: 'auto', rate: 1.2, mag: 6, reload: 1.6, damage: 10, proc: 0.25,
   fire({ do: act, body, muzzle, aim, damage, proc }) {
     // The crosshair's own right and up, so the pattern keeps its shape when you fire straight down.

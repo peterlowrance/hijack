@@ -72,7 +72,7 @@ describe('melee', () => {
   });
   it('holds the gun back while the fist is out', () => {
     const p = play();
-    p.p.guns = [newWeapon('nailgun', 45)];
+    p.p.guns = [newWeapon('machinegun', 45)];
     p.tap('melee').down('fire').tick(PILOT.punchTicks - 2);
     expect(p.saw('fired')).toHaveLength(0);
     expect(p.tick(20).saw('fired').length).toBeGreaterThan(0);

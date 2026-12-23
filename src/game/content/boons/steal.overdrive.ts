@@ -2,7 +2,7 @@ import { boon, per } from '../../core/define';
 
 export default boon('steal', 'overdrive', {
   name: 'Hot Wire',
-  text: 'Hatches rip off instantly. For {seconds} seconds after a hack, your new titan walks faster and fires {rate%} faster.',
+  text: 'Hatches rip off at once. A titan you hack fires {rate%} faster for {seconds} seconds.',
   values: { seconds: per(6, 2, 12), rate: per(0.3, 0.2, 0.9), haste: per(2, 1, 5) },
   gives: ['hasted'],
   stats: () => ({ 'rip.time': { mul: 0 } }),

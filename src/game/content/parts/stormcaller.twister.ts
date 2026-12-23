@@ -15,7 +15,7 @@ const SPIN = 7;
 export default part({
   boss: 'stormcaller', slot: 'core',
   name: 'Twister Core',
-  text: 'Your ults leave a tornado that hunts enemies for {seconds} seconds and throws soldiers into the sky. It is {width} metres wide.',
+  text: 'Your ults leave a tornado that hunts enemies for {seconds} seconds.',
   values: { seconds: per(7, 2, 15), width: per(9, 2, 17), damage: per(40, 12) },
   gives: ['zone'],
   on: {

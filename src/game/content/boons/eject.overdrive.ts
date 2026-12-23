@@ -2,7 +2,7 @@ import { boon, per } from '../../core/define';
 
 export default boon('eject', 'overdrive', {
   name: 'Big Air',
-  text: 'Ejecting throws you {higher%} higher, with {slowmo} seconds of slow motion to pick your next titan.',
+  text: 'Eject {higher%} higher, in slow motion.',
   values: { higher: per(0.3, 0.2, 0.9), slowmo: per(1.2, 0.4, 2.4) },
   change: {
     eject(c, eject) {

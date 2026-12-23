@@ -6,7 +6,7 @@ const SWELL = 0.8;
 
 export default elite({
   name: 'Payback Plating',
-  text: 'This titan stores the damage it takes. Every {charge} damage, it lets out a {radius} metre shockwave that throws enemies back.',
+  text: 'Every {charge} damage it takes sets off a shockwave that reaches {radius} metres.',
   trick: 'Hurt it enough and it lets out a shockwave',
   values: { charge: per(260, -50, 160), radius: per(10, 2, 14), damage: per(50, 15) },
   state: () => ({ stored: 0, ready: 0 }),

@@ -407,10 +407,9 @@
 .card-body { flex: 1; display: flex; flex-direction: column; padding: 0.8rem 1rem 0.7rem; min-height: 0; }
 .card-when { font-size: 1.05rem; font-weight: 700; color: #5a4e86; }
 .card-name { font-size: 2.15rem; margin: 0.3rem 0 0.5rem; }
-.card-text { font-size: 1.2rem; line-height: 1.27; font-weight: 600; }
-.card-text b { font-size: 1.25em; padding: 0 0.12em; background: var(--ink); color: var(--paper); }
+.card-text { font-size: 1.6rem; line-height: 1.22; font-weight: 600; }
+.card-text b { font-size: 1.1em; padding: 0 0.12em; background: var(--ink); color: var(--paper); }
 .card-text .was { text-decoration: line-through; text-decoration-thickness: 0.12em; opacity: 0.6; }
-.card.wordy .card-field { height: 10rem; } .card.wordy .card-icon { font-size: 6.2rem; } .card.wordy.double .card-icon { font-size: 5rem; } .card.wordy .card-text { font-size: 1.12rem; line-height: 1.25; }
 .card-foot { margin-top: auto; display: flex; align-items: center; gap: 0.6rem; padding-top: 0.4rem; }
 .card-crew { display: flex; align-items: center; gap: 0.2rem; font: 400 1.05rem/1 'HIJACK Cut'; letter-spacing: 0.02em; }
 .card-crew img { width: 2.3rem; height: 2.3rem; object-fit: cover; border: 0.16rem solid var(--ink); } .card-crew span { margin-left: 0.35rem; }

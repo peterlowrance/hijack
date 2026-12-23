@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Speed Loader',
-  text: 'A finisher reloads both your guns at once, and they fire {rate%} faster for {seconds} seconds.',
+  text: 'Finishers reload your guns. They fire {rate%} faster for {seconds} seconds.',
   values: { rate: per(0.25, 0.15, 0.85), seconds: per(4, 1, 8) },
   on: {
     kill(c, ev) {

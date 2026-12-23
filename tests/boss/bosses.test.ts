@@ -37,14 +37,14 @@ describe('waking up', () => {
     const a = spawn(w, { kind: 'boss', def: def.id, team: 'enemy', at: vec(0, 0, -10), hp: def.hp, volumes: def.volumes });
     thinkBoss(w);
     expect(a.boss.awake).toBe(false);
-    const real = fight('icebreaker', threeParts('icebreaker'), 1, ['nailgun']);
+    const real = fight('icebreaker', threeParts('icebreaker'), 1, ['machinegun']);
     step(real.w, 0.1);
     expect(real.boss.boss.awake).toBe(true);
     expect(real.boss.boss.parts).toHaveLength(3);
   });
   it('nothing hurts you while it makes its entrance', () => {
     for (const id of [...BIOME, 'colossus'] as const) {
-      const { w, boss } = fight(id, threeParts(id), 1, ['nailgun']), { pilot } = w.player;
+      const { w, boss } = fight(id, threeParts(id), 1, ['machinegun']), { pilot } = w.player;
       const seen = new Set<string>(), said: string[] = [];
       while (boss.boss.arrival || !boss.boss.awake) {
         if (w.tick + 1 < boss.boss.arrival.ready) strike(w, w.player.holder, boss, 500);
@@ -62,7 +62,7 @@ describe('waking up', () => {
   });
   it('comes down on solid ground close enough to look up at, wherever the player has run to', () => {
     for (const id of [...BIOME, 'colossus'] as const) for (const run of [{ moveX: 0, moveZ: 0 }, { moveX: 1, moveZ: 0 }, { moveX: 0, moveZ: 1 }, { moveX: -1, moveZ: 0.5 }]) {
-      const { w, boss } = fight(id, threeParts(id), 1, ['nailgun']), yaw = w.player.pilot.yaw;
+      const { w, boss } = fight(id, threeParts(id), 1, ['machinegun']), yaw = w.player.pilot.yaw;
       let apart = 0;
       while (boss.boss.arrival || !boss.boss.awake) {
         stepWorld(w, { ...NO_INPUT, ...run, yaw });
@@ -243,7 +243,7 @@ describe('the wreck', () => {
 describe('staying in the arena', () => {
   it('a boss shoved off the edge or into a hole gets back to solid ground', () => {
     for (const id of BIOME) {
-      const { w, boss } = fight(id, threeParts(id), 2, ['nailgun']);
+      const { w, boss } = fight(id, threeParts(id), 2, ['machinegun']);
       immortal(w.player.pilot);
       step(w, 4);
       boss.pos = vec(w.arena.size.x / 2 + 6, boss.pos.y, 0);
@@ -259,7 +259,7 @@ describe('staying in the arena', () => {
 describe('a whole fight', () => {
   it('the same seed gives the same fight', () => {
     const run = (): number => {
-      const { w, boss } = fight('stormcaller', threeParts('stormcaller'), 5, ['nailgun']);
+      const { w, boss } = fight('stormcaller', threeParts('stormcaller'), 5, ['machinegun']);
       immortal(w.player.pilot);
       for (let i = 0; i < 1200; i++) { stepWorld(w, player(w, boss)); w.events.length = 0; }
       return hashWorld(w);

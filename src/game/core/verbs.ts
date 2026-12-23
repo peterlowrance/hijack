@@ -4,7 +4,9 @@ import { strain } from './guard';
 import { middle } from '../collision/capsule';
 import { cast, shielded, type Hit } from '../collision/cast';
 import { heal, hurtSolid, strike } from './damage';
+import { magOf } from './firing';
 import { foes } from './holder';
+import { stat } from './stats';
 import { applyStatus, clearStatus } from './status';
 import { Content } from './registry';
 import { plan, tell } from './triggers';
@@ -55,7 +57,8 @@ export class Verbs {
   }
 
   /** A blast. Goes round cover, breaks scenery, and returns who it struck. */
-  burst(at: Vec, radius: number, amount: number, o: { proc?: number; push?: number; not?: Actor[] } = {}): Actor[] {
+  burst(at: Vec, size: number, amount: number, o: { proc?: number; push?: number; not?: Actor[] } = {}): Actor[] {
+    const radius = size * stat(this.h, 'blast.radius');
     const struck = foes(this.w, this.h, at, radius).filter((a) => !o.not?.includes(a)).slice(0, LIMITS.targets);
     for (const t of struck) {
       const push = o.push ? scale(norm(sub(middle(t), at)), o.push) : undefined;
@@ -227,7 +230,7 @@ export class Verbs {
   /** Every gun you carry is full again. */
   reload(): void {
     if (!this.h.isPlayer) return;
-    for (const g of this.w.player.guns) { g.ammo = Content.weapons.get(g.id).mag ?? 0; g.reloadUntil = 0; }
+    for (const g of this.w.player.guns) { g.ammo = magOf(this.h, Content.weapons.get(g.id)); g.reloadUntil = 0; }
   }
   /** Dash again at once, on foot or in a titan. */
   refillDash(): void {

@@ -1,10 +1,10 @@
 import type { HandPen, Rig, Sketch, V3 } from './rig';
 import { rect } from '../titan/pen';
 
-// Six guns in decimetres: +Z out of the muzzle, +X to the gun's left, which is the side
+// Seven guns in decimetres: +Z out of the muzzle, +X to the gun's left, which is the side
 // the player sees. The origin is just above the trigger.
 
-export const GUN_IDS = ['shotgun', 'burst', 'handcannon', 'nailgun', 'grenade', 'bow'] as const;
+export const GUN_IDS = ['shotgun', 'burst', 'handcannon', 'machinegun', 'grenade', 'bow', 'rpg'] as const;
 export type GunId = (typeof GUN_IDS)[number];
 
 /** Where a wrist goes, as directions the fingers point and the palm faces. */
@@ -276,7 +276,7 @@ export const GUNS: Record<GunId, GunDef> = {
     },
   },
 
-  nailgun: {
+  machinegun: {
     hold: { at: [2.2, -1.35, -5.8], turn: [0.03, 0.18, 0.05] }, muzzle: [0, 0.45, 4.3], barrel: { from: [0, 0.45, -0.9], to: [0, 0.45, 4.0], thick: 0.68 }, flash: 0.6,
     kick: { back: 0.22, climb: 0.022, roll: 0.012 }, right: TRIGGER_HAND,
     left: { at: [0.95, -1.75, 1.1], fingers: [-0.6, 0.5, 0.6], palm: [-0.5, 0.85, 0.1], curl: 'cradle' },
@@ -302,7 +302,7 @@ export const GUNS: Record<GunId, GunDef> = {
         p.box('armourDark', 0.4, 0.16, 3.0, [0, 1.16, 0.9], [0, 0, 0], 0.04);
         for (let i = 0; i < 8; i++) p.box('frame', 0.44, 0.12, 0.17, [0, 1.27, 0.6 + i * 0.27], [0.45, 0, 0], 0.02);
         p.both(() => p.sidePrism('armour', [[-1.3, 1.05], [-1.0, 1.62], [-0.72, 1.62], [-0.3, 1.1]], 0.14, 0.32, 0.05));
-        // Magnet coils around the nail rail
+        // Magnet coils around the barrel
         tube(p, 'frame', 0, 0.45, 2.4, 4.2, 0.17, 10);
         for (let i = 0; i < 4; i++) along(p, 0, 0.45, () => p.lathe('armour', [[0.2, 2.75 + i * 0.36], [0.38, 2.79 + i * 0.36], [0.38, 2.96 + i * 0.36], [0.2, 3.0 + i * 0.36]], 14));
         p.sidePrism('armourDark', [[2.5, 0.0], [4.3, 0.12], [4.3, -0.06], [2.9, -0.5]], -0.12, 0.12, 0.04);
@@ -480,6 +480,70 @@ export const GUNS: Record<GunId, GunDef> = {
         return reach(1.6 + back * 1.2, 0.1 + back * 1.6, nockZ - 1.15 - back * 2.0, [-0.75, 0.15 + back * 0.5, 0.7], [-0.7, -0.15, -0.7], 'pinch');
       }
       return reach(1.6, 0.1, nockZ - 1.15, [-0.75, 0.15, 0.7], [-0.7, -0.15, -0.7], 'pinch');
+    },
+  },
+
+  rpg: {
+    hold: { at: [2.3, -2.0, -5.4], turn: [0.04, 0.22, 0.05] }, muzzle: [0, 0.6, 4.4], barrel: { from: [0, 0.6, -1.2], to: [0, 0.6, 3.1], thick: 0.86 }, flash: 1.5,
+    kick: { back: 1.5, climb: 0.3, roll: 0.07 }, right: TRIGGER_HAND,
+    left: { at: [1.12, -1.25, 1.75], ...OVER, curl: 'cradle' },
+    sketch(s) {
+      s.bone('body', null);
+      s.bone('rocket', 'body', [0, 0.6, 0]);
+      s.on('body', (p) => {
+        handle(p, 0, -0.2, 1.5);
+        // One fat tube over the shoulder: a cone at the back for the blast, a thick collar at the mouth
+        along(p, 0, 0.6, () => {
+          p.lathe('armourDark', [[0.88, -4.0], [0.96, -3.9], [0.62, -2.9], [0.62, -2.7]], 18);
+          p.lathe('armour', [[0.64, -2.8], [0.76, -2.7], [0.76, 2.6], [0.64, 2.65]], 20);
+          p.lathe('armourDark', [[0.76, 2.3], [0.9, 2.4], [0.9, 3.1], [0.82, 3.2], [0.7, 3.2]], 20);
+          for (const y of [-2.45, -1.0]) p.lathe('armourDark', [[0.76, y], [0.85, y + 0.05], [0.85, y + 0.3], [0.76, y + 0.35]], 20);
+        });
+        bore(p, 0, 0.6, 3.2, 0.7);
+        p.at([0, 0.6, -4.0], [0, Math.PI, 0], () => p.decal('frame', Array.from({ length: 14 }, (_, i) => [Math.cos((i / 7) * Math.PI) * 0.86, Math.sin((i / 7) * Math.PI) * 0.86]), 0.01));
+        p.sidePrism('armourDark', [[-0.9, 0.0], [0.9, 0.0], [0.7, -0.34], [-0.8, -0.34]], -0.34, 0.34, 0.08);
+        p.sidePrism('armourDark', [[-2.6, 0.0], [-1.5, 0.0], [-1.7, -0.5], [-2.7, -0.62]], -0.4, 0.4, 0.12);
+        p.sidePrism('armourDark', [[1.2, 0.0], [2.5, 0.0], [2.3, -0.42], [1.4, -0.42]], -0.4, 0.4, 0.1);
+        // Side plate, sight and the strip that lights up
+        p.box('armour', 0.3, 0.8, 1.7, [0.74, 0.62, 0.1], [0, 0, 0], 0.08);
+        onLeft(p, 0.89, 0.62, 0.1, () => {
+          p.ticks(0.5, 0.0, 4, 0.42, 0.12, 0.1, 0.035);
+          p.bolt(0.68, 0.24, 0.07);
+          p.bolt(-0.68, -0.24, 0.07);
+          p.prism('glow', rect(0.7, 0.12, 0.03, -0.32, 0.18), -0.01, 0.045, 0.012);
+        });
+        p.box('armourDark', 0.3, 0.2, 1.5, [0, 1.4, 0.3], [0, 0, 0], 0.04);
+        p.at([0, 1.85, 0.85], [0, 0, 0], () => p.frame('armourDark', rect(0.72, 0.72, 0.16), rect(0.48, 0.48, 0.08), -0.1, 0.1, 0.02));
+        p.sidePrism('armourDark', [[2.55, 1.45], [2.7, 1.9], [2.84, 1.9], [2.9, 1.45]], -0.06, 0.06, 0.02);
+      });
+      s.on('rocket', (p) => {
+        along(p, 0, 0, () => {
+          p.lathe('frame', [[0.24, 1.0], [0.34, 1.05], [0.34, 1.35], [0.28, 1.4]], 12);
+          p.lathe('armourDark', [[0.3, 1.35], [0.3, 3.0]], 12);
+          p.lathe('armour', [[0.3, 2.9], [0.6, 3.3], [0.66, 3.5], [0.66, 4.5]], 16);
+          p.lathe('glow', [[0.66, 3.85], [0.72, 3.89], [0.72, 4.21], [0.66, 4.25]], 16);
+          p.lathe('armour', [[0.66, 4.45], [0.52, 5.2], [0.26, 5.9], [0.0, 6.2]], 16);
+        });
+        for (let i = 0; i < 4; i++) p.at([0, 0, 0], [0, 0, (i / 4) * Math.PI * 2 + 0.785], () => p.sidePrism('armour', [[1.0, 0.28], [0.95, 0.62], [1.4, 0.62], [2.0, 0.28]], -0.035, 0.035, 0.01));
+      });
+    },
+    move(rig, m) {
+      const rocket = rig.bone('rocket'), r = m.reload;
+      // The next one comes up from inside the tube
+      const ready = track(m.sinceShot, [[0.45, -3.6], [0.85, 0.5]]);
+      if (r < 0) {
+        rocket.position.set(0, 0.6, ready);
+        rocket.scale.setScalar(m.sinceShot < 0.45 ? 0 : 1);
+        return null;
+      }
+      // A fresh one from below, in front of the mouth, and pushed home
+      const y = track(r, [[0.22, AWAY - 1.4], [0.5, 0.6]]), z = track(r, [[0.5, 3.0], [0.58, 3.0], [0.78, 0.5]]);
+      rocket.position.set(0, y, z);
+      rocket.scale.setScalar(r > 0.2 ? 1 : 0);
+      if (r > 0.9) return null;
+      const hand = r < 0.22 ? track(r, [[0, -1.25], [0.2, AWAY - 2]]) : y - 0.55;
+      const from = track(r, [[0, 1.75], [0.2, 4.6]]);
+      return reach(0.72, hand, r < 0.22 ? from : z + 2.3, [-0.35, 0.7, 0.6], [-0.75, 0.65, 0], 'cradle');
     },
   },
 };

@@ -2,7 +2,7 @@ import { boon, per } from '../../core/define';
 
 export default boon('stomp', 'frost', {
   name: 'Cold Snap',
-  text: 'Stomping a frozen enemy shatters it, spraying sharp ice over everything within {radius} metres.',
+  text: 'Stomp a frozen enemy to shatter it, hurting everyone within {radius} metres.',
   values: { radius: per(5, 1, 9), damage: per(60, 25, 160) },
   needs: ['frozen'], gives: ['shatter'],
   on: {

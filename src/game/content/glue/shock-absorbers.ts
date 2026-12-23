@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Shock Absorbers',
-  text: 'Double jump or kick off a wall and lightning leaps from your boots through up to {count} enemies within {range} metres, for {damage} damage each.',
+  text: 'Double jumps and wall jumps zap {count} enemies for {damage} damage.',
   values: { count: per(2, 1, 6), range: per(10, 1, 14), damage: per(30, 10, 70) },
   gives: ['shocked', 'arc'],
   on: {

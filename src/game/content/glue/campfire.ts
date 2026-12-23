@@ -3,8 +3,8 @@ import { gapTo } from '../../collision/capsule';
 
 export default glue({
   name: 'Campfire',
-  text: 'Fight close to the flames on foot: each enemy burning within {radius} metres of you gives back {heal} health every half second.',
-  values: { radius: per(6, 1.5, 10), heal: per(1, 0.5, 2) },
+  text: 'On foot, every enemy burning near you heals you {heal} health, twice a second.',
+  values: { radius: per(6, 1.5, 9), heal: per(1, 0.5, 2) },
   needs: ['burning'],
   on: {
     damaged(c, ev) {

@@ -143,13 +143,13 @@ describe('a run', () => {
     while (g.reroll()) { /* spend them all */ }
     expect(g.run.rerolls).toBe(0);
   });
-  it('a gamble counts from the moment you walk through its door', () => {
+  it('a gamble counts from the For the whole run its door', () => {
     const gamble = Content.upgrades.all.find((u) => u.kind === 'gamble');
     if (!gamble) return;
     const g = open();
     beat(g); g.choose(0);
     g.doors[0] = { ...g.doors[0], elite: false, reward: { kind: 'gamble', id: gamble.id } };
-    expect(g.doorText(0).text).toMatch(/moment you walk through/);
+    expect(g.doorText(0).text).toMatch(/For the whole run/);
     through(g);
     expect(g.world.player.holder.owned.some((o) => o.def === gamble)).toBe(true);
     beat(g);

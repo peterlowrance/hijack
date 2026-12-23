@@ -7,7 +7,7 @@ const SLAM = 0.7;
 
 export default boon('stomp', 'magnet', {
   name: 'Gather Round',
-  text: 'Stomps drag soldiers within {radius} metres to your feet, then slam the whole pile.',
+  text: 'Stomps pull in soldiers within {radius} metres, then hit them again.',
   values: { radius: per(10, 2.5, 18), damage: per(60, 25, 160) },
   gives: ['pulled'],
   on: {

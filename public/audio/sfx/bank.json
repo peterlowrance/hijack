@@ -14,10 +14,10 @@
   "loop": false,
   "seconds": 1.072
  },
- "nailgun": {
-  "file": "nailgun.ogg",
+ "machinegun": {
+  "file": "machinegun.ogg",
   "loop": false,
-  "seconds": 0.088
+  "seconds": 0.065
  },
  "grenade": {
   "file": "grenade.ogg",
@@ -573,5 +573,15 @@
   "file": "crunch.ogg",
   "loop": false,
   "seconds": 0.513
+ },
+ "rpg": {
+  "file": "rpg.ogg",
+  "loop": false,
+  "seconds": 0.865
+ },
+ "rpg_explode": {
+  "file": "rpg_explode.ogg",
+  "loop": false,
+  "seconds": 1.763
  }
 }

@@ -45,7 +45,6 @@ export function cardView(c: Card, key: number): HTMLButtonElement {
   el.type = 'button';
   el.dataset.key = String(key);
   el.style.setProperty('--tint', face.colours[0]);
-  if (words.textContent.length > 135) el.classList.add('wordy');
   return el;
 }
 

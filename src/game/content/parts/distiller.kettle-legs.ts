@@ -11,7 +11,7 @@ const BIG = 2;
 export default part({
   boss: 'distiller', slot: 'legs',
   name: 'Kettle Legs',
-  text: 'Your jumps blast off on steam: {higher%} higher, scalding enemies within {radius} metres below. In a titan, every dash ends in a flying leap that comes down boiling.',
+  text: 'Jump {higher%} higher on steam that hurts enemies below. In a titan, dash to leap.',
   values: { higher: per(0.8, 0.3, 2), radius: per(3.5, 0.75, 6.5), damage: per(30, 12) },
   /** The titan now in the middle of a leap. */
   state: () => ({ leaping: 0 }),

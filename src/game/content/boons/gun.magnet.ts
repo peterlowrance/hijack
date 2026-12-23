@@ -2,7 +2,7 @@ import { boon, per } from '../../core/define';
 
 export default boon('gun', 'magnet', {
   name: 'Last Call',
-  text: 'The last shot in your magazine drags every soldier within {radius} metres of whatever it hits into one pile.',
+  text: 'The last shot in a magazine pulls soldiers within {radius} metres together.',
   values: { radius: per(6, 2, 12) },
   gives: ['pulled'],
   // One pile per last shot, however many pellets or bodies it hits.

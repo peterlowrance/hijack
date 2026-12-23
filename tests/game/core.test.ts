@@ -292,15 +292,13 @@ describe('damage and statuses', () => {
     expect(drain(w).filter((e) => e.t === 'dazed')).toHaveLength(2);
   });
 
-  it('stealing raises the chain and thaws the titan; landing ends it unless Cold Feet applies', () => {
-    const { w, me } = scene('cold-feet');
-    const t = add(w, 'titan', vec(0), 900), [mob] = row(w, 1);
+  it('stealing raises the chain and thaws the titan; landing ends it', () => {
+    const { w, me } = scene();
+    const t = add(w, 'titan', vec(0), 900);
     applyStatus(w, me, t, 'frozen');
     takeTitan(w, t);
     expect([me.chain, me.body, t.status.size]).toEqual([1, t, 0]);
     leaveTitan(w, t);
-    applyStatus(w, me, mob, 'frozen');
-    landed(w, vec(4)); expect(me.chain).toBe(1);
     landed(w, vec(-20)); expect(me.chain).toBe(0);
   });
 
@@ -340,10 +338,10 @@ describe('determinism', () => {
     for (const def of Content.upgrades.all) if (r.next() < 0.7) give(me, def, 1 + r.int(5));
     const mobs = Array.from({ length: 14 }, (_, i) => add(w, 'trooper', vec(4 + (i % 5) * 3, 0, Math.floor(i / 5) * 3 - 3), 1e6));
     const titan = add(w, 'titan', vec(0, 0, 12), 1e6);
-    const gun = Content.weapons.get('nailgun'), hashes: number[] = [];
+    const gun = Content.weapons.get('machinegun'), hashes: number[] = [];
     for (let i = 0; i < 240; i++) {
       const t = r.pick(mobs), at = t.pos, aim = vec(at.x - me.body.pos.x, at.y + 1 - me.body.pos.y - me.body.eye, at.z - me.body.pos.z);
-      if (i % 4 === 0) fireWeapon(w, me.body, 'nailgun', gun, { aim });
+      if (i % 4 === 0) fireWeapon(w, me.body, 'machinegun', gun, { aim });
       if (i % 25 === 0) for (const m of mobs) applyStatus(w, me, m, 'pulled');
       if (i === 60) takeTitan(w, titan);
       if (i > 60 && i % 20 === 0) for (const arm of arms(titan)) fireWeapon(w, titan, arm.def.id, (arm.def as PartDef).weapon, { aim, arm });

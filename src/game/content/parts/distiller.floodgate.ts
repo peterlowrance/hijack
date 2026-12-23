@@ -5,7 +5,7 @@ import { scald, wading } from './distiller.kit/kit';
 export default part({
   boss: 'distiller', slot: 'core',
   name: 'Acid Flood',
-  text: 'Your ults flood the ground with acid, {radius} metres in every direction, for {seconds} seconds. It eats soldiers and melts armour: titans in it take up to 95% more damage from everything.',
+  text: 'Your ults flood the ground with acid for {seconds} seconds, {radius} metres all round.',
   values: { radius: per(15, 3, 27), seconds: per(8, 2, 16), damage: per(9, 3) },
   gives: ['melted', 'zone'],
   unlock: { how: 'Destroy Distiller three times.', when: (career) => (career.bossKills.distiller ?? 0) >= 3 },

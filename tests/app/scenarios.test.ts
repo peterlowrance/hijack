@@ -30,8 +30,8 @@ describe('scenarios', () => {
   });
 
   it('opens the arena, room, guns and upgrades the address asks for', () => {
-    const { game } = open('?arena=shipyard.drydock&gun=nailgun&give=gun.shock:3,gun.fire&seed=9');
-    expect(game.run).toMatchObject({ arena: 'shipyard.drydock', guns: [{ id: 'nailgun', mark: 1 }], seed: 9 });
+    const { game } = open('?arena=shipyard.drydock&gun=machinegun&give=gun.shock:3,gun.fire&seed=9');
+    expect(game.run).toMatchObject({ arena: 'shipyard.drydock', guns: [{ id: 'machinegun', mark: 1 }], seed: 9 });
     expect(game.run.upgrades).toEqual([{ id: 'gun.shock', level: 3 }, { id: 'gun.fire', level: 1 }]);
     expect(game.world.player.holder.owned.find((o) => o.def.id === 'gun.shock').level).toBe(3);
   });

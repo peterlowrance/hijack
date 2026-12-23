@@ -7,20 +7,6 @@ import { drain } from '../../src/game/core/world';
 import { scene } from '../game/scene';
 import { board, say } from './scene';
 
-describe.each([{ level: 1, keeps: 13, breaks: 11 }, { level: 3, keeps: 11, breaks: 10 }])('Road Runner, level $level', ({ level, keeps, breaks }) => {
-  const chainAfterTouchingAt = (speed: number) => {
-    const { w, me, pilot } = scene(['road-runner', level]);
-    me.chain = 2;
-    pilot.vel = vec(speed);
-    landed(w, pilot.pos);
-    return me.chain;
-  };
-  it(`keeps the chain at ${keeps} m/s and loses it at ${breaks}`, () => {
-    expect(chainAfterTouchingAt(keeps)).toBe(2);
-    expect(chainAfterTouchingAt(breaks)).toBe(0);
-  });
-});
-
 describe.each([{ level: 1, landings: 1 }, { level: 3, landings: 3 }])('Rain Check, level $level', ({ level, landings }) => {
   const set = () => {
     const s = scene(['rain-check', level]);

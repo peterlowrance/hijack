@@ -8,7 +8,7 @@ const CHILL = 0.7;
 export default part({
   boss: 'icebreaker', slot: 'arm',
   name: 'Blizzard Cannon',
-  text: 'Every titan you hack can blow a {seconds}-second blizzard {range} metres ahead. Soldiers freeze at once. Titans freeze if you keep it on them.',
+  text: 'Your titans blow a freezing blizzard {range} metres ahead.',
   values: { seconds: per(1.5, 0.3, 2.7), range: per(18, 3, 30), damage: per(8, 3) },
   gives: ['frozen'],
   unlock: { how: 'Destroy Icebreaker once.', when: (career) => (career.bossKills.icebreaker ?? 0) >= 1 },

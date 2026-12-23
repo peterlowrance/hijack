@@ -10,7 +10,7 @@ const WHISTLE = 0.7;
 export default part({
   boss: 'distiller', slot: 'core',
   name: 'Pressure Cooker',
-  text: 'Damage you take builds pressure, full once you lose {hull%} of a hull. Your next ult lets it all out: up to {reach%} wider, then a fireball for up to {damage} damage, triple to titans.',
+  text: 'Damage you take charges your next ult: up to {reach%} wider, with a fireball.',
   values: { hull: per(0.5, -0.1, 0.2), reach: per(0.5, 0.15, 1.1), damage: per(70, 30) },
   gives: ['burning'],
   /** 0 to 1. */

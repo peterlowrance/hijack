@@ -2,8 +2,8 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Cold Reception',
-  text: 'A finisher freezes every soldier within {radius} metres for {seconds} seconds.',
-  values: { radius: per(7, 2, 15), seconds: per(1.5, 0.5, 4) },
+  text: 'Finishers freeze soldiers within {radius} metres.',
+  values: { radius: per(7, 2, 15), seconds: per(1.5, 0.5, 3.5) },
   gives: ['frozen'],
   on: {
     kill(c, ev) {

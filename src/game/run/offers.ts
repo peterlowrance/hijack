@@ -92,12 +92,13 @@ function toCard(run: RunState, d: UpgradeDef): Card {
     worksWith: mine(run).filter((o) => linked(o, d)).map((o) => o.name),
   };
 }
+const stronger = (mark: number): string => `+${Math.round((powerOf(mark) - 1) * 100)}% damage`;
 /** Guns come out better the further into the run you find them: one mark for every place. */
 export const markOf = (run: RunState): number => stageOf(run.room) + 1;
 const gunCard = (run: RunState, id: string): Card => {
   const { text } = Content.weapons.get(id), mark = markOf(run), old = run.guns.find((g) => g.id === id) ?? (run.guns.length > 1 ? run.guns[run.hand] : null);
   return {
-    id, kind: 'gun', name: gunName({ id, mark }), text: mark > 1 ? `${text} Hits ${Math.round((powerOf(mark) - 1) * 100)}% harder than a first one.` : text,
+    id, kind: 'gun', name: gunName({ id, mark }), text: mark > 1 ? `${text} ${stronger(mark)}.` : text,
     elements: [], action: null, level: mark, now: null, worksWith: [], replaces: old ? gunName(old) : null,
   };
 };
@@ -108,6 +109,12 @@ const newGuns = (run: RunState, career: Career, mark = markOf(run)): string[] =>
 export const CARDS = 3;
 const pool = (run: RunState, career: Career, kind: UpgradeKind): UpgradeDef[] =>
   open(Content.upgrades.all, career).filter((d) => d.kind === kind && fits(run, d));
+
+/** Two that do something special and, always last, one that simply makes you stronger. When there are not enough of the first kind, more of the second. */
+function withPlain(run: RunState, career: Career, special: UpgradeDef[], rng: Rng, weight: (d: UpgradeDef) => number): UpgradeDef[] {
+  const plain = rng.sample(pool(run, career, 'glue').filter((d) => d.plain), CARDS, weight), room = CARDS - Math.min(1, plain.length);
+  return [...special.slice(0, room), ...plain].slice(0, CARDS);
+}
 
 /**
  * The cards for a reward. A boon door deals its own element, and gives up one
@@ -120,13 +127,13 @@ export function deal(run: RunState, career: Career, reward: Reward, rng: Rng, sh
   if (reward.kind === 'boon') {
     const cards = rng.sample(pool(run, career, 'boon').filter((d) => d.elements[0] === reward.element), CARDS, weight);
     const duos = pool(run, career, 'duo').filter((d) => d.elements.includes(reward.element) && !levelOf(run, d.id));
-    const glue = pool(run, career, 'glue').filter((d) => !levelOf(run, d.id) && wants(d).length);
+    const glue = pool(run, career, 'glue').filter((d) => !d.plain && !levelOf(run, d.id) && wants(d).length);
     const lucky = rng.next();
     const extra = duos.length && lucky < 0.75 ? rng.sample(duos, 1, weight)[0] : glue.length && lucky > 0.65 ? rng.sample(glue, 1, weight)[0] : null;
-    if (extra) cards.splice(Math.min(CARDS - 1, cards.length), 1, extra);
-    return cards.map((d) => toCard(run, d));
+    if (extra) cards.splice(Math.min(CARDS - 2, cards.length), 1, extra);
+    return withPlain(run, career, cards, rng, weight).map((d) => toCard(run, d));
   }
-  if (reward.kind === 'glue') return rng.sample([...pool(run, career, 'glue'), ...pool(run, career, 'duo')], CARDS, weight).map((d) => toCard(run, d));
+  if (reward.kind === 'glue') return withPlain(run, career, rng.sample([...pool(run, career, 'glue'), ...pool(run, career, 'duo')].filter((d) => !d.plain), CARDS, weight), rng, weight).map((d) => toCard(run, d));
   if (reward.kind === 'gun') {
     return rng.sample(newGuns(run, career), CARDS, (id) => (shown.includes(id) ? 0.01 : 1)).map((id) => gunCard(run, id));
   }
@@ -149,7 +156,10 @@ const pays = (run: RunState, career: Career, r: Reward): boolean => {
   return true;
 };
 
-/** The doors out of this room. Two or three different promises, always at least one of them a boon; one door where a boss waits or a biome ends. */
+/** How many ways lead out of this room: one where a boss waits or a place ends, otherwise a choice. */
+export const doorsOf = (room: number): number => (isBossRoom(room) || isBossRoom(room + 1) ? 1 : 3);
+
+/** The doors out of this room, `doorsOf` of them, each a different promise, always at least one of them a boon. */
 export function dealDoors(run: RunState, career: Career): Door[] {
   const room = run.room + 1, rng = roll(run, `doors.${room}`);
   if (isBossRoom(room)) {
@@ -178,9 +188,8 @@ export function dealDoors(run: RunState, career: Career): Door[] {
   // Limping: healing is always one of the choices.
   const limping = hurt > 0.55;
   if (limping) rewards.push({ kind: 'heal' });
-  const want = rng.next() < 0.65 ? 3 : Math.max(2, rewards.length);
   const rest = others.filter((o) => !rewards.some((r) => r.kind === o.r.kind && r.kind !== 'boon') && pays(run, career, o.r));
-  rewards.push(...rng.sample(rest, want - rewards.length, (o) => o.w).map((o) => o.r));
+  rewards.push(...rng.sample(rest, doorsOf(run.room) - rewards.length, (o) => o.w).map((o) => o.r));
   if (!rewards.length) rewards.push({ kind: 'heal' });
 
   // A gamble is a dare by itself; the elite waits behind one of the others.
@@ -205,28 +214,26 @@ export function rollParts(run: Pick<RunState, 'seed' | 'mode'>, career: Career):
   return Object.fromEntries(BOSSES.map((b) => [b, forBoss(b)])) as Record<BossId, string[]>;
 }
 
-/** Door text for someone who has never played: what is behind it and what it pays. */
-export function doorText(run: RunState, door: Door): { title: string; text: string } {
-  const r = door.reward, elite = door.elite ? ' An elite titan guards it: its hatch has a password. Beating it also pays a passive upgrade.' : '';
-  const names: Record<Element, string> = { shock: 'Shock', fire: 'Fire', frost: 'Frost', magnet: 'Magnet', overdrive: 'Overdrive' };
-  const jobs: Record<Element, string> = {
-    shock: 'damage that jumps from enemy to enemy', fire: 'flames that keep burning', frost: 'freezing enemies solid',
-    magnet: 'dragging enemies together', overdrive: 'making you faster',
-  };
-  if (r.kind === 'boon') return { title: `${names[r.element]} upgrade`, text: `Win the fight, then pick one of three upgrades about ${jobs[r.element]}.${elite}` };
-  if (r.kind === 'glue') return { title: 'Passive upgrade', text: `Win the fight, then pick one of three upgrades that help the ones you have work together.${elite}` };
+const PROMISES: Record<Element, { name: string; text: string }> = {
+  shock: { name: 'Shock', text: 'Lightning that jumps between enemies' }, fire: { name: 'Fire', text: 'Set enemies on fire' }, frost: { name: 'Frost', text: 'Freeze enemies solid' },
+  magnet: { name: 'Magnet', text: 'Pull enemies together' }, overdrive: { name: 'Overdrive', text: 'Move and shoot faster' },
+};
+/** What is behind a door, short enough to read while running past. That there is a fight first goes without saying. */
+export function doorText(run: RunState, { reward: r, elite }: Door): { title: string; text: string } {
+  const more = elite ? '. Elite titan: one more upgrade' : '';
+  if (r.kind === 'boon') return { title: `${PROMISES[r.element].name} upgrade`, text: PROMISES[r.element].text + more };
+  if (r.kind === 'glue') return { title: 'Passive upgrade', text: `Always on${more}` };
   if (r.kind === 'gun') {
     const mark = stageOf(run.room + 1) + 1;
-    return { title: mark > 1 ? `New weapon, Mk ${mark}` : 'New weapon', text: `Win the fight, then pick one of three guns${run.guns.length > 1 ? ' to replace the one in your hand' : ' to carry as your second'}.${mark > 1 ? ` They hit ${Math.round((powerOf(mark) - 1) * 100)}% harder than your first.` : ''}${elite}` };
+    return { title: 'New gun', text: `Pick one of three${mark > 1 ? `, ${stronger(mark)}` : ''}${more}` };
   }
-  if (r.kind === 'heal') return { title: 'Healing', text: `Win the fight, then get back ${healing(run)} health.${elite}` };
+  if (r.kind === 'heal') return { title: 'Healing', text: `+${healing(run)} health${more}` };
   if (r.kind === 'gamble') {
     const card = toCard(run, Content.upgrades.get(r.id));
-    return { title: `Gamble: ${card.name}`, text: `${card.text} It starts the moment you walk through, and lasts the whole run.` };
+    return { title: `Gamble: ${card.name}`, text: `${card.text} For the whole run.` };
   }
   const boss = Content.bosses.has(r.boss) ? Content.bosses.get(r.boss).name : biomeOf(run, run.room + 1);
-  if (r.boss === 'colossus') return { title: `Last boss: ${boss}`, text: 'Destroy it to win the run. The part you tear off it comes with you into the next one.' };
-  return { title: `Boss: ${boss}`, text: `Kill it, then tear off one of its parts to keep: ${r.parts.map((id) => Content.upgrades.get(id).name).join(', ')}.` };
+  return r.boss === 'colossus' ? { title: `Last boss: ${boss}`, text: 'Beat it to win' } : { title: `Boss: ${boss}`, text: 'Beat it and keep one of its parts' };
 }
 
 /** What a healing door gives back. */

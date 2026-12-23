@@ -5,7 +5,7 @@ const STRIDES = 3;
 
 export default elite({
   name: 'Scorched Earth',
-  text: 'This titan leaves fire where it walks, burning for {seconds} seconds. Its ult leaves the whole area on fire.',
+  text: 'It leaves fire where it walks for {seconds} seconds.',
   trick: 'It leaves fire wherever it walks',
   values: { seconds: per(3, 1.5, 6), radius: per(2.5, 0.5, 3.5) },
   gives: ['burning', 'zone'],

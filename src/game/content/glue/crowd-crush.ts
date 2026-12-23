@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Crowd Crush',
-  text: 'Enemies you pull slam together: a {radius} metre crunch deals {damage} damage for each extra enemy pulled, counting up to {most}.',
+  text: 'Enemies you pull crash together: {damage} damage for every other enemy pulled.',
   values: { damage: per(20, 8, 52), most: per(4, 2, 10), radius: per(3, 0.75, 6) },
   needs: ['pulled'],
   on: {

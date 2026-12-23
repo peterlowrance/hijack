@@ -48,20 +48,6 @@ describe.each([1, 3])('level %i', (level) => {
     expect(pilot.hp).toBe(50 + pick(1, 4));
   });
 
-  it('Cold Feet: landing near a frozen enemy keeps the chain, and a frozen titan always counts', () => {
-    const { w, me } = build('cold-feet');
-    give(w, me, at(w, 15), 'frozen');
-    me.chain = 2;
-    landed(w, vec(-1));
-    expect(me.chain).toBe(pick(0, 2));
-    me.chain = 0; me.lostChain = 3; me.lostUntil = Infinity;
-    const titan = add(w, 'titan', vec(30), 900);
-    give(w, me, titan, 'frozen', 'frozen', 'frozen', 'frozen', 'frozen', 'frozen');
-    applyStatus(w, me, titan, 'frozen');
-    takeTitan(w, titan);
-    expect(me.chain).toBe(4);
-  });
-
   it('Acid Bath: a melted enemy dies into a pool that burns and melts', () => {
     const { w, me } = build('acid-bath');
     const victim = at(w, 5), near = at(w, 7), far = at(w, 9.5);
@@ -74,36 +60,12 @@ describe.each([1, 3])('level %i', (level) => {
     expect(w.zones.length).toBe(pick(0, 1));
   });
 
-  it('Air Mail: a kill from the air flies on into more enemies, a kill from the ground does not', () => {
-    const { w, me, pilot } = build('air-mail');
-    const mobs = row(w, 5);
-    pilot.grounded = false;
-    shoot(w, me, mobs[0], 200);
-    expect(mobs.map(lost)).toEqual(pick([200, 200, 0, 0, 0], [200, 200, 200, 200, 0]));
-    pilot.grounded = true;
-    const next = [at(w, 5, 40), at(w, 9, 40)];
-    shoot(w, me, next[0], 200);
-    expect(lost(next[1])).toBe(0);
-  });
-
   it('Avalanche: shattering freezes the enemies around', () => {
     const { w, me } = build('avalanche');
     const victim = at(w, 0, -20), others = [2, 3, 4, 5, 7.5].map((x) => at(w, x, -20));
     give(w, me, victim, 'frozen');
     shoot(w, me, victim, 500);
     expect(with_(others, 'frozen')).toEqual(pick([true, true, false, false, false], [true, true, true, true, false]));
-  });
-
-  it('Bulldozer: running past enemies while sped up hurts and throws them', () => {
-    const { w, me, pilot } = build('bulldozer');
-    const near = at(w, 0, 2), far = at(w, 0, -3.5);
-    const step = () => { tell(w, me, 'step', { at: vec(), mode: 'run' }); settle(w); };
-    step();
-    expect(lost(near)).toBe(0);
-    give(w, me, pilot, 'hasted');
-    step(); step();
-    expect([lost(near), lost(far)]).toEqual(pick([35, 0], [65, 65]));
-    expect(near.vel.z).toBeGreaterThan(0);
   });
 
   it('Chisel: enough hits on one enemy melt its armour', () => {
@@ -158,31 +120,6 @@ describe.each([1, 3])('level %i', (level) => {
     expect(lost(ahead)).toBe(pick(70, 130));
   });
 
-  it('Dog Pile: every few kills the body drags the others onto it', () => {
-    const { w, me } = build('dog-pile');
-    const victims = [0, 1, 2, 3, 4].map((i) => at(w, i * 0.5, -40)), bystander = at(w, 12, -40);
-    const kills = pick(5, 3);
-    for (const v of victims.slice(0, kills - 1)) shoot(w, me, v, 500);
-    expect(bystander.status.has('pulled')).toBe(false);
-    const near = at(w, 6, -40);
-    shoot(w, me, victims[kills - 1], 500);
-    expect(near.status.has('pulled')).toBe(true);
-    // The bystander is about 10 m from the last body.
-    expect(bystander.status.has('pulled')).toBe(pick(false, true));
-    tick(w, 0.5);
-    expect(near.pos.x).toBeLessThan(4);
-  });
-
-  it('Dominoes: enough shocked enemies call a bolt down on the biggest one', () => {
-    const { w, me } = build('dominoes');
-    const titan = add(w, 'titan', vec(0, 0, -20), 900), beside = at(w, 4, -20, 500), mobs = row(w, 6);
-    const count = pick(6, 4);
-    for (const m of mobs.slice(0, count - 1)) give(w, me, m, 'shocked');
-    expect(lost(titan)).toBe(0);
-    give(w, me, mobs[count - 1], 'shocked');
-    expect([lost(titan), lost(beside)]).toEqual(pick([120, 0], [240, 240]));
-  });
-
   it('Electric Fence: whoever hurts you is zapped, and the lightning jumps on', () => {
     const { w, me, pilot } = build('electric-fence');
     const mobs = row(w, 5);
@@ -222,25 +159,6 @@ describe.each([1, 3])('level %i', (level) => {
     expect([haste.stacks, haste.until - w.tick]).toEqual(pick([2, 180], [4, 360]));
   });
 
-  it('Cold Goodbye: the last shot of a magazine freezes a group', () => {
-    const { w, me } = build('cold-goodbye');
-    const mobs = [5, 7, 8, 10].map((x) => at(w, x));
-    shoot(w, me, mobs[0]);
-    expect(with_(mobs, 'frozen')).toEqual([false, false, false, false]);
-    shoot(w, me, mobs[0], 1, { lastInMag: true });
-    expect(with_(mobs, 'frozen')).toEqual(pick([true, true, false, false], [true, true, true, true]));
-  });
-
-  it('Leftovers: what a dead enemy had goes to your next hits', () => {
-    const { w, me } = build('leftovers');
-    const [victim, ...rest] = row(w, 9);
-    give(w, me, victim, 'burning', 'shocked');
-    shoot(w, me, victim, 500);
-    for (const m of rest) shoot(w, me, m);
-    const carried = rest.map((_, i) => i < pick(2, 6));
-    expect(with_(rest, 'burning')).toEqual(carried);
-    expect(with_(rest, 'shocked')).toEqual(carried);
-  });
 });
 
 describe('together', () => {
@@ -254,13 +172,4 @@ describe('together', () => {
     expect(beside.status.has('melted')).toBe(true);
   });
 
-  it('Jump Start switches Bulldozer on', () => {
-    const { w, me } = scene('jump-start', 'bulldozer');
-    const victim = at(w, 10), inWay = at(w, 0, 1.5);
-    give(w, me, victim, 'shocked');
-    shoot(w, me, victim, 500);
-    tell(w, me, 'step', { at: vec(), mode: 'run' });
-    settle(w);
-    expect(lost(inWay)).toBeGreaterThan(0);
-  });
 });

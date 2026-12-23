@@ -23,9 +23,9 @@ const SIGN = 5.2;
 
 /** What the cards on the table are for. */
 function offerWords(r: Reward): { title: string; line: string } {
-  if (r.kind === 'gun') return { title: 'Pick a gun', line: 'For when you are on foot. Press 1 or 2 to switch between two.' };
-  if (r.kind === 'glue') return { title: 'Pick a passive upgrade', line: 'Always on. These help the upgrades you already have.' };
-  return { title: 'Pick an upgrade', line: 'You keep it for the whole run, on foot and in every titan you hack.' };
+  if (r.kind === 'gun') return { title: 'Pick a gun', line: 'Press 1 or 2 to switch guns.' };
+  if (r.kind === 'glue') return { title: 'Pick a passive upgrade', line: 'Always on.' };
+  return { title: 'Pick an upgrade', line: 'Yours for the whole run.' };
 }
 
 /** Everything on the page that is not the 3D picture: menus, HUD, signs and the curtain. */

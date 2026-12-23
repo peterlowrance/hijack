@@ -12,7 +12,7 @@ const POP = 3;
 export default part({
   boss: 'stormcaller', slot: 'core',
   name: 'Ball Lightning Core',
-  text: 'Your ults throw out {balls} balls of lightning in a ring. They bounce around, zap whoever they touch and the next two enemies near, then pop. Triple damage to titans.',
+  text: 'Your ults throw out {balls} bouncing balls of lightning.',
   values: { balls: per(8, 2, 16), damage: per(35, 12) },
   gives: ['shocked', 'arc'],
   unlock: { how: 'Destroy Stormcaller twice.', when: (career) => (career.bossKills.stormcaller ?? 0) >= 2 },

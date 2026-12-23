@@ -9,7 +9,7 @@ function cut(c: Ctx<unknown, unknown>, them: readonly Actor[], from: Vec, damage
 export default part({
   boss: 'icebreaker', slot: 'legs',
   name: 'Bladed Feet',
-  text: 'Slides never slow down, and blades cut everyone within {reach} metres of you. Titans skate for {seconds} seconds after a dash, nearly twice as fast, and cut the same way.',
+  text: 'Slides never slow down, and cut everyone within {reach} metres.',
   values: { reach: per(2.2, 0.6, 4.6), damage: per(15, 6), seconds: per(1.5, 0.5, 3) },
   stats: () => ({ 'slide.friction': { mul: 0 } }),
   on: {

@@ -15,7 +15,7 @@ const AGAIN = 1;
 export default part({
   boss: 'distiller', slot: 'legs',
   name: 'Runaway Boiler',
-  text: 'Keep moving and steam builds, on foot or in a titan. After {metres} metres you are {top%} faster and smash through everyone within {reach} metres of you. Stopping lets it out.',
+  text: 'Keep moving to get {top%} faster and smash through enemies.',
   values: { metres: per(24, -3, 12), top: per(0.5, 0.1, 0.8), reach: per(1.2, 0.5, 3.2), damage: per(35, 15) },
   unlock: { how: 'Destroy Distiller twice.', when: (career) => (career.bossKills.distiller ?? 0) >= 2 },
   state: () => ({ who: 0, run: 0, stepped: 0, rams: 0, struck: new Set<number>() }),

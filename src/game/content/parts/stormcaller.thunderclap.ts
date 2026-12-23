@@ -10,7 +10,7 @@ const DEAD_BY = 0.04;
 export default part({
   boss: 'stormcaller', slot: 'legs',
   name: 'Thunderclap',
-  text: 'Dashing sets off a thunderclap where you start and another where you stop. Each hits everyone within {radius} metres, more in a titan. Kill someone with one and you can dash again at once.',
+  text: 'Dashing sets off thunder where you start and stop, hitting everyone within {radius} metres.',
   values: { radius: per(5, 1, 9), damage: per(35, 12) },
   gives: ['shocked'],
   on: {

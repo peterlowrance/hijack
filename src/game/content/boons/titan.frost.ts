@@ -2,7 +2,7 @@ import { boon, per } from '../../core/define';
 
 export default boon('titan', 'frost', {
   name: 'Deep Freeze',
-  text: 'Titan weapon hits chill enemies until they freeze solid for {seconds} seconds. Titans take many hits and thaw sooner.',
+  text: 'Your titan\'s shots freeze soldiers for {seconds} seconds. Titans take many more hits.',
   values: { seconds: per(2.5, 0.75, 5), chill: per(1, 0.5, 2.5) },
   gives: ['frozen'],
   on: {

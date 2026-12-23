@@ -10,7 +10,7 @@ import { newCareer, type RunState } from '../../src/game/run/state';
 const career = newCareer();
 const start = (o: Partial<RunState> = {}): RunState => ({
   seed: 1, mode: 0, room: 0, cleared: 0, arena: Content.arenas.all[0].id, reward: { kind: 'heal' }, elite: false, hp: 100, maxHp: 100,
-  order: [...BIOMES], sprint: null, guns: [{ id: 'nailgun', mark: 1 }], hand: 0, upgrades: [], seenArenas: [], bossParts: rollParts({ seed: 1, mode: 0 }, career), boosts: [], rerolls: 1, revives: 0, bestChain: 0, ...o,
+  order: [...BIOMES], sprint: null, guns: [{ id: 'machinegun', mark: 1 }], hand: 0, upgrades: [], seenArenas: [], bossParts: rollParts({ seed: 1, mode: 0 }, career), boosts: [], rerolls: 1, revives: 0, bestChain: 0, ...o,
 });
 const all = Content.upgrades.all, boons = all.filter((d) => d.kind === 'boon');
 /** Plays the choices of a whole run without the fights. `pick` chooses from what is on offer. */
@@ -27,15 +27,14 @@ function through(seed: number, pick: (run: RunState, ids: string[]) => number, e
 }
 
 describe('doors', () => {
-  it('offer two or three different promises, always one boon, and the boss has a door to itself', () => {
+  it('offer three different promises, always one boon, and the boss has a door to itself', () => {
     for (let seed = 0; seed < 150; seed++) through(seed, () => 0, (run, { doors }) => {
       if (run.room === ROOMS - 1) return;
       if (isBossRoom(run.room + 1) || isBossRoom(run.room)) { expect(doors).toHaveLength(1); return; }
-      expect(doors.length).toBeGreaterThanOrEqual(2);
-      expect(doors.length).toBeLessThanOrEqual(3);
+      expect(doors).toHaveLength(3);
       expect(new Set(doors.map((d) => JSON.stringify(d.reward))).size).toBe(doors.length);
       expect(doors.some((d) => d.reward.kind === 'boon')).toBe(true);
-      for (const d of doors) expect(doorText(run, d).text.length).toBeGreaterThan(20);
+      for (const d of doors) { const { title, text } = doorText(run, d); expect(title && text).toBeTruthy(); expect(text.split(' ').length, text).toBeLessThanOrEqual(d.reward.kind === 'gamble' ? 21 : 13); }
     });
   });
   it('lead to the right biome', () => {
@@ -70,13 +69,13 @@ describe('doors', () => {
 
 describe('guns', () => {
   it('found later hit harder, and a better one takes the place of the one you know', () => {
-    const run = start({ seed: 3, room: 9, reward: { kind: 'gun' }, guns: [{ id: 'nailgun', mark: 1 }, { id: 'shotgun', mark: 3 }] }), seen = new Set<string>();
+    const run = start({ seed: 3, room: 9, reward: { kind: 'gun' }, guns: [{ id: 'machinegun', mark: 1 }, { id: 'shotgun', mark: 3 }] }), seen = new Set<string>();
     for (let i = 0; i < 40; i++) for (const c of deal(run, career, run.reward, roll(run, `g${i}`))) {
       seen.add(c.id);
       expect([c.name.endsWith(' Mk 3'), c.level]).toEqual([true, 3]);
-      if (c.id === 'nailgun') expect(c.replaces).toBe('Nailgun');
+      if (c.id === 'machinegun') expect(c.replaces).toBe('Machine Gun');
     }
-    expect([seen.has('nailgun'), seen.has('shotgun')]).toEqual([true, false]);
+    expect([seen.has('machinegun'), seen.has('shotgun')]).toEqual([true, false]);
   });
 });
 
@@ -92,11 +91,12 @@ describe('cards', () => {
       expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
     });
   });
-  it('a passive that works with any of several things is offered once you have one of them', () => {
-    const any = Content.upgrades.get('leftovers');
-    expect(fits(start(), any)).toBe(false);
-    for (const id of ['gun.fire', 'gun.shock', 'gun.frost']) expect(fits(start({ upgrades: [{ id, level: 1 }] }), any), id).toBe(true);
-    expect(fits(start({ upgrades: [{ id: 'move.overdrive', level: 1 }] }), any)).toBe(false);
+  it('always have exactly one that simply makes you stronger, the last of the three', () => {
+    for (let seed = 0; seed < 150; seed++) through(seed, (run, ids) => ids.length - 1, (run, { cards }) => {
+      if (!cards.length || cards[0].kind === 'gun' || cards[0].kind === 'gamble') return;
+      expect(cards, JSON.stringify(run.reward)).toHaveLength(3);
+      expect(cards.map((c) => !!Content.upgrades.get(c.id).plain)).toEqual([false, false, true]);
+    });
   });
   it('hold a duo back until both of its elements are there, then offer it often', () => {
     const duo = all.find((d) => d.kind === 'duo') as UpgradeDef, [a, b] = duo.elements;

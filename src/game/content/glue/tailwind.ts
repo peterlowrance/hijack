@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Tailwind',
-  text: 'Every {metres} metres of wall-running or sliding adds a stack of haste, which makes you run faster, up to 5. It lasts {seconds} seconds.',
+  text: 'Wall-running and sliding make you run faster for {seconds} seconds.',
   values: { metres: per(6, -1.5, 3), seconds: per(4, 1, 7) },
   gives: ['hasted'],
   state: () => ({ covered: 0 }),

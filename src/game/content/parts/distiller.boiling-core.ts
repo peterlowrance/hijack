@@ -12,7 +12,7 @@ const THROW = 16;
 export default part({
   boss: 'distiller', slot: 'core',
   name: 'Boiling Core',
-  text: 'Your ults crack the ground open. {geysers} boiling geysers burst up under enemies up to 36 metres away, one after another, and throw soldiers sky-high.',
+  text: 'Your ults shoot {geysers} boiling geysers up under enemies.',
   values: { geysers: per(6, 3, 18), damage: per(50, 15) },
   on: {
     ultStrike(c, ev) {

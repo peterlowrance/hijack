@@ -8,7 +8,7 @@ const STEP = 0.1;
 
 export default boon('stomp', 'shock', {
   name: 'Lightning Ring',
-  text: 'Stomps send a ring of lightning out to {radius} metres, shocking every enemy it passes.',
+  text: 'Stomps shock everyone within {radius} metres.',
   values: { radius: per(10, 2.5, 18), damage: per(35, 15, 95) },
   gives: ['shocked'],
   on: {

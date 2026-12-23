@@ -1,5 +1,5 @@
 // The two guns a pilot carries.
-import { newWeapon, stepWeapon } from '../core/firing';
+import { magOf, newWeapon, stepWeapon } from '../core/firing';
 import { Content } from '../core/registry';
 import { TICK_RATE } from '../core/tuning';
 import { out, type World } from '../core/world';
@@ -39,7 +39,7 @@ export const gunName = ({ id, mark }: { id: string; mark: number }): string => C
 
 /** Pick up a gun: into a free slot, or in place of the one in hand. A better one of a gun you already carry takes its place. */
 export function giveGun(w: World, id: string, mark = 1): void {
-  const { guns, hand } = w.player, gun = newWeapon(id, Content.weapons.get(id).mag, mark), had = guns.findIndex((g) => g.id === id);
+  const { guns, hand } = w.player, gun = newWeapon(id, magOf(w.player.holder, Content.weapons.get(id)), mark), had = guns.findIndex((g) => g.id === id);
   const slot = had >= 0 ? had : guns.length < P.guns ? guns.length : hand;
   guns[slot] = gun;
   draw(w, slot);

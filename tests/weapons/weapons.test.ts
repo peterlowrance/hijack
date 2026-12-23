@@ -76,7 +76,7 @@ describe('every pilot gun', () => {
   });
 });
 
-describe('Hooked Shotgun', () => {
+describe('Shotgun', () => {
   it('kills outright up close', () => {
     const s = arm('shotgun'), t = soldier(s.w, 0, -4);
     aim(s, middle(t));
@@ -216,6 +216,35 @@ describe('Explosive Bow', () => {
     expect(lost(t)).toBe(0);
     wait(s, 1.2);
     expect(lost(t)).toBe(100);
+  });
+});
+
+describe('Rocket Launcher', () => {
+  it('flies straight, and hits what it is aimed at from far off', () => {
+    const s = arm('rpg'), t = soldier(s.w, 0, -60, 500);
+    aim(s, middle(t));
+    pull(s);
+    const start = { ...s.w.shots[0].vel };
+    wait(s, 0.5);
+    expect(s.w.shots[0].vel).toEqual(start);
+    wait(s, 1.5);
+    expect(lost(t)).toBeCloseTo(95 * 1.4, 5);
+  });
+  it('clears a whole group with one rocket', () => {
+    const s = arm('rpg'), group = [soldier(s.w, 0, -14, 45), soldier(s.w, 3, -14, 45), soldier(s.w, -3, -16, 45)];
+    aim(s, middle(group[0]));
+    pull(s);
+    wait(s, 1);
+    expect(group.map((a) => a.alive)).toEqual([false, false, false]);
+  });
+  it('does not hurt whoever fires it at a wall in front of them', () => {
+    const s = arm('rpg');
+    s.w.solids = new SolidGrid([{ c: vec(0, -1, 0), h: vec(100, 1, 100), tag: 'ground' }, { c: vec(0, 3, -3), h: vec(5, 3, 1), tag: 'wall' }]);
+    aim(s, vec(0, 1.6, -2));
+    pull(s);
+    wait(s, 1);
+    expect(s.w.shots.length).toBe(0);
+    expect(lost(s.pilot)).toBe(0);
   });
 });
 

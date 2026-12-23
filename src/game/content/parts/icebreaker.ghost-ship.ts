@@ -12,7 +12,7 @@ const STRIDE = 4;
 export default part({
   boss: 'icebreaker', slot: 'core',
   name: 'Ghost Ship',
-  text: 'Your ults raise a ghost ship, {width} metres wide. It sails off where you are looking and rams everything in its way, titans hardest.',
+  text: 'Your ults send a ghost ship ahead, {width} metres wide, ramming everything.',
   values: { width: per(10, 4, 22), damage: per(90, 30) },
   unlock: { how: 'Destroy Icebreaker three times.', when: (career) => (career.bossKills.icebreaker ?? 0) >= 3 },
   on: {

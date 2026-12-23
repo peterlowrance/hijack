@@ -5,7 +5,7 @@ const EVERY = 2;
 
 export default boon('titan', 'magnet', {
   name: 'Come Here',
-  text: 'Titan shots curve toward enemies, and steady fire drags soldiers within {radius} metres onto whoever you are hitting.',
+  text: 'Your titan\'s shots curve toward enemies and drag in soldiers within {radius} metres.',
   values: { turn: per(3, 1.5, 9), radius: per(4, 1.5, 9) },
   gives: ['pulled'],
   // Starts full, so the first hit of a fight already drags.

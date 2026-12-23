@@ -2,7 +2,7 @@ import { glue, per } from '../../core/define';
 
 export default glue({
   name: 'Chisel',
-  text: 'Every {hits} weapon hits on one enemy melt its armour. Each layer makes it take 25% more damage for {seconds} seconds. Most layers: {layers}.',
+  text: 'Every {hits} hits melt an enemy\'s armour: 25% more damage for {seconds} seconds.',
   values: { hits: per(5, -1, 3), layers: per(1, 1, 3), seconds: per(6, 1.5, 10) },
   gives: ['melted'],
   state: () => ({ hits: new Map<number, number>() }),

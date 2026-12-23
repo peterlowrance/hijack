@@ -18,7 +18,7 @@ const DEEP = 25;
 export default part({
   boss: 'stormcaller', slot: 'legs',
   name: 'Storm Skirt',
-  text: 'Hold jump to hover for {seconds} seconds, on foot or in a titan. Meanwhile lightning hammers the ground below you, aiming at enemies within {reach} metres.',
+  text: 'Hold jump to hover for {seconds} seconds while lightning strikes below you.',
   values: { seconds: per(3, 1, 7), reach: per(9, 2, 17), damage: per(30, 10) },
   gives: ['shocked'],
   state: () => ({ who: 0, left: 0, lift: 0, next: 0 }),

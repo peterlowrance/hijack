@@ -121,8 +121,6 @@ export interface Holder {
   buffs: Buff[];
   /** Titans stolen without landing. */
   chain: number;
-  /** What the chain was when a landing ended it, and the tick until which a steal can still win it back. */
-  lostChain: number; lostUntil: number;
 }
 
 /**
@@ -157,7 +155,7 @@ export interface BlowOptions {
   source?: string | null;
   action?: BlowAction | null;
   element?: Element | null;
-  /** 1 = a clean shot, 0.45 = one nail, 0 = damage over time or a copy, which never sets off `hit`. */
+  /** 1 = a clean shot, 0.45 = one round of the Machine Gun, 0 = damage over time or a copy, which never sets off `hit`. */
   proc?: number;
   /** How many bodies the same blast struck. */
   spread?: number;
@@ -237,7 +235,6 @@ export interface Plans {
   ult: { strikes: number; gap: number; radius: number };
   eject: { height: number; slowmo: number; fuse: number };
   /** You are taking a titan. `had` is its statuses, `lost` the chain a landing ended in the last few seconds (0 if none). */
-  steal: { readonly titan: Actor; readonly had: readonly StatusId[]; readonly lost: number; chain: number };
   /** The pilot has landed. Whoever sets breaksChain to false keeps the steal chain alive. */
   touch: { readonly at: Vec; breaksChain: boolean };
 }
@@ -267,6 +264,8 @@ export interface UpgradeDef<V extends Values = any, S = any> {
   name: string;
   /** Card text. {name} prints a value at the offered level, {name%} as a percentage. */
   text: string;
+  /** Simply makes you stronger, with nothing to work out. Every choice of upgrades has one. */
+  plain?: boolean;
   /** Elites only: what to look out for while it is still an enemy, as one short sentence. Shouted when it lands. */
   trick?: string;
   action: Action | null;
