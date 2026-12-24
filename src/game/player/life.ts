@@ -10,11 +10,13 @@ import { out, type World } from '../core/world';
 import { blastOf, hurtPilot } from './exit';
 import { endSlow, refill, setMode, stopMoves, toFoot } from './mode';
 import { offTheWall } from './steal';
+import { comeClear } from './tear';
 import { PILOT as P } from './tuning';
 
 export function die(w: World): void {
   const { pilot, holder, mode: m } = w.player;
   if (m.k === 'latched') { offTheWall(w, m.titan); m.titan.titan.hatch = 'closed'; }
+  if (m.k === 'ripPart' && m.point) comeClear(w, m);
   setMode(w, { k: 'dead', since: w.tick });
   endSlow(w);
   for (const id of [...pilot.status.keys()]) clearStatus(w, pilot, id);

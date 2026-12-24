@@ -60,6 +60,20 @@ export const PILOT = {
   lateThrow: 1.3,
   partReach: 3, ripPart: 0.8,
 
+  // Tearing a loose part off a living boss: see tear.ts
+  /** How many arrows, and ticks to type them in once you had `lockReads` to look at them. */
+  tearArrows: 4, tearTicks: ticks(4),
+  /** From how far E takes hold, and how far your eyes are from the part while you hang on it. In metres from its outside. */
+  tearReach: 3, tearGap: 1.4,
+  /** The grapple may hit the boss this far beside it, in radians, and still takes the part. */
+  tearAside: 0.35,
+  /** What losing it costs the boss, as a share of its full health, and how many seconds it reels. */
+  tearShare: 0.1, tearReel: 1.4,
+  /** With it off you are flung this far up in metres, this fast outwards, and nobody can hurt you for a moment. */
+  tearHigh: 9, tearOut: 10, tearSafe: ticks(0.8),
+  /** Too slow: how fast it throws you off, outwards and up. */
+  tearLateOut: 11, tearLateUp: 8,
+
   // Melee
   /** From skin to skin, in metres; and how far off the crosshair, in radians. */
   punchReach: 2.2, gloryReach: 4.5, meleeCone: 0.75,

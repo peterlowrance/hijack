@@ -1,34 +1,48 @@
 // The grapple: a pull, never a swing, because it has to work on titans every time.
+import { gripOn, isLoose, placeOf, sideOf, type LoosePart } from '../boss/loose';
 import { moveCapsule, middle } from '../collision/capsule';
 import { cast } from '../collision/cast';
 import { stat } from '../core/stats';
 import { tell } from '../core/triggers';
 import { DT, ticks } from '../core/tuning';
 import type { Actor } from '../core/types';
-import { add, copy, dot, forward, len, scale, sub, vec, type Vec } from '../core/vec';
+import { add, copy, dot, forward, len, scale, set, sub, turn, vec, type Vec } from '../core/vec';
 import { eyeOf, out, type World } from '../core/world';
 import { Btn, type InputFrame } from '../input';
 import { endSlow, setMode, show, toFoot } from './mode';
 import { forget, pressed, take } from './press';
-import { grip, hangOnPart, hatchOf, latch } from './steal';
+import { grabbable, grip, hangOnPart, hatchOf, latch } from './steal';
+import { grabLoose } from './tear';
 import { PILOT as P } from './tuning';
 
-export const isBody = (to: Vec | Actor): to is Actor => 'holder' in to;
+/** What a grapple can catch: a point, a body, or a loose part of a living boss. */
+export type Catch = Vec | Actor | LoosePart;
+export const isBody = (to: Catch): to is Actor => 'holder' in to;
+export const isPart = (to: Catch): to is LoosePart => 'point' in to;
 
-/** What the grapple would catch right now, for firing it and for the crosshair. Titans come first, then soldiers, then scenery. */
-export function findHook(w: World): Vec | Actor | null {
+/**
+ * What the grapple would catch right now, for firing it and for the crosshair. Titans and loose boss parts come first, then
+ * soldiers, then scenery. `held`: the button is only being held, so nothing is caught that is not right at the crosshair.
+ */
+export function findHook(w: World, held = false): Catch | null {
   const { player: p } = w, { pilot } = p, range = P.hookRange * stat(p.holder, 'grapple.range'), eye = eyeOf(pilot), aim = forward(pilot.yaw, pilot.pitch);
   const [hit] = cast(w, eye, add(eye, aim, range), { team: pilot.team }), direct = hit?.target ?? hit?.shield ?? null;
   if (direct?.size === 'titan') return direct;
-  let best: Vec | Actor | null = null, bestOff = Infinity;
-  const consider = (to: Vec | Actor, at: Vec, size: number, rank: number): void => {
+  let best: Catch | null = null, bestOff = Infinity, on: LoosePart | null = null, onOff = Infinity;
+  const consider = (to: Catch, at: Vec, size: number, rank: number): void => {
     const line = sub(at, eye), d = len(line);
     if (d > range || d < 0.5) return;
     const off = Math.acos(Math.min(1, dot(line, aim) / d));
-    if (off > P.hookCone + size / d || rank + off >= bestOff) return;
-    if (!w.solids.clear(eye, at) && !(isBody(to) && w.solids.clear(eye, middle(to)))) return;
+    const near = off <= P.hookCone + size / d && rank + off < bestOff, aside = !held && isPart(to) && to.boss === direct && off < P.tearAside && rank + off < onOff;
+    if (!near && !aside) return;
+    const body = isPart(to) ? to.boss : isBody(to) ? to : null;
+    if (!w.solids.clear(eye, at) && !(body && w.solids.clear(eye, middle(body)))) return;
+    if (aside) { on = to; onOff = rank + off; }
+    if (!near) return;
     best = to; bestOff = rank + off;
   };
+  // One on the near side of the boss before one behind it.
+  for (const l of grabbable(w)) consider(l, l.at, l.point.at[l.spot].r + 0.5, dot(sub(eye, l.at), sub(l.at, middle(l.boss))) > 0 ? 0 : 1);
   for (const a of w.actors) {
     if (a.boss?.wreck) for (const part of a.boss.wreck) consider(part.at, part.at, 0.8, 0);
     if (!a.alive || a.team === pilot.team) continue;
@@ -36,18 +50,18 @@ export function findHook(w: World): Vec | Actor | null {
     else if (a !== direct) consider(a, middle(a), a.radius, 10);
   }
   if (best && bestOff < 10) return best;               // a hatch or a boss part near the crosshair beats whatever is under it
-  if (direct) return direct;
+  if (direct) return on ?? direct;                     // whoever hits the boss beside something loose wants that
   if (best) return best;
   return hit?.solid != null && hit.dist > 3 ? add(hit.at, hit.normal, 0.4) : null;
 }
 
-/** On foot: fire it if asked. Holding the button catches the first titan to come into reach. */
+/** On foot: fire it if asked. Holding the button catches the first titan or loose boss part to come into reach. */
 export function startHook(w: World, f: InputFrame): boolean {
   const { player: p } = w, { pilot } = p, asked = pressed(w, Btn.alt, P.buffer);
   // Searching costs a little, so a held button only looks every third tick.
   if ((!asked && (!(f.held & Btn.alt) || w.tick % 3)) || w.tick < p.hookReadyAt || pilot.tow || pilot.status.has('frozen')) return false;
-  const to = findHook(w);
-  if (!asked && !(to && isBody(to) && to.size === 'titan')) return false;
+  const to = findHook(w, !asked);
+  if (!asked && !(to && (isPart(to) || (isBody(to) && to.size === 'titan')))) return false;
   take(w, Btn.alt, P.buffer);
   if (!to) {
     p.hookReadyAt = w.tick + P.hookRestMiss;
@@ -58,9 +72,10 @@ export function startHook(w: World, f: InputFrame): boolean {
   forget(w, Btn.jump); forget(w, Btn.dash);
   endSlow(w);
   p.gravity = P.gravity;
-  setMode(w, { k: 'hooked', to, since: w.tick, blocked: 0 });
+  const loose = isPart(to) ? to : null, end = isPart(to) ? to.at : to;
+  setMode(w, { k: 'hooked', to: end, since: w.tick, blocked: 0, loose });
   show(w, 'hook', P.hookTravel);
-  out(w, { t: 'grapple', at: copy(isBody(to) ? goalOf(w, to) : to), target: isBody(to) ? to.id : null });
+  out(w, { t: 'grapple', at: copy(isBody(end) ? goalOf(w, end) : end), target: loose ? loose.boss.id : isBody(end) ? end.id : null });
   return true;
 }
 
@@ -74,11 +89,22 @@ function goalOf(w: World, to: Vec | Actor): Vec {
   return x * hx + z * hz < 0 && Math.hypot(x, z) > 1.2 ? add(to.pos, vec(0, to.height + 0.4)) : grip(to);
 }
 
+const gripFor = (w: World, l: LoosePart) => gripOn(w, l, sideOf(l, w.player.pilot.pos));
+/** To the grip on a loose part, and round the boss, not through it, when that is in between. */
+function wayTo(w: World, l: LoosePart): Vec {
+  const { feet } = gripFor(w, l), { pos, radius, height } = l.boss, from = sub(w.player.pilot.pos, pos), to = sub(feet, pos), line = sub(to, from);
+  const t = -(from.x * line.x + from.z * line.z) / (line.x ** 2 + line.z ** 2 || 1);
+  if (t <= 0 || t >= 1 || from.y > height || Math.hypot(from.x + line.x * t, from.z + line.z * t) > radius + 0.5) return feet;
+  const l1 = Math.hypot(from.x, from.z) || 1, side = from.z * to.x - from.x * to.z < 0 ? -1 : 1;
+  return add(pos, turn(vec((from.x / l1) * (radius + 1.3), to.y, (from.z / l1) * (radius + 1.3)), side * 0.9));
+}
+
 export function stepHook(w: World): void {
   const { player: p } = w, { pilot: b } = p, m = p.mode;
   if (m.k !== 'hooked') return;
-  const body = isBody(m.to) ? m.to : null, age = w.tick - m.since;
-  if ((body && (!body.alive || body.team === b.team)) || b.tow || b.status.has('frozen')) return letGo(w, P.hookRestBody);
+  const part = m.loose ?? null, body = part ? part.boss : isBody(m.to) ? m.to : null, age = w.tick - m.since;
+  if (part) set(part.at, placeOf(part));                // `to` is this very point
+  if ((body && (!body.alive || body.team === b.team)) || (part && !isLoose(w, part.boss, part.point)) || b.tow || b.status.has('frozen')) return letGo(w, P.hookRestBody);
   if (take(w, Btn.jump, P.buffer)) { b.vel.y = Math.max(b.vel.y, 0) * 0.5 + P.hookHop; return letGo(w, P.hookRestPoint); }
   if (pressed(w, Btn.dash, P.buffer) && p.dashes < stat(p.holder, 'dash.charges', 1)) return letGo(w, P.hookRestPoint);
   if (age < P.hookTravel) {                            // the spike is still in the air
@@ -90,8 +116,10 @@ export function stepHook(w: World): void {
     p.jumps = 0;
     tell(w, p.holder, 'grapple', { target: body, at: copy(body ? body.pos : (m.to as Vec)) });
   }
-  const line = sub(goalOf(w, m.to), b.pos), gap = len(line), titan = body?.size === 'titan', drift = body?.vel ?? vec();
-  const near = titan ? P.latchAt : body ? body.radius + 1.2 : 1.2;
+  // Straight up while an edge is in the way of the feet but not of the eyes.
+  const line = part && m.blocked > 3 ? vec(0, 1) : sub(part ? wayTo(w, part) : goalOf(w, m.to), b.pos), gap = len(line), titan = body?.size === 'titan', drift = body?.vel ?? vec();
+  if (part && len(sub(gripFor(w, part).feet, b.pos)) <= P.latchAt) return grabLoose(w, part);
+  const near = part ? 0 : titan ? P.latchAt : body ? body.radius + 1.2 : 1.2;
   if (gap <= near && (!titan || len(sub(grip(body), b.pos)) <= near)) return arrive(w, body);
   const speed = Math.min(P.hookSpeed, gap / DT), way = scale(line, 1 / gap), x = b.pos.x, y = b.pos.y, z = b.pos.z;
   // The target's own speed is added, so running away never helps it.
@@ -99,7 +127,7 @@ export function stepHook(w: World): void {
   moveCapsule(w.solids, b);
   const made = (b.pos.x - x - drift.x * DT) * way.x + (b.pos.y - y - drift.y * DT) * way.y + (b.pos.z - z - drift.z * DT) * way.z;
   m.blocked = made < speed * DT * 0.3 ? m.blocked + 1 : 0;
-  if (m.blocked > P.hookGiveUp || age > ticks(4)) letGo(w, P.hookRestPoint);
+  if (m.blocked > P.hookGiveUp || age > ticks(part ? 2.5 : 4)) letGo(w, P.hookRestPoint);
 }
 
 function arrive(w: World, body: Actor | null): void {

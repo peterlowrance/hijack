@@ -14,7 +14,7 @@ export function crosshair(): Widget {
   const ring = live(h('div.cross-ring'));
   const reloadKey = h('span.key-slot'), reload = live(h('div.cross-ask', reloadKey, 'Reload'));
   const gloryKey = h('span.key-slot'), glory = live(h('div.cross-ask.glory', gloryKey, 'Finish', icon('heal')));
-  const stealKey = h('span.key-slot'), steal = live(h('div.cross-ask.steal', stealKey, 'Hack'));
+  const stealKey = h('span.key-slot'), stealWord = live(h('span')), steal = live(h('div.cross-ask.steal', stealKey, stealWord.el));
   const el = h('div.cross', h('div.cross-ticks', h('i'), h('i'), h('i'), h('i'), h('b')), ring.el, hit, kill, hook.el, reload.el, glory.el, steal.el);
   const root = live(el), marks = live(hit);
   let hits = 0, weak = 0, kills = 0, key = '', fist = '', use = '';
@@ -26,10 +26,11 @@ export function crosshair(): Widget {
       const wind = d.place === 'foot' && d.gun ? d.gun.reload ?? d.gun.charge : 0;
       glory.show(d.glory);
       if (fist !== keys.melee) { fist = keys.melee; gloryKey.replaceChildren(keyCap(fist)); }
-      steal.show(d.steal && !d.glory);
+      steal.show((d.steal || d.grab) && !d.glory);
+      stealWord.text(d.steal ? 'Hack' : 'Grab');
       if (use !== keys.use) { use = keys.use; stealKey.replaceChildren(keyCap(use)); }
-      // Not while something waits to be hacked: its mark hangs in the same place.
-      reload.show(!d.glory && !d.steal && !d.lesson?.rip && d.place === 'foot' && !!d.gun && d.gun.mag > 0 && d.gun.ammo <= 0 && d.gun.reload === null);
+      // Not while something waits to be hacked: its mark hangs in the same place. A loose part hangs wherever it is.
+      reload.show(!d.glory && !d.steal && !d.grab && (!d.lesson?.rip || d.lesson.id === 'loose') && d.place === 'foot' && !!d.gun && d.gun.mag > 0 && d.gun.ammo <= 0 && d.gun.reload === null);
       if (key !== keys.reload) { key = keys.reload; reloadKey.replaceChildren(keyCap(key)); }
       ring.show(wind > 0).amount('--v', wind);
       if (d.beat.kill !== kills) { kills = d.beat.kill; play(kill, HIT, 420, 'ease-out'); }
@@ -129,12 +130,13 @@ export function bossWidget(): Widget {
         const c = chip(i), p = b.parts[i];
         c.root.show(!!p);
         if (!p) continue;
-        c.root.flag('broken', p.broken).amount('--v', p.broken ? 0 : p.left);
-        c.name.text(p.broken ? `${p.name} knocked out` : p.name);
+        const loose = p.state === 'loose' || p.state === 'held';
+        c.root.flag('loose', loose).flag('late', p.state === 'loose' && p.left < 0.3).flag('broken', p.state === 'down' || p.state === 'gone').flag('gone', p.state === 'gone').amount('--v', p.left);
+        c.name.text(loose ? `Rip it off: ${p.name}` : p.state === 'down' ? `${p.name} knocked out` : p.name);
         if (c.art.dataset.slot !== p.slot) { c.art.dataset.slot = p.slot; setIcon(c.art, SLOT[p.slot].icon); }
       }
       // One order at a time.
-      goal.show(!!b.goal); hint.show(!b.goal);
+      goal.show(!!b.goal); hint.show(!b.goal && b.shoot);
       if (b.goal) goal.text(b.goal);
     },
   };
@@ -142,24 +144,26 @@ export function bossWidget(): Widget {
 
 export function markerWidget(): Widget {
   const el = h('div.markers');
-  const pool: { root: Live; art: SVGSVGElement; arrow: HTMLElement; word: Live; icon: IconName | null; angle: number }[] = [];
+  const pool: { root: Live; art: SVGSVGElement; arrow: HTMLElement; word: Live; ask: Live; key: string; icon: IconName | null; angle: number }[] = [];
   return {
     el,
-    update(d) {
+    update(d, keys) {
       while (pool.length < d.markers.length) {
-        const art = icon('warn'), arrow = h('span.marker-arrow', icon('arrow')), word = live(h('span.marker-word'));
-        const root = live(h('div.marker', arrow, h('span.marker-face', art), word.el));
+        const art = icon('warn'), arrow = h('span.marker-arrow', icon('arrow')), word = live(h('span')), ask = live(h('span.key-slot'));
+        const root = live(h('div.marker', arrow, h('span.marker-face', art), h('span.marker-word', ask.el, word.el)));
         el.append(root.el);
-        pool.push({ root, art, arrow, word, icon: 'warn', angle: 0 });
+        pool.push({ root, art, arrow, word, ask, key: '', icon: 'warn', angle: 0 });
       }
       pool.forEach((p, i) => {
         const m = d.markers[i];
         p.root.show(!!m);
         if (!m) return;
-        p.root.at(m.x, m.y).flag('edge', m.edge).flag('steal', m.kind === 'steal' || m.kind === 'find').flag('blast', m.kind === 'blast').flag('way', m.kind === 'way').amount('--urgent', m.urgency);
+        p.root.at(m.x, m.y).flag('edge', m.edge).flag('steal', m.kind === 'steal' || m.kind === 'find').flag('rip', m.kind === 'rip').flag('blast', m.kind === 'blast').flag('way', m.kind === 'way').amount('--urgent', m.urgency);
         if (p.icon !== m.icon) { p.icon = m.icon; setIcon(p.art, m.icon); }
         const angle = Math.round((m.angle * 180) / Math.PI / 3) * 3;
         if (m.edge && p.angle !== angle) { p.angle = angle; p.arrow.style.rotate = `${angle}deg`; }
+        p.ask.show(m.reach);
+        if (m.reach && p.key !== keys.alt) { p.key = keys.alt; p.ask.el.replaceChildren(keyCap(p.key)); }
         p.word.text(m.kind === 'steal' ? 'Hack' : m.name);
       });
     },

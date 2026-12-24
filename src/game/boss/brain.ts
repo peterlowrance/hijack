@@ -10,7 +10,8 @@ import { copy, dist, forward, pitchOf, sub, vec, yawOf, type Vec } from '../core
 import { eyeOf, out, type World } from '../core/world';
 import type { Solid } from '../collision/solids';
 import { navOf } from '../titan/nav';
-import type { BossMove } from './rig';
+import { callOff } from '../titan/body';
+import type { BossMove, WeakPoint } from './rig';
 import { styleOf, type Style } from './style';
 import { broken, stepWeak } from './weak';
 
@@ -66,11 +67,19 @@ function begin(w: World, a: Actor, k: BossMove['k'], stage: BossMove['stage'], s
 export function stepBrawler(w: World, a: Actor): void {
   const def = Content.bosses.get(a.def), rig = a.boss, style = styleOf(a), target = w.player.holder.body;
   idle(a);
+  const held = heldOn(w, a);
+  if (held) keepLoose(w, a, held);
   const broke = stepWeak(w, a);
   if (broke.length) {
     if (style.hover) rig.sinkUntil = broke[0].brokenUntil;
     // An ult already under way survives losing a claw, but not losing a core.
-    if (rig.move.k !== 'ult' || broke.some((p) => p.slot === 'core')) interrupt(w, a, 'flinch', FLINCH_SECONDS);
+    if (!held && (rig.move.k !== 'ult' || broke.some((p) => p.slot === 'core'))) interrupt(w, a, 'flinch', FLINCH_SECONDS);
+  }
+  if (held) {                                          // it only thrashes about: no attack, no step, and no new phase before they are off
+    rig.move.until = w.tick + 2;
+    a.vel.x = a.vel.z = 0;
+    hover(w, a, style); keepIn(w, a);
+    return;
   }
   if (a.status.has('frozen')) { rig.move.until++; hover(w, a, style); return; }
   const next = def.phases[rig.phase + 1];
@@ -82,10 +91,33 @@ export function stepBrawler(w: World, a: Actor): void {
   }
   if (target.alive) {
     stepAttacks(w, a, def, target);
-    if (w.tick >= a.safeUntil || rig.phase) travel(w, a, def, style, target);
+    const reeling = a.act.id === 'reel' && w.tick < a.act.at + a.act.ticks;
+    if (!reeling && (w.tick >= a.safeUntil || rig.phase)) travel(w, a, def, style, target);
   }
   hover(w, a, style);
   keepIn(w, a);
+}
+
+/** The part of it that somebody is hanging on to and tearing at, if any. */
+function heldOn(w: World, a: Actor): WeakPoint | null {
+  const { mode } = w.player;
+  return mode.k === 'ripPart' && mode.boss === a ? mode.point : null;
+}
+/** A part cannot come back while somebody has hands on it, and one that flies stays down for as long. */
+function keepLoose(w: World, a: Actor, p: WeakPoint): void {
+  p.brokenUntil = Math.max(p.brokenUntil, w.tick + 2);
+  if (styleOf(a).hover) a.boss.sinkUntil = Math.max(a.boss.sinkUntil, p.brokenUntil);
+}
+/** Somebody has just caught hold of a loose part: whatever it was doing is off, and it tries to shake them off for this long. */
+export function grabbed(w: World, a: Actor, p: WeakPoint, seconds: number): void {
+  interrupt(w, a, 'thrash', seconds);
+  callOff(a);
+  // Nor does the rest of an attack it had already begun go off. Legs only tidy up after themselves that way.
+  const legs = new Set<string | null>(a.boss.parts.filter((x) => x.slot === 'legs').map((x) => x.id));
+  w.timers = w.timers.filter((t) => t.owner !== a.holder || legs.has(t.source));
+  w.marks = w.marks.filter((m) => m.owner !== a.holder);
+  a.vel.x = a.vel.z = 0;
+  keepLoose(w, a, p);
 }
 
 /** Distance inside the walls of the arena; below zero is outside. */

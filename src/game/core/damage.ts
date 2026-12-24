@@ -44,7 +44,7 @@ function land(w: World, { from, target: t, amount, o }: Extract<Queued, { k: 'bl
   if (!t.alive || t.seat || t.team === from.team || w.tick < t.safeUntil) return;
   const cause = o.cause ?? null, action = o.action ?? null, element = o.element ?? null, weak = o.weak ?? false, at = o.at ?? copy(t.pos);
   const p = plan(w, from, 'hit', { target: t, action, weak, base: amount, add: 0, mul: 1 }, cause);
-  let dealt = (p.base + p.add) * p.mul * (1 + TUNING.chainBonus * from.chain) * (weak ? TUNING.weakPoint : 1) * stat(t.holder, 'taken');
+  let dealt = o.exact ? amount : (p.base + p.add) * p.mul * (1 + TUNING.chainBonus * from.chain) * (weak ? TUNING.weakPoint : 1) * stat(t.holder, 'taken');
   if (t.size === 'titan') dealt /= stat(t.holder, 'titan.armour');
   if (t.titan?.braced) dealt *= TUNING.braced;
   if (t.kind === 'pilot') dealt *= stat(t.holder, 'pilot.taken');

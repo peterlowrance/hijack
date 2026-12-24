@@ -216,7 +216,7 @@ export class Sound {
     s.weapon = held?.id ?? '';
     s.charge = held?.charge ?? 0;
     s.reloading = !seat && !!held && held.reloadUntil > w.tick;
-    const lock = mode.k === 'latched' ? mode.lock : null;
+    const lock = mode.k === 'latched' || mode.k === 'ripPart' ? mode.lock : null;
     s.struggle = lock && lock.openAt === null && !paused ? 1 - timeLeft(lock, w.tick) : null;
     s.doorsOpen = phase === 'doors';
     s.choosing = phase === 'cards';

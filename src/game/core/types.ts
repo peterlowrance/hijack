@@ -157,6 +157,8 @@ export interface BlowOptions {
   element?: Element | null;
   /** 1 = a clean shot, 0.45 = one round of the Machine Gun, 0 = damage over time or a copy, which never sets off `hit`. */
   proc?: number;
+  /** Takes off just this much: no upgrade, no chain and no weakness counts. */
+  exact?: boolean;
   /** How many bodies the same blast struck. */
   spread?: number;
   weak?: boolean;

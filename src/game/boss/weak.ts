@@ -48,15 +48,21 @@ export const isUp = (p: WeakPoint): boolean => p.open && p.brokenUntil === 0;
 export const worldOf = (a: Actor, at: Vec): Vec => add(a.pos, turn(at, a.yaw));
 export const centreOf = (a: Actor, v: HitVolume): Vec => worldOf(a, scale(add(v.a, v.b), 0.5));
 
+/** The point on a volume's core line nearest to a point in the world. */
+function closest(a: Actor, v: HitVolume, at: Vec): Vec {
+  const from = worldOf(a, v.a), core = sub(worldOf(a, v.b), from), l = dot(core, core);
+  return add(from, core, l ? Math.min(1, Math.max(0, dot(sub(at, from), core) / l)) : 0);
+}
+/** Metres from a point to the outside of a volume. */
+export const gapOf = (a: Actor, v: HitVolume, at: Vec): number => Math.max(0, dist(at, closest(a, v, at)) - v.r);
+
 function nearest(a: Actor, at: Vec, kind?: WeakPoint['kind'], within = Infinity): WeakPoint | null {
   let best: WeakPoint | null = null, near = within;
   for (const p of a.boss.weak) {
     if (!isUp(p) || (kind && p.kind !== kind)) continue;
     for (const v of p.at) {
-      const from = worldOf(a, v.a), core = sub(worldOf(a, v.b), from), l = dot(core, core);
-      const t = l ? Math.min(1, Math.max(0, dot(sub(at, from), core) / l)) : 0;
       // A blast on the ground is measured flat: a knee is seven metres up.
-      const on = add(from, core, t), gap = kind ? Math.hypot(at.x - on.x, at.z - on.z) : dist(at, on) - v.r;
+      const on = closest(a, v, at), gap = kind ? Math.hypot(at.x - on.x, at.z - on.z) : dist(at, on) - v.r;
       if (gap < near) { near = gap; best = p; }
     }
   }
@@ -95,6 +101,11 @@ export function stepWeak(w: World, a: Actor): readonly WeakPoint[] {
   // bolted on, so the others keep their place in `intent.arms`; the brain just does not fire it.
   a.fitted = rig.parts.filter((p) => p.slot === 'arm' || !broken(a, p.id)).map((p) => p.up);
   return broke;
+}
+/** Somebody tore it off: it never works again, and there is nothing left there to hit. It stays in `parts`, so the wreck still has it. */
+export function tearOff(a: Actor, p: WeakPoint): void {
+  p.brokenUntil = Infinity; p.open = false;
+  dress(a);
 }
 /** Something it had lost for good works again. */
 export function mend(w: World, a: Actor, p: WeakPoint, hp: number): void {

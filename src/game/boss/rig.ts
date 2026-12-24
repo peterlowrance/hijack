@@ -15,6 +15,8 @@ export interface WeakPoint {
   hp: number; maxHp: number;
   /** Dark, and out of action, until this tick. 0 = working, Infinity = gone for good. */
   brokenUntil: number;
+  /** The arrows that tear it off once it hangs loose. Made up the first time somebody grabs it, and the same on every try. */
+  code: string | null;
   /** False while armour covers it: it does not glow and cannot be broken. */
   open: boolean;
 }

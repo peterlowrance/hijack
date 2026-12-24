@@ -1,5 +1,7 @@
 // Hanging on to a titan, tearing its hatch off, throwing the pilot out and
 // climbing in. And the same rip on a dead boss, to take one of its parts.
+import { looseParts, type LoosePart } from '../boss/loose';
+import { gapOf } from '../boss/weak';
 import { middle } from '../collision/capsule';
 import { takeTitan } from '../core/holder';
 import { Content } from '../core/registry';
@@ -16,6 +18,7 @@ import { reward, startLock, typeLock } from './lock';
 import { jumped, refill, setMode, show, toFoot } from './mode';
 import { forget, pressed, take } from './press';
 import type { Climb, PlayerMode } from './state';
+import { grabLoose, stepTear } from './tear';
 import { PILOT as P } from './tuning';
 
 const defOf = (t: Actor) => Content.titans.get(t.def);
@@ -78,21 +81,41 @@ function climbing(w: World, t: Actor, c: Climb): boolean {
   return true;
 }
 
-/** What E would do on foot: climb on, or start on a boss part, of several the one looked at. */
-export type Reach = { titan: Actor } | { boss: Actor; part: string; at: Vec };
+/** What E would do on foot: climb on, start on a part of a wreck, or grab a loose one of a living boss. Of several parts it is the one looked at. */
+export type Reach = { titan: Actor } | { boss: Actor; part: string; at: Vec } | { loose: LoosePart };
 export function inReach(w: World): Reach | null {
+  const other = beside(w), loose = looseBeside(w);
+  if (!loose || !other) return loose ? { loose } : other;
+  return 'titan' in other && faced(w, hatchOf(other.titan)) > faced(w, loose.at) ? other : { loose };
+}
+const faced = (w: World, at: Vec): number => { const { pilot } = w.player; return dot(norm(sub(at, eyeOf(pilot))), forward(pilot.yaw, pilot.pitch)); };
+
+/** Parts that hang loose and that you may grab: just off one, it takes a moment. */
+export const grabbable = (w: World): LoosePart[] => { const { own } = w.player; return looseParts(w).filter((l) => !(own.avoid === l.boss && w.tick < own.avoidUntil)); };
+function looseBeside(w: World): LoosePart | null {
+  const me = middle(w.player.pilot);
+  let found: LoosePart | null = null, best = -Infinity;
+  for (const l of grabbable(w)) {
+    // The part itself may be up against a wall.
+    if (gapOf(l.boss, l.point.at[l.spot], me) > P.tearReach || !(w.solids.clear(me, l.at) || w.solids.clear(me, middle(l.boss)))) continue;
+    const f = faced(w, l.at);
+    if (f > best) { best = f; found = l; }
+  }
+  return found;
+}
+function beside(w: World): Exclude<Reach, { loose: LoosePart }> | null {
   const { pilot } = w.player, me = middle(pilot);
   for (const a of w.actors) {
-    let found: Reach | null = null, best = -Infinity;
+    let found: Part | null = null, best = -Infinity;
     if (a.boss?.wreck) for (const { part, at } of a.boss.wreck) {
-      const faced = dot(norm(sub(at, eyeOf(pilot))), forward(pilot.yaw, pilot.pitch));
-      if (dist(me, at) <= P.partReach && faced > best) { best = faced; found = { boss: a, part, at }; }
+      const f = faced(w, at);
+      if (dist(me, at) <= P.partReach && f > best) { best = f; found = { boss: a, part, at }; }
     }
     if (found) return found;
     if (!canGrab(w, a)) continue;
     // A stunned titan can be climbed from the ground, if nothing is in between.
-    const beside = canSteal(w, a) && Math.hypot(a.pos.x - me.x, a.pos.z - me.z) <= a.radius + P.climbReach && Math.abs(a.pos.y - pilot.pos.y) < a.height * 0.6 && w.solids.clear(me, add(a.pos, vec(0, a.height * 0.5)));
-    if (beside || dist(me, hatchOf(a)) <= P.reach) return { titan: a };
+    const near = canSteal(w, a) && Math.hypot(a.pos.x - me.x, a.pos.z - me.z) <= a.radius + P.climbReach && Math.abs(a.pos.y - pilot.pos.y) < a.height * 0.6 && w.solids.clear(me, add(a.pos, vec(0, a.height * 0.5)));
+    if (near || dist(me, hatchOf(a)) <= P.reach) return { titan: a };
   }
   return null;
 }
@@ -106,13 +129,14 @@ export function startRip(w: World): boolean {
     latch(w, to.titan);                                // the press stays, and starts the rip next tick
     startClimb(w, to.titan);
   }
+  else if ('loose' in to) grabLoose(w, to.loose);
   else grabPart(w, to);
   return true;
 }
 type Part = Extract<Reach, { boss: Actor }>;
 function grabPart(w: World, to: Part): void {
   forget(w, Btn.use);
-  setMode(w, { k: 'ripPart', boss: to.boss, part: to.part, at: copy(to.at), rip: 0, need: ticks(P.ripPart * stat(w.player.holder, 'rip.time')) });
+  setMode(w, { k: 'ripPart', boss: to.boss, part: to.part, at: copy(to.at), rip: 0, need: ticks(P.ripPart * stat(w.player.holder, 'rip.time')), point: null, spot: 0, turn: 0, lock: null });
 }
 /** The grapple pulled us to a boss part: hang on to it, so it can be ripped however high it is. */
 export function hangOnPart(w: World): boolean {
@@ -246,6 +270,7 @@ export function sit(w: World, t: Actor, slack = 0): void {
 export function stepRipPart(w: World, f: InputFrame): void {
   const { player: p } = w, { pilot: b } = p, m = p.mode;
   if (m.k !== 'ripPart') return;
+  if (m.point) return stepTear(w, f, m);
   const away = sub(middle(b), m.at), l = Math.hypot(away.x, away.z) || 1;
   // Pull in to arm's length and hang there.
   const hold = vec(m.at.x + (away.x / l) * 1.1, m.at.y - 1.1, m.at.z + (away.z / l) * 1.1);

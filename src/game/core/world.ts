@@ -66,7 +66,7 @@ export interface World {
   /** The stretch before a boss, while it is being run. Then there is no fight. Only src/game/sprint changes it. */
   sprint: Sprint | null;
   shots: Shot[]; zones: Zone[]; marks: Mark[];
-  timers: { at: number; owner: Holder; run: () => void }[];
+  timers: { at: number; owner: Holder; source: string | null; run: () => void }[];
   queue: Queued[];
   /** Game speed the rules ask for. The frame loop runs fewer ticks; a tick is always 1/60 s. */
   timeScale: number;

@@ -38,11 +38,13 @@ export interface Job {
   change?: boolean;
 }
 export interface Broken { what: string; room: number; tick: number; detail: string }
+/** What became of a boss's parts: shot off, torn off for good, and grabbed without getting them off. */
+export interface BossRow { id: string; broken: number; torn: number; failed: number; dead: boolean }
 export interface Report {
   job: Job;
   won: boolean; rooms: number; seconds: number;
   /** Time in each room, and what the fight alone took. */
-  rows: { room: number; seconds: number; fight: number; hp: number }[];
+  rows: { room: number; seconds: number; fight: number; hp: number; boss?: BossRow }[];
   /** The same for the stretches before bosses. */
   sprints: { id: string; seconds: number; falls: number; hp: number; done: boolean }[];
   /** Share of the time in a titan. */
@@ -104,7 +106,7 @@ export function play(job: Job, clock: () => number = () => 0): Report {
       world = game.world;
       keys.yaw = world.player.pilot.yaw; keys.pitch = 0;
       if (world.sprint) sprints.push({ id: world.sprint.id, seconds: 0, falls: 0, hp: 0, done: false });
-      else rows.push({ room: game.run.room, seconds: 0, fight: 0, hp: 0 });
+      else rows.push({ room: game.run.room, seconds: 0, fight: 0, hp: 0, ...(isBossRoom(game.run.room) ? { boss: { id: bossOf(game.run, game.run.room), broken: 0, torn: 0, failed: 0, dead: false } } : {}) });
       lastRoom = game.run.room;
       spent = 0; events = [];
       watch.arrive(world);
@@ -127,6 +129,7 @@ export function play(job: Job, clock: () => number = () => 0): Report {
     row.seconds = (run?.doneAt ?? spent) / TICK_RATE;
     row.hp = world.player.pilot.hp;
     if ('fight' in row && game.world === world && (game.phase === 'fight' || (game.phase as string) === 'down')) row.fight = row.seconds;
+    if ('boss' in row) parts(row.boss, world, events);
     watch.tick(world, events);
     const limit = bot.kind === 'idle' ? IDLE_LIMIT : run ? LONGEST_SPRINT : isBossRoom(lastRoom) ? LONGEST_BOSS : LONGEST_ROOM;
     if (row.seconds > limit || watch.broken.length > 20) {
@@ -145,6 +148,16 @@ export function play(job: Job, clock: () => number = () => 0): Report {
     dealt: tally.dealt, taken: tally.taken, hull: tally.hull, upgrades: run.upgrades, broken: watch.broken,
     tickMs: ms / Math.max(1, ticks), worstMs: worst, peak, muted, hash,
   };
+}
+
+function parts(row: BossRow, w: World, events: readonly SimEvent[]): void {
+  for (const e of events) {
+    if (e.t === 'bossPart' && e.kind === 'part' && e.stage === 'broken') row.broken++;
+    // Every grab is a failure until the part is off.
+    else if (e.t === 'tear' && e.stage === 'grab') row.failed++;
+    else if (e.t === 'tear' && e.stage === 'torn') { row.torn++; row.failed--; }
+  }
+  row.dead ||= w.actors.some((a) => a.boss && !a.alive);
 }
 
 function left(w: World): string {

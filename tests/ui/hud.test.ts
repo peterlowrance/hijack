@@ -20,6 +20,12 @@ import { spawnTitan } from '../../src/game/titan/spawn';
 import { Live, type Target } from '../../src/ui/dom';
 import { HudReader, type Look } from '../../src/ui/hud/data';
 import { GLASS, hang, LOOKS, OPEN, pointAt, sideOf, toScreen, type Spot } from '../../src/ui/hud/marks';
+import { duel } from '../boss/fight';
+import { looseParts } from '../../src/game/boss/loose';
+import { tearOff } from '../../src/game/boss/weak';
+import { grabLoose } from '../../src/game/player/tear';
+import { stepWorld } from '../../src/game/core/step';
+import { NO_INPUT } from '../../src/game/input';
 import { add, scene, settle } from '../game/scene';
 
 /** A camera at the origin looking along -z, 90 degrees wide and high. */
@@ -312,6 +318,69 @@ describe('one thing to read at a time', () => {
     pilot.pos = vec(0, 0, 20); w.tick += 6;
     expect(see().reach).toBeNull();
     expect(see().lesson?.id).not.toBe('part');
+  });
+  describe('about a loose part of a living boss', () => {
+    /** The first part is hanging off it, and nobody is close. */
+    const hanging = () => {
+      const { w, boss } = duel('icebreaker', { pilotAt: vec(0, 0, 8) }), { see } = watch(w), [point] = boss.boss.weak;
+      point.brokenUntil = w.tick + 600; w.tick += 6;
+      return { w, boss, see, point };
+    };
+    it('says on its tag that it can be ripped off and for how long, and that the others are not what to shoot now', () => {
+      const { w, boss, see, point } = hanging();
+      expect(see().boss.parts.map((p) => p.state)).toEqual(['loose', 'up', 'up']);
+      w.tick = point.brokenUntil - 150;
+      expect(see().boss).toMatchObject({ shoot: false });
+      expect(see().boss.parts[0].left).toBeCloseTo(0.25);
+      w.tick = point.brokenUntil; point.brokenUntil = 0;
+      expect(see().boss).toMatchObject({ shoot: true, parts: [{ state: 'up', left: 1 }, {}, {}] });
+      tearOff(boss, point);
+      expect(see().boss).toMatchObject({ shoot: true, parts: [{ state: 'gone' }, { state: 'up' }, { state: 'up' }] });
+      for (const p of boss.boss.weak) tearOff(boss, p);
+      expect(see().boss.shoot).toBe(false);
+    });
+    it('marks it, on foot and in a titan, off the crosshair and only once for two knees', () => {
+      const { w, boss, see, point } = hanging(), rips = () => see().markers.filter((m) => m.kind === 'rip');
+      expect(rips()).toHaveLength(1);
+      expect(rips()[0]).toMatchObject({ name: 'Rip it off' });
+      const legs = boss.boss.weak.find((p) => p.slot === 'legs');
+      point.brokenUntil = 0; legs.brokenUntil = w.tick + 600;
+      expect(looseParts(w)).toHaveLength(2);
+      expect(rips()).toHaveLength(1);
+      // Aimed at from any distance.
+      for (const away of [8, 15, 30]) {
+        const { at } = looseParts(w)[0], eye = w.player.pilot.pos, cam = new PerspectiveCamera(65, 16 / 9, 0.1, 500), m = new Matrix4();
+        cam.position.set(at.x, at.y, at.z + away); cam.updateMatrixWorld();
+        w.player.pilot.pos = vec(at.x, at.y - 1.6, at.z + away);
+        const [mark] = watch(w).see({ view: m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements, aspect: 16 / 9 }).markers.filter((x) => x.kind === 'rip');
+        expect(Math.abs(mark.y - 0.5), `${away} m`).toBeGreaterThan(0.1);
+        w.player.pilot.pos = eye;
+      }
+      enter(w);
+      expect(rips()).toHaveLength(1);
+    });
+    it('tells nobody to dash on the way to it: that would let go', () => {
+      const { w, boss, see } = hanging(), warn = () => out(w, { t: 'warn', who: boss.id, seconds: 1, at: vec(), aim: vec(0, 0, 1), radius: 0 }), loose = looseParts(w)[0];
+      w.player.mode = { k: 'hooked', to: loose.at, since: w.tick, blocked: 0, loose };
+      warn();
+      expect(see().lesson).toBe(null);
+      w.player.mode = { k: 'hooked', to: vec(0, 5, -20), since: w.tick, blocked: 0 };
+      w.tick += 6;
+      expect(see().lesson).toMatchObject({ id: 'aim' });
+    });
+    it('shows its arrows while you hang on to it and nothing else, then what that did', () => {
+      const { w, see, point } = hanging(), part = looseParts(w)[0];
+      grabLoose(w, part); w.tick += 6;
+      const { mode } = w.player;
+      if (mode.k !== 'ripPart') throw new Error('not hanging on');
+      mode.lock.typed = 1;
+      expect(see()).toMatchObject({ lock: { slot: point.slot, code: mode.lock.code, typed: 1 }, lesson: null, reach: null });
+      expect(see().markers.filter((m) => m.kind === 'rip')).toEqual([]);
+      expect(see().boss.parts[0].state).toBe('held');
+      w.tick = mode.lock.from;
+      for (const key of [...mode.lock.code].slice(1)) stepWorld(w, { ...NO_INPUT, keys: [key] as typeof NO_INPUT.keys });
+      expect(see()).toMatchObject({ lock: null, beat: { torn: 1 }, torn: Content.parts.get(part.part).name, boss: { parts: [{ state: 'gone' }, {}, {}] } });
+    });
   });
   it('says nothing about a lost bonus once the fight is won', () => {
     const { w } = scene(), { see } = watch(w), f = fight(w);

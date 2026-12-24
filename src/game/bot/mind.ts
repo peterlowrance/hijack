@@ -1,5 +1,8 @@
 // What the bot decides, from what it has seen. It plays the loop the game asks
 // for: shoot for health, steal, rampage, cash in, and pick the next one in the air.
+import { gripOn, placeOf, type LoosePart } from '../boss/loose';
+import { BROKEN_SECONDS, gapOf } from '../boss/weak';
+import { middle } from '../collision/capsule';
 import { cast } from '../collision/cast';
 import { Content } from '../core/registry';
 import type { SimEvent } from '../core/events';
@@ -11,6 +14,8 @@ import { eyeOf, type World } from '../core/world';
 import type { Rng } from '../random';
 import { stageOf } from '../run/rooms';
 import type { Session } from '../run/session';
+import { findHook, isPart } from '../player/hook';
+import { grabbable } from '../player/steal';
 import { PILOT } from '../player/tuning';
 import { codeOf } from '../titan/spawn';
 import { Eyes, type Seen } from './eyes';
@@ -25,6 +30,8 @@ const RANGES: Record<string, [number, number]> = {
   shotgun: [3, 9], burst: [10, 26], handcannon: [10, 28], machinegun: [6, 18], grenade: [9, 20], bow: [12, 34], rpg: [10, 26],
 };
 const GRAPPLE_REACH = 29, HEALING_RANGE = 6;
+/** Seconds a loose part must have left to be worth typing the code for, and not just climbing out. */
+const LEAVES = 5;
 /** Where the ramps up the fallen Colossus start, in its body space: this far out on either side, this far along it. */
 const RAMP = { foot: 21, z: 5, top: 7 };
 
@@ -46,6 +53,8 @@ export class Mind {
   private dryX = 0; private dryZ = 0;
   /** Something glowing on the boss that can be hit from here, in its body space. */
   private mark: Vec | null = null;
+  /** Loose parts it has made up its mind about, by the tick they broke, and whether it goes for them. */
+  private readonly plans = new Map<string, boolean>();
   private readonly to = { x: 0, y: 0, z: 0 };
   private readonly dir = { x: 0, y: 0, z: 0 };
 
@@ -68,7 +77,7 @@ export class Mind {
       if (mode.k === 'dead') this.target = null;
       else if (w.sprint) this.sprint(w, yaw, pitch);
       else if (game.phase === 'doors' || game.phase === 'wreck') this.leave(game, w, yaw, pitch);
-      else if (mode.k === 'latched') this.hang(w);
+      else if (mode.k === 'latched' || mode.k === 'ripPart') this.hang(w);
       else if (pilot.seat) this.drive(w, yaw, pitch, false);
       else this.foot(w, yaw, pitch);
       this.stepOut(w);
@@ -83,6 +92,7 @@ export class Mind {
     this.eyes.forget();
     this.target = null; this.mark = null; this.want = newWant(); this.onFootSince = w.tick; this.door = -1;
     this.want.yaw = w.player.pilot.yaw;
+    this.plans.clear();
     this.runner.arrive(); this.metFor = 0;
     this.stuckAt = 0; this.wreckFor = 0; this.gateFor = 0; this.doorFor = 0; this.freeUntil = 0; this.strafeUntil = 0; this.armsUntil = 0;
   }
@@ -116,6 +126,7 @@ export class Mind {
     const gun = p.guns[p.hand], def: WeaponDef | null = gun ? Content.weapons.get(gun.id) : null, hurt = pilot.hp / pilot.maxHp;
 
     if (def?.mag && !gun.reloadUntil && (gun.ammo <= 0 || gun.ammo < def.mag * 0.4 && !seen.some((s) => s.inView))) want.reload = true;
+    if (this.tear(w, yaw, pitch)) return;
 
     const prize = this.kind === 'foot' ? null : this.pickPrize(seen, w), ready = !!prize?.kneeling;
     const eager = this.kind === 'titan' || !pilot.grounded && p.gravity === PILOT.launchGravity || prize?.kneeling || w.tick - this.onFootSince > ticks(skill.hesitates);
@@ -218,9 +229,50 @@ export class Mind {
     if (want.grapple) want.dash = false;
   }
 
-  /** On a hatch: rip it off, or type the password of an elite first. */
+  /**
+   * The loose part of a boss it has noticed, wants and can still reach, with `spare` seconds to go before it recovers.
+   * Everybody sees one hang there, but not everybody thinks of it in time.
+   */
+  private loose(w: World, spare: number): { part: LoosePart; boss: Seen } | null {
+    if (this.kind === 'titan') return null;
+    const { skill } = this, eye = eyeOf(w.player.holder.body);
+    let best: { part: LoosePart; boss: Seen } | null = null, near = Infinity;
+    for (const part of grabbable(w)) {
+      const { brokenUntil } = part.point, since = brokenUntil - ticks(BROKEN_SECONDS), key = `${part.part} ${since}`, boss = this.eyes.seen.find((s) => s.id === part.boss.id);
+      if (!boss || w.tick - since < ticks(skill.reaction * 3)) continue;
+      if (!this.plans.has(key)) this.plans.set(key, this.rng.next() < 0.3 + skill.tricks * 0.7);
+      // To the outside of it: one on its back is the long way round.
+      const { feet } = gripOn(w, part), d = Math.hypot(feet.x - eye.x, feet.y + PILOT.eyeTall - eye.y, feet.z - eye.z);
+      const seconds = Math.max(0, d - GRAPPLE_REACH) / PILOT.run + Math.min(d, GRAPPLE_REACH) / PILOT.hookSpeed + skill.reaction;
+      if (!this.plans.get(key) || (brokenUntil - w.tick) / 60 < seconds + spare || d >= near) continue;
+      near = d; best = { part, boss };
+    }
+    return best;
+  }
+
+  /** Go and get it: E right beside it, the grapple from further off. True while it is busy with that. */
+  private tear(w: World, yaw: number, pitch: number): boolean {
+    const { want } = this, { player: p } = w, { mode, pilot } = p;
+    // On the line already. A dash or a jump would let go of it.
+    if (mode.k === 'hooked') return !!mode.loose;
+    const found = this.loose(w, 0);
+    if (!found) return false;
+    const { part, boss } = found, v = part.point.at[part.spot], at = placeOf(part);
+    this.target = boss; this.mark = scale(add(v.a, v.b), 0.5);
+    this.aim(w, boss, false);
+    if (gapOf(part.boss, v, middle(pilot)) < PILOT.tearReach - 0.2) { want.use = w.tick % 24 < 16; return true; }
+    const d = Math.hypot(at.x - pilot.pos.x, at.y - pilot.pos.y, at.z - pilot.pos.z), off = Math.hypot(wrap(want.yaw - yaw), want.pitch - pitch);
+    if (d > GRAPPLE_REACH) this.go(w, boss); else this.circle(w, boss, 0);
+    this.dodge(w);
+    // The crosshair says so when it would catch the part and not the boss.
+    if (d < PILOT.hookRange && off < v.r / d + 0.04 && w.tick >= p.hookReadyAt) { const to = findHook(w); want.grapple = !!to && isPart(to); }
+    if (want.grapple) want.dash = false;
+    return true;
+  }
+
+  /** On a hatch: rip it off, or type the password of an elite first. A loose part of a boss has arrows of its own. */
   private hang(w: World): void {
-    const { mode } = w.player, lock = mode.k === 'latched' ? mode.lock : null;
+    const { mode } = w.player, lock = mode.k === 'latched' || mode.k === 'ripPart' ? mode.lock : null;
     if (!lock || lock.openAt !== null) { this.want.use = true; return; }
     this.want.letter = lock.code[lock.typed]; this.want.hatch = true;
   }
@@ -247,13 +299,22 @@ export class Mind {
     // Its back is out of reach from in here. Being fired out of the roof is the way up.
     const climb = lying && foe?.kind === 'boss' && !this.mark && foe.range < 22;
     leaving ||= climb;
+    // Not worth a healthy one: a worn titan is cashed in a little sooner for a part that hangs loose.
+    const worth = hull < skill.cashesIn + 0.1 && skill.picks > 0.5 && !typing && t.doomAt === null ? this.loose(w, 1) : null, prey = worth && worth.boss.range < GRAPPLE_REACH ? worth : null;
+    if (prey) {
+      this.target = prey.boss;
+      this.aim(w, prey.boss, true);
+      // No time left for the code: just climb out.
+      if (mode.k === 'climbout' || (prey.part.point.brokenUntil - w.tick) / 60 < LEAVES) { want.use = true; return; }
+      leaving = true;
+    }
 
     // Cash it in: the alarm is on, or it is worn down and there is another to jump to.
     const alarm = t.doomAt !== null, worn = next !== null && next.range < GRAPPLE_REACH && hull < skill.cashesIn;
     if (alarm || worn || typing || leaving) {
       const code = codeOf(t);
       want.letter = code[mode.k === 'titan' ? mode.code?.typed ?? 0 : 0] ?? null;
-      if (next && !climb) { this.target = next; this.aim(w, next, true); }
+      if (next && !climb && !prey) { this.target = next; this.aim(w, next, true); }
       want.fire = !!foe?.inView;
       return;
     }
@@ -321,6 +382,8 @@ export class Mind {
     // Four keys only make eight directions, too few for a ledge: on the way it looks where it goes.
     if (d > 8) this.lookAt(w, pilot.pos.x + this.dir.x * 10, pilot.pos.y + 1.6, pilot.pos.z + this.dir.z * 10);
     if (d > 25 && !inTitan && this.rng.next() < 0.03) want.dash = true;
+    // A boss can come down right in front of its gate: no way past it for a titan, and a climb on foot.
+    if (this.doorFor > ticks(20)) { if (inTitan) want.use = true; else if (w.tick % 16 < THINK) want.hop = true; }
   }
 
   private pickPart(game: Session, parts: readonly string[]): number {

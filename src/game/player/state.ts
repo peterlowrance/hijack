@@ -1,3 +1,5 @@
+import type { LoosePart } from '../boss/loose';
+import type { WeakPoint } from '../boss/rig';
 import type { Actor, Holder, WeaponState } from '../core/types';
 import type { Vec } from '../core/vec';
 import type { CodeKey } from '../input';
@@ -17,7 +19,8 @@ export interface Climb { since: number; from: Vec; knee: Vec }
  */
 export type PlayerMode =
   | { k: 'foot' }
-  | { k: 'hooked'; to: Vec | Actor; since: number; blocked: number }
+  /** `loose`: it has caught a loose part of a boss. `to` is then where that part is now. */
+  | { k: 'hooked'; to: Vec | Actor; since: number; blocked: number; loose?: LoosePart | null }
   /** `sure`: you have pulled, so the hatch comes off whatever happens next. `lock`: an elite's password, from the moment you are asked for it. */
   | { k: 'latched'; titan: Actor; rip: number; need: number; sure: boolean; climb?: Climb | null; lock?: Lock }
   | { k: 'boarding'; titan: Actor; since: number }
@@ -25,7 +28,12 @@ export type PlayerMode =
   | { k: 'ult'; titan: Actor; since: number }
   /** Holding E in a titan. Out after PILOT.climbOut seconds; letting go stays in. */
   | { k: 'climbout'; titan: Actor; since: number }
-  | { k: 'ripPart'; boss: Actor; part: string; at: Vec; rip: number; need: number }
+  /**
+   * Hands on a boss part. On a wreck (`point` null) holding E tears it out. On a living boss `point` is the loose part and
+   * `lock` the arrows that take it off. `at` is where it is now, `spot` which of `point.at`, `turn` how far round it you had
+   * to hang because of a wall.
+   */
+  | { k: 'ripPart'; boss: Actor; part: string; at: Vec; rip: number; need: number; point: WeakPoint | null; spot: number; turn: number; lock: Lock | null }
   | { k: 'dead'; since: number };
 
 export interface PlayerState {

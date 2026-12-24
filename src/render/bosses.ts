@@ -74,7 +74,7 @@ export class BossesView implements ViewPart {
     this.id = fortress ? boss.id : 0;
     this.colossus.root.visible = fortress;
     if (fortress) { this.colossus.sync(boss, f); if (!boss.alive) this.collapse(boss, f); }
-    if (boss && f.time >= this.smokeAt) { this.smokeAt = f.time + PUFF; this.smoke(boss, f.w.tick, fortress); }
+    if (fortress && f.time >= this.smokeAt) { this.smokeAt = f.time + PUFF; this.smoke(boss, f.w.tick); }
     this.arrival.sync(boss, f);
     this.lay(boss, f);
   }
@@ -143,11 +143,11 @@ export class BossesView implements ViewPart {
     if (due(RUIN.dark)) fx.sparks(colossus.onKeep(4, p), up, 20, SPARK, 14);
   }
 
-  /** Out of the funnels while it lives, and out of everything that has been shot to pieces. */
-  private smoke(boss: Body, tick: number, fortress: boolean): void {
-    if (fortress && this.colossus.funnel(this.puffs++ % FUNNELS, p)) this.fx.smoke(p, 2.6, 1, 2.6, SOOT);
+  /** The Colossus: out of the funnels while it lives, and out of everything that has been shot to pieces. For the others see effects.ts. */
+  private smoke(boss: Body, tick: number): void {
+    if (this.colossus.funnel(this.puffs++ % FUNNELS, p)) this.fx.smoke(p, 2.6, 1, 2.6, SOOT);
     if (!boss.alive) {
-      if (fortress && this.ruin > RUIN.crash) { const [x, y, z] = HOLES[this.puffs % HOLES.length]; this.fx.smoke(this.colossus.onHull(x, y, z, p), 2.4, 1, 2.8, SOOT); }
+      if (this.ruin > RUIN.crash) { const [x, y, z] = HOLES[this.puffs % HOLES.length]; this.fx.smoke(this.colossus.onHull(x, y, z, p), 2.4, 1, 2.8, SOOT); }
       return;
     }
     const c = Math.cos(boss.yaw), s = Math.sin(boss.yaw);

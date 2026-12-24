@@ -33,6 +33,8 @@ const PYLON = 3;
 /** Ticks between two of those marks. */
 const MARKED = 8;
 const STEAM = 0xe8eef4;
+/** Reserved: boss parts and finishers. */
+const RIP = 0xff1fc7, SOOT = 0x15151c, HOT = 0xffd23a;
 
 /** The refinery's own lamp colour. */
 const ACID = 0xc8ff2e;
@@ -169,8 +171,9 @@ export class EffectsView implements ViewPart {
         break;
       }
       case 'bossPart':
-        if (ev.stage === 'broken') { fx.explosion(ev.at, 2.4, FX_COLORS.explosion, floorUnder(w, ev.at.x, ev.at.y, ev.at.z)); fx.sparks(p.set(ev.at.x, ev.at.y, ev.at.z), UP, 26, 0xff1fc7, 15); }
+        if (ev.stage === 'broken') { fx.explosion(ev.at, 2.4, FX_COLORS.explosion, floorUnder(w, ev.at.x, ev.at.y, ev.at.z)); fx.sparks(p.set(ev.at.x, ev.at.y, ev.at.z), UP, 26, RIP, 15); }
         break;
+      case 'tear': this.tear(ev, w); break;
       case 'partRipped': fx.screen.impact(0xff1fc7, 0.2); break;
       case 'ult': {
         // Bosses have ults too, and theirs do not wear your colours.
@@ -209,6 +212,58 @@ export class EffectsView implements ViewPart {
         break;
     }
   }
+
+  /** Hands on a loose part of a living boss. Out of the mount, where it gives, and away from the eye: nothing may hide the part itself. */
+  private tear(ev: Extract<SimEvent, { t: 'tear' }>, w: WorldView): void {
+    const { fx } = this, { at, typed } = ev, me = w.player.pilot.pos, boss = findBody(w, ev.boss);
+    if (ev.slot === 'legs' || !this.barrel(ev.boss, p, ev.part)) p.set(at.x, at.y, at.z);
+    d.set(me.x - p.x, 0, me.z - p.z).normalize().setY(0.9).normalize();
+    if (ev.stage === 'grab') { fx.sparks(p, d, 14, RIP, 9); fx.debris(p, d, 4, 0.12, 6, p.y - 6); }
+    else if (ev.stage === 'wrong') fx.sparks(p, d, 6, SOOT, 7);
+    else if (ev.stage === 'key') {
+      fx.sparks(p, d, 10 + typed * 5, RIP, 11 + typed * 2);
+      // Past both sides of it as well: whoever hangs on it has the mount behind the part.
+      const l = Math.hypot(d.x, d.z) || 1, x = d.z / l, z = -d.x / l;
+      for (const s of [-1, 1]) {
+        r.set(at.x + x * s * 0.9, at.y + 0.2, at.z + z * s * 0.9);
+        fx.sparks(r, d.set(x * s, 0.6, z * s).normalize(), 6 + typed * 4, HOT, 12 + typed * 2);
+        fx.sparks(r, d, 4 + typed * 3, RIP, 14 + typed * 2);
+      }
+      fx.debris(p, d, 2 + typed * 2, 0.16, 8, p.y - 6);
+      fx.flash(p, RIP, 60 + typed * 40, 9, 0.2);
+    } else if (ev.stage === 'torn') {
+      const floor = floorUnder(w, at.x, at.y, at.z);
+      fx.explosion(p, 3.4, FX_COLORS.explosion, floor);
+      fx.shockwave(p, 9, RIP, 0.45, d.set(p.x - boss.pos.x, 0, p.z - boss.pos.z).normalize());
+      fx.sparks(p, UP, 44, RIP, 22);
+      fx.debris(p, UP, 12, 0.4, 13, floor);
+      fx.screen.impact(RIP, 0.1);       // shorter than the picture stands still, so that you see it come off
+    }
+  }
+
+  /** What became of the parts of a boss: a loose one spits pink for as long as it can be grabbed, a hole smokes, and shorts out now and then. */
+  private wounds(w: WorldView, time: number): void {
+    if (time < this.woundAt) return;
+    this.woundAt = time + 0.11;
+    const { fx } = this, beat = this.beat++, me = w.player.pilot.pos;
+    for (const a of w.actors) {
+      if (!a.boss || !a.alive || a.boss.fortress) continue;
+      a.boss.weak.forEach(({ brokenUntil, part }, i) => {
+        if (brokenUntil <= w.tick || !this.barrel(a.id, p, part)) return;
+        const turn = beat + i * 5;
+        if (brokenUntil < Infinity) {
+          fx.sparks(p, UP, turn % 5 ? 3 : 14, RIP, turn % 5 ? 9 : 20);
+          // To be found from afar. Close up it would only be in the way.
+          if (turn % 9 === 0 && Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) > 11) fx.ping(p, 3, RIP);
+        } else {
+          if (turn % 3 === 0) fx.smoke(p, 1.3, 1, 1.4, SOOT);
+          if (turn % 19 === 0) fx.sparks(p, UP, 12, FX_COLORS.gun, 9);
+        }
+      });
+    }
+  }
+  private woundAt = 0;
+  private beat = 0;
 
   /** The element on what the player is holding, on foot or in a titan, or on something else they do. Two take turns. */
   private worn(w: WorldView, action: Action = w.player.pilot.seat ? 'titan' : 'gun'): Element | null {
@@ -456,6 +511,7 @@ export class EffectsView implements ViewPart {
 
     this.mending(w, alpha, time);
     this.cables(w, alpha, time, me, seated);
+    this.wounds(w, time);
     if (time >= this.fumeAt) { this.fumeAt = time + 0.12; this.simmer(w); }
 
     // Marks over anything with a status, a few times a second.
@@ -512,7 +568,7 @@ export class EffectsView implements ViewPart {
     this.tethers.length = 0;
     this.zones.clear();
     this.sizes.clear();
-    this.marksAt = this.fumeAt = this.ventAt = this.strainAt = 0;
+    this.marksAt = this.fumeAt = this.ventAt = this.strainAt = this.woundAt = 0;
     this.roped = false;
     this.wreck = -1;
     this.nextMark = 0;

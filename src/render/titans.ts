@@ -20,6 +20,8 @@ const recipeOf = (a: Body): TitanRecipe => (a.kind === 'boss' ? Looks.bosses.get
 const everyBody = (): TitanRecipe[] => [...Object.values(TITAN_RECIPES), ...BOSSES.filter((id) => id !== 'colossus').map((id: BossId) => Looks.bosses.get(id).recipe)] as TitanRecipe[];
 /** Seconds a dead boss takes to go limp, and to hit the ground. */
 const LIMP = 0.8, FALL = 1.1;
+/** A loose part flashes faster for this many seconds before it works again. */
+const HURRY = 3;
 
 interface Entry {
   id: number;
@@ -140,6 +142,8 @@ export class TitansView implements ViewPart {
         else if (ev.stage === 'open') { e.flash = 1; e.model.anim.jerk(1.6); this.theft.unlocked(e.gold?.unlock() ?? null); }
         break;
       }
+      case 'bossPart': if (ev.stage === 'broken') this.push(ev.boss, 0.7); break;
+      case 'tear': this.torn(ev, w); break;
       case 'hatch': {
         const e = this.entries.get(ev.titan);
         if (e && ev.stage === 'open') this.theft.tear(e.model);
@@ -153,6 +157,30 @@ export class TitansView implements ViewPart {
         this.remove(e);
         break;
       }
+    }
+  }
+
+  /** Somebody tears a loose part off a boss: every arrow has it further out, the last one sends it flying. */
+  private torn(ev: Extract<SimEvent, { t: 'tear' }>, w: WorldView): void {
+    const e = this.entries.get(ev.boss), part = e?.parts.get(ev.part);
+    if (!part) return;
+    const { anim, root } = e.model;
+    if (ev.stage === 'grab') part.wrench(0.8);
+    else if (ev.stage === 'key') { part.wrench(1.3); anim.jerk(1.2); }
+    else if (ev.stage === 'wrong') part.wrench(-0.6);
+    else if (ev.stage === 'late') anim.buck();
+    else {
+      e.flash = 1;
+      const { pilot } = w.player;
+      for (const piece of part.shed()) {
+        // Across the view of whoever tore it off and out of their way: they fly outwards. A second one, off the other knee, just drops.
+        const { centre } = piece, mine = Math.hypot(centre.x - ev.at.x, centre.z - ev.at.z) < 2;
+        eye.set(centre.x - root.position.x, 0, centre.z - root.position.z).normalize();
+        const far = mine ? 11 : 4;
+        this.loose.fling(piece, { x: (eye.x * 0.2 - eye.z) * far, y: mine ? 7 : 4, z: (eye.z * 0.2 + eye.x) * far }, 5);
+      }
+      // It reels away from the hand that did it.
+      anim.stagger(eye.set(root.position.x - pilot.pos.x, 0, root.position.z - pilot.pos.z).normalize(), 2);
     }
   }
 
@@ -264,8 +292,8 @@ export class TitansView implements ViewPart {
     root.position.z -= Math.cos(a.yaw) * 7.2 * k * fall;
     root.position.y += 2.1 * k * fall;
     e.model.flash(0);
-    // Torn loose by the fall: from here on they lie on the wreck. See bosses.ts.
-    for (const p of e.parts.values()) { p.state = 'dead'; p.visible = a.boss.wreck === null; }
+    // Torn loose by the fall: from here on they lie on the wreck, and it has only the holes. See bosses.ts.
+    for (const p of e.parts.values()) if (p.state !== 'gone') p.state = a.boss.wreck === null ? 'dead' : 'gone';
   }
 
   private pose(e: Entry, a: Body, f: Frame): void {
@@ -301,18 +329,30 @@ export class TitansView implements ViewPart {
     if (!e.mine) {
       e.model.flash(white);
       for (const p of e.parts.values()) {
-        if (a.boss) p.state = a.boss.weak.some((x) => x.part === p.id && x.brokenUntil > w.tick) ? 'dead' : 'live';
-        p.flash(white);
+        p.flash(Math.max(white, a.boss ? this.condition(p, a, f) : 0));
         p.update(gameDt);
       }
     }
     if (a.boss) Looks.bosses.get(a.def).move?.((name) => e.model.node(name), f.time);
-    // Somebody types its password: the less time they have left, the harder it fights.
-    const lock = mode.k === 'latched' && mode.titan === a ? mode.lock : null;
+    // Somebody types its password, or the arrows that tear a part off it: the less time they have left, the harder it fights.
+    const lock = (mode.k === 'latched' && mode.titan === a) || (mode.k === 'ripPart' && mode.boss === a) ? mode.lock : null;
     anim.vigour = this.vigour;
+    if (mode.k === 'ripPart' && lock) anim.heldAt = mode.point.slot === 'arm' ? (['R', 'L', 'top'] as const)[Math.min(2, a.boss.parts.filter((x) => x.slot === 'arm').findIndex((x) => x.id === mode.part))] : mode.point.slot;
     anim.struggle = lock && lock.openAt === null ? 1 - timeLeft(lock, w.tick, f.alpha) : null;
     // Frozen solid: hold the pose. The feet still follow if something drags it.
     if (!frozen || lock) anim.update(gameDt);
+  }
+
+  /** Whether a part of a living boss works, hangs loose or is gone. Returns how white it flashes, 0..1: twice a second while it can be grabbed, and faster in the last seconds. */
+  private condition(p: PartModel, a: Body, { w, alpha }: Frame): number {
+    const { mode } = w.player, k = a.boss.weak.find((x) => x.part === p.id), until = k?.brokenUntil ?? 0;
+    if (until <= w.tick) { p.state = 'live'; return 0; }
+    if (until === Infinity) { p.state = 'gone'; return 0; }
+    const lock = mode.k === 'ripPart' && mode.point === k ? mode.lock : null;
+    if (lock) { p.hang(0.3 + (0.7 * lock.typed) / (lock.code.length - 1), 1 - timeLeft(lock, w.tick, alpha)); return 0; }
+    p.hang(0.35, 0);
+    const left = (until - w.tick - alpha) / 60, turns = left > HURRY ? left * 2 + HURRY * 3 : left * 5;
+    return turns % 1 > 0.62 ? 0.85 : 0;
   }
 
   /** The end of a titan's barrel in the world, taking turns between two. False if it is not drawn. */
@@ -326,7 +366,12 @@ export class TitansView implements ViewPart {
     return true;
   }
 
-  /** Where a boss part bolted to a body fires from. False if that body does not wear it. */
+  /** The middle of a boss part as it is drawn, wherever the boss has just swung it. `spot` 1 is the second knee of a pair. False if that body does not wear it. */
+  partAt(id: number, part: string, spot: number, out: THREE.Vector3): boolean {
+    return !!this.entries.get(id)?.parts.get(part)?.middle(out, spot);
+  }
+
+  /** Where a boss part bolted to a body fires from, or spits sparks once it is loose or gone. False if that body does not wear it. */
   partMuzzle(id: number, part: string, out: THREE.Vector3): boolean {
     const p = this.entries.get(id)?.parts.get(part);
     if (!p) return false;

@@ -158,6 +158,10 @@
 .boss-part .icon { font-size: 1.25rem; } .boss-part span { color: var(--paper); }
 .boss-part > i { position: absolute; inset: auto 0 0; height: 0.24rem; background: var(--rip); transform-origin: 0 50%; transform: scaleX(var(--v)); }
 .boss-part.broken { color: #6f6599; } .boss-part.broken span { color: #9d92c8; }
+.boss-part.gone span { text-decoration: line-through 0.18em var(--coral); } .boss-part.gone > i { display: none; }
+/* Hanging loose: the colours turn round, and the bar is the time that is left. */
+.boss-part.loose { background: var(--rip); color: var(--ink); animation: hang 0.6s steps(2, jump-none) infinite; } .boss-part.loose span { color: var(--ink); } .boss-part.loose > i { height: 0.3rem; background: var(--ink); } .boss-part.late { animation-duration: 0.3s; }
+@keyframes hang { to { background: #ff9be6; } }
 .boss-hint { align-self: center; padding: 0.4rem 0.7rem 0.45rem; background: var(--rip); color: var(--ink); font: 400 1.05rem/1 'HIJACK Cut'; letter-spacing: 0.03em; }
 .boss-goal { margin-top: 0.5rem; padding: 0.45rem 1.2rem; background: var(--rip); color: var(--ink); font-weight: 800; font-size: 1.2rem; clip-path: var(--cut-a); }
 
@@ -181,7 +185,9 @@
 .marker.edge .marker-arrow { display: block; }
 .marker-word { position: absolute; top: 1.3rem; translate: -50% 0; font: 400 1.1rem/1 'HIJACK Cut'; letter-spacing: 0.03em; white-space: nowrap; color: var(--paper); text-shadow: 0.09em 0.09em 0 var(--ink), 0 0 0.3em var(--ink), 0 0 0.3em var(--ink); }
 .marker.edge .marker-word { top: 2.5rem; }
-.marker.steal { --tone: var(--rip); } .marker.blast { --tone: var(--fire); }
+.marker:is(.steal, .rip) { --tone: var(--rip); } .marker.blast { --tone: var(--fire); }
+/* A loose part: the word goes over the face, because the part is under it. */
+.marker.rip .marker-word { padding: 0.2rem 0.5rem 0.25rem; background: var(--ink); color: #ff9be6; text-shadow: none; } .marker-word .key-slot { margin-right: 0.35rem; vertical-align: middle; } .marker.rip:not(.edge) .marker-word { top: -2.8rem; }
 /* The way on: an arrow down to it, or round the edge towards it. */
 .marker.way { --tone: var(--mint); } .marker.way .marker-face { rotate: 180deg; background: none; outline: none; font-size: 3.4rem; color: var(--tone); animation: beckon 0.7s infinite; } .marker.way .marker-face .icon { stroke: var(--ink); stroke-width: 7; paint-order: stroke; }
 @keyframes beckon { 0%, 100% { translate: 0; } 40% { translate: 0 -0.55rem; } }
@@ -290,6 +296,8 @@
 .shout.long { top: 16%; } .shout.long .shout-big { font-size: 3.2rem; } .in-titan .shout.long { top: 13%; } .in-titan .shout.long .shout-big { font-size: 2.7rem; }
 /* An elite titan has landed: over the place it landed in, never on it. */
 .shout.gold { top: 14%; } .shout.gold .shout-in { gap: 0.35rem; } .shout.gold .shout-big { font-size: 3.2rem; color: var(--gold); } .shout.gold .shout-small { color: var(--gold); } .has-boss .shout.gold { top: 27%; } .in-titan .shout.gold { top: 13%; } .in-titan .shout.gold .shout-big { font-size: 2.7rem; }
+/* A part is off the boss. You are in the air and looking for the next thing, so it stays out of the middle. */
+.shout.rip { top: 27%; } .shout.rip .shout-in { gap: 0.35rem; } .shout.rip .shout-big { font-size: 3rem; padding: 0.2em 0.5em 0.1em; color: var(--rip); background: var(--ink); clip-path: var(--cut-a); text-shadow: none; }
 .shout.corner { top: 5.4rem; left: 1.8rem; right: auto; } .shout.corner .shout-in { justify-items: start; gap: 0.4rem; } .shout.corner .shout-big { font-size: 2.5rem; } .shout.corner .shout-small { font-size: 1.15rem; }
 
 /* What you just did. On foot beside the fight, from the seat over the window: never on the aim point. */

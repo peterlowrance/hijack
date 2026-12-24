@@ -56,7 +56,7 @@ export function startFortress(w: World, a: Actor, guns: WeakPoint[]): void {
   const home = w.arena ? vec(0, a.boss.arrival?.home.y ?? a.pos.y, 0) : copy(a.pos), out_ = sub(a.pos, home);
   const spots = (part: HitVolume['part']): HitVolume[] => Content.bosses.get(a.def).volumes.filter((v) => v.weak && v.part === part);
   const point = (kind: WeakPoint['kind'], at: HitVolume[], share: number): WeakPoint =>
-    ({ kind, part: null, slot: kind === 'leg' ? 'legs' : 'core', at, hp: a.maxHp * share, maxHp: a.maxHp * share, brokenUntil: 0, open: kind === 'leg' });
+    ({ kind, part: null, slot: kind === 'leg' ? 'legs' : 'core', at, hp: a.maxHp * share, maxHp: a.maxHp * share, brokenUntil: 0, code: null, open: kind === 'leg' });
   const cores = spots('core');
   a.boss.weak = [
     ...spots('legs').map((v) => point('leg', [v], COLOSSUS.leg)),

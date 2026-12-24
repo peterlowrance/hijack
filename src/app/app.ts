@@ -1,12 +1,14 @@
 import type { SimEvent } from '../game/core/events';
 import { Content } from '../game/core/registry';
 import { layoutArena } from '../game/arena/layout';
+import { gripOn } from '../game/boss/loose';
 import { Bot } from '../game/bot';
-import { add, pitchOf, sub, yawOf } from '../game/core/vec';
+import { add, pitchOf, sub, vec, yawOf } from '../game/core/vec';
 import type { Actor, ArenaLayout } from '../game/core/types';
 import { Btn } from '../game/input';
 import { createWorld, eyeOf, type World, type WorldView } from '../game/core/world';
 import { Session, type Start } from '../game/run/session';
+import { PILOT } from '../game/player/tuning';
 import { readSave, type Save } from '../game/run/save';
 import { readSettings, type Settings } from '../ui';
 import { aimsAt } from '../ui/hud/leap';
@@ -283,9 +285,11 @@ export class App {
     for (const ev of events) {
       this.events.push(ev);
       if (ev.t === 'shrugged') this.faceBack(ev.titan);
+      if (ev.t === 'tear' && (ev.stage === 'torn' || ev.stage === 'late')) this.faceBack(ev.boss, ev.stage === 'torn' ? 6 : 1);
       if (ev.t === 'fell') this.faceOn(w);
-      if (ev.t === 'mode') this.turnFor(ev.to, w);
+      if (ev.t === 'mode') this.turnFor(ev.to, w, ev.from === 'ripPart' && !events.some((e) => e.t === 'tear' && (e.stage === 'torn' || e.stage === 'late')));
     }
+    this.eyeLoose(w);
     const stop = freezeFor(events, w);
     if (stop) this.clock.freeze(stop);
     this.everyTick?.(w);
@@ -301,9 +305,15 @@ export class App {
   }
 
   /** Being hauled round to face a hatch, or into a seat, turns your head as well. */
-  private turnFor(to: WorldView['player']['mode']['k'], w: World): void {
-    const { mode, pilot } = w.player;
+  private turnFor(to: WorldView['player']['mode']['k'], w: World, letGo: boolean): void {
+    const { mode, pilot } = w.player, { held } = this.view.rig;
+    // Off a loose part by yourself: go on looking where you looked, not where the mouse went meanwhile.
+    if (letGo && held && !this.bot) this.controls.face(held.yaw, held.pitch);
     if (to === 'latched' && mode.k === 'latched') this.controls.turnTo(yawOf(sub(mode.titan.pos, pilot.pos)), 0.05, 0.16);
+    if (to === 'ripPart' && mode.k === 'ripPart' && mode.point) {
+      const { feet } = gripOn(w, { ...mode, point: mode.point }, mode.turn), way = sub(mode.at, add(feet, vec(0, PILOT.eyeTall)));
+      this.controls.turnTo(yawOf(way), pitchOf(way) - 0.2, 0.25);
+    }
     // The camera keeps its eye on the theft and looks this way once it is behind the window. Turning any later would twist the titan round.
     if (to === 'boarding' && mode.k === 'boarding') this.controls.face(mode.titan.titan.torsoYaw);
   }
@@ -432,14 +442,22 @@ export class App {
     this.draw(Math.min(0.25, ticks * STEP));
   }
 
-  /** Turns the player's head towards a place in the world. */
-  /** It twists as it throws you: end up looking at it, not at the sky. Aimed from where you will be in half a second. */
-  private faceBack(titan: number): void {
+  /** The last metres to a loose part go past its side: keep an eye on it. */
+  private eyeLoose(w: World): void {
+    const { mode, pilot } = w.player;
+    if (this.bot || mode.k !== 'hooked' || !mode.loose) return;
+    const to = sub(mode.loose.at, eyeOf(pilot)), far = Math.hypot(to.x, to.z);
+    if (far < 7) this.controls.turnTo(yawOf(to), pitchOf(to) - 0.2, 0.07);
+  }
+
+  /** It twists as it throws you: end up looking at it, not at the sky. Aimed from where you will be in half a second, that much higher up. */
+  private faceBack(titan: number, higher = 0): void {
     const w = this.game.world, t = w.actors.find((a) => a.id === titan), { pilot } = w.player;
     if (!t || this.ask.bot) return;
-    const to = sub(add(t.pos, { x: 0, y: t.height * 0.6, z: 0 }), add(eyeOf(pilot), { x: pilot.vel.x, y: 0, z: pilot.vel.z }, 0.5));
+    const to = sub(add(t.pos, { x: 0, y: t.height * 0.6, z: 0 }), add(eyeOf(pilot), { x: pilot.vel.x, y: higher * 2, z: pilot.vel.z }, 0.5));
     this.controls.face(yawOf(to), pitchOf(to));
   }
+  /** Turns the player's head towards a place in the world. */
   lookAt(x: number, y: number, z: number): void {
     const { body } = this.shown.player.holder, to = sub({ x, y, z }, eyeOf(body));
     this.controls.face(yawOf(to), pitchOf(to));

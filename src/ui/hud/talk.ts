@@ -74,11 +74,12 @@ export function shouts() {
     el,
     /** Something stands across the middle of the view, and it is about an elite titan. */
     big: false, gold: false,
-    shout(title: string, line = '', seconds = line ? 2.4 : 1.5, corner = false, gold = false): void {
+    shout(title: string, line = '', seconds = line ? 2.4 : 1.5, corner = false, gold = false, rip = false): void {
       clearTimeout(timer);
       now.big = !corner; now.gold = gold;
       el.classList.toggle('corner', corner);
       el.classList.toggle('gold', gold);
+      el.classList.toggle('rip', rip);
       // A whole sentence is printed smaller and higher up: the fight goes on behind it.
       el.classList.toggle('long', title.length > LONG);
       big.textContent = title;

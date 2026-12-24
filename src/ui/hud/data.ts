@@ -6,22 +6,24 @@ import { gunName } from '../../game/player/guns';
 import type { SimEvent } from '../../game/core/events';
 import { stat } from '../../game/core/stats';
 import { active, meterOf } from '../../game/core/triggers';
+import { isLoose, looseParts, type LoosePart } from '../../game/boss/loose';
+import { BROKEN_SECONDS, isUp } from '../../game/boss/weak';
 import { CAPS, TICK_RATE, TUNING } from '../../game/core/tuning';
 import type { TitanId } from '../../game/core/vocab';
 import type { Actor, PartSlot } from '../../game/core/types';
 import { arms } from '../../game/core/use';
-import { dist, lerp, set, vec, type Vec } from '../../game/core/vec';
+import { dist, lerp, set, sub, vec, type Vec } from '../../game/core/vec';
 import { eyeOf, type World, type WorldView } from '../../game/core/world';
 import { wadingIn } from '../../game/director/liquid';
 import { harpoonedBy } from '../../game/enemies/cable';
-import { findHook, isBody } from '../../game/player/hook';
+import { findHook, isBody, isPart } from '../../game/player/hook';
 import { dazed, findMelee } from '../../game/player/melee';
 import { canSteal, hatchOf, inReach } from '../../game/player/steal';
 import { timeLeft } from '../../game/player/lock';
 import { PILOT } from '../../game/player/tuning';
 import { codeOf, isElite } from '../../game/titan/spawn';
 import type { IconName } from '../icons';
-import { POWER } from '../look';
+import { POWER, SLOT } from '../look';
 import { GoalReader, type RoomGoal } from './goal';
 import { beside, GLASS, halfWidth, Labels, OPEN, overhead, LOOKS, LOOKS_IN_TITAN, sideOf, pointAt, spanOf, toScreen, UNDER_BOSS, UNDER_ORDER, type Spot, type ViewMatrix } from './marks';
 import { readEntrance, type Entrance } from './entrance';
@@ -32,12 +34,14 @@ import { Teacher, worth, type Lesson, type LessonId, type Moment, type ThreatId 
 export interface Marker extends Spot {
   /** Who it belongs to, so a marker keeps its element while others come and go. */
   id: number;
-  kind: 'attack' | 'steal' | 'blast' | 'find' | 'way';
+  kind: 'attack' | 'steal' | 'rip' | 'blast' | 'find' | 'way';
   icon: IconName;
   /** 0 when the warning starts, 1 when it lands. */
   urgency: number;
   /** Who is attacking, for a titan or a boss you cannot see. Empty when there is no room for it. */
   name: string;
+  /** The grapple reaches it from here: its key goes with the word. */
+  reach: boolean;
 }
 /** What floats over an enemy titan. */
 export interface TitanTag {
@@ -59,7 +63,13 @@ export interface TitanTag {
   /** Seconds until it explodes, or null. */
   doom: number | null;
 }
-export interface PartChip { id: string; name: string; slot: PartSlot; /** 1 = untouched. */ left: number; broken: boolean }
+export interface PartChip {
+  id: string; name: string; slot: PartSlot;
+  /** 'loose': somebody on foot can rip it off now. 'held': they have hold of it. 'down': out for a while, and nothing to be done about it. 'gone': ripped off for good. */
+  state: 'up' | 'loose' | 'held' | 'down' | 'gone';
+  /** How much it still takes, 1 = untouched. While it is loose, the share of that time left. */
+  left: number;
+}
 
 export interface HudData {
   place: 'foot' | 'titan' | 'dead';
@@ -77,6 +87,8 @@ export interface HudData {
   glory: boolean;
   /** A stunned titan is close enough to climb with one press. */
   steal: boolean;
+  /** A loose part of a living boss is: one press grabs it. */
+  grab: boolean;
   chain: number;
   /** The fight is over: nothing left to gain or lose by staying off the ground. */
   won: boolean;
@@ -93,7 +105,7 @@ export interface HudData {
     /** Seconds until it blows, or null, and the share of that time left. */
     doom: number | null; doomLeft: number;
   } | null;
-  boss: { name: string; health: number; /** Health shares where it changes how it fights. */ marks: number[]; parts: PartChip[]; goal: string | null } | null;
+  boss: { name: string; health: number; /** Health shares where it changes how it fights. */ marks: number[]; parts: PartChip[]; /** The glowing ones are what to shoot now. */ shoot: boolean; goal: string | null } | null;
   /** A boss coming in. While it does, `boss` is null. */
   entrance: Entrance | null;
   /** The window's width / height. */
@@ -108,11 +120,11 @@ export interface HudData {
   titans: TitanTag[];
   /** This player has never taken a titan, and there is one to take, or its pod is on the way: say what the game is about. */
   goal: 'here' | 'coming' | null;
-  /** The boss part that E would take right now, by its id. */
+  /** The part of a dead boss that E would take right now, by its id. */
   reach: string | null;
   /** The last boss is coming down. Nothing else is worth a word. */
   fall: boolean;
-  /** The password being typed on an elite's hatch. */
+  /** The arrows being typed on an elite's hatch, or on a loose part of a boss. */
   lock: LockData | null;
   /** What ends this room, while that is a fight. */
   room: RoomGoal | null;
@@ -122,9 +134,11 @@ export interface HudData {
   hurts: { angle: number; fresh: number }[];
   lesson: Lesson | null;
   /** Counters that go up when something happens, so a widget can react once. */
-  beat: { hit: number; weak: number; kill: number; hurt: number; heal: number; steal: number; lost: number };
+  beat: { hit: number; weak: number; kill: number; hurt: number; heal: number; steal: number; lost: number; torn: number };
   /** The chain that just ended. */
   lostChain: number;
+  /** The part that was just ripped off a living boss. */
+  torn: string;
 }
 
 export interface Look {
@@ -164,7 +178,9 @@ const CORNERS = [[0.11, 0.055, 0.11, 0.05], [0.12, 0.89, 0.12, 0.11], [0.89, 0.8
 const FACES = { x: 0.034, y: 0.06 };
 /** Half the width of the prompt, its upper edge, and where a marker below it stands on foot. */
 const PROMPT = { w: 0.33, top: 0.625, under: 0.745 };
-/** Ticks for which something that hit you, stopped your shots or ended your chain is worth a word. */
+/** Where the news of a part ripped off stands: half its width, its upper edge and its lower one. */
+const BANNER = { w: 0.27, top: 0.27, under: 0.47 };
+/** Ticks for which something that hit you, stopped your shots or threw you off is worth a word. */
 const FRESH = 75, LANDED = 150;
 /** On the run up to a boss: ticks without getting a metre closer before the player is shown the way, ticks it then stays, and metres at which a wall, a line or something low is announced. Its name goes first. */
 const LOST = 150, SHOWN = 240, SOON = { wallrun: 45, grapple: 45, under: 24 }, NAMED_FIRST = 90;
@@ -172,6 +188,10 @@ const LOST = 150, SHOWN = 240, SOON = { wallrun: 45, grapple: 45, under: 24 }, N
 const SEEN = 150, SWARM = 13;
 /** An arena that changes: ticks for which the place has to be in view, once it is moving, before the arrow to it goes. */
 const TAKEN_IN = 40;
+/** From a titan: seconds it takes at least to climb out and get to a loose part, and metres you may still have to walk before the grapple reaches it. */
+const GET_OUT = 4, WALK = 8;
+/** A marker over what you are aiming at keeps this far off the crosshair, across and up. */
+const AIM = { x: 0.06, y: 0.11 };
 /** Metres at which the arrow keeps clear of a titan: that has to be fought meanwhile. */
 const CLOSE = 30;
 /** While something big happens, a prompt is only worth it for what hits you if you do nothing this second. */
@@ -196,20 +216,20 @@ const HURTS: Record<string, [foot: ThreatId, titan: ThreatId | null]> = { grunt:
 
 export class HudReader {
   readonly data: HudData = {
-    place: 'foot', health: 0, maxHealth: 1, revives: 0, gun: null, spare: null, spareSlot: 1, dashes: 0, maxDashes: 1, hook: 'ready', glory: false, steal: false,
-    chain: 0, won: false, titan: null, boss: null, entrance: null, aspect: 1, meters: [], markers: [], look: null, leap: null, titans: [], goal: null, reach: null, fall: false, lock: null, room: null, way: null, hurts: [], lesson: null, lostChain: 0,
-    beat: { hit: 0, weak: 0, kill: 0, hurt: 0, heal: 0, steal: 0, lost: 0 },
+    place: 'foot', health: 0, maxHealth: 1, revives: 0, gun: null, spare: null, spareSlot: 1, dashes: 0, maxDashes: 1, hook: 'ready', glory: false, steal: false, grab: false,
+    chain: 0, won: false, titan: null, boss: null, entrance: null, aspect: 1, meters: [], markers: [], look: null, leap: null, titans: [], goal: null, reach: null, fall: false, lock: null, room: null, way: null, hurts: [], lesson: null, lostChain: 0, torn: '',
+    beat: { hit: 0, weak: 0, kill: 0, hurt: 0, heal: 0, steal: 0, lost: 0, torn: 0 },
   };
   private readonly gun: HudData['gun'] = { id: '', name: '', ammo: 0, mag: 0, reload: null, charge: 0 };
   private readonly titan: HudData['titan'] = {
     hull: 0, maxHull: 1, jammed: false, stomp: 1, power: 1, does: '', arms: [],
     code: '', typed: 0, pad: false, locked: false, doom: null, doomLeft: 0,
   };
-  private readonly lock: LockData = { code: '', typed: 0, left: 1, wrong: false, open: false };
+  private readonly lock: LockData = { slot: null, code: '', typed: 0, left: 1, wrong: false, open: false };
   private waits: Record<string, Wait> = {};
   private warnings = new Map<number, { from: number; until: number; radius: number }>();
   private hits: { at: Vec; tick: number }[] = [];
-  private readonly spots: Marker[] = Array.from({ length: MARKERS }, () => ({ id: 0, kind: 'attack', icon: 'warn', urgency: 0, name: '', x: 0, y: 0, edge: false, angle: 0 }));
+  private readonly spots: Marker[] = Array.from({ length: MARKERS }, () => ({ id: 0, kind: 'attack', icon: 'warn', urgency: 0, name: '', reach: false, x: 0, y: 0, edge: false, angle: 0 }));
   private readonly tags: TitanTag[] = Array.from({ length: CAPS.titan * 2 }, () => ({ id: 0, x: 0, y: 0, name: '', elite: false, star: false, faced: false, roof: false, clear: false, hull: 1, stun: 0, kneel: null, doom: null }));
   /** Where the arena changes, until it has been seen, and since when it has been in view. */
   private lookAt: Vec | null = null; private seenAt: number | null = null;
@@ -217,9 +237,9 @@ export class HudReader {
   private been = false;
   private readonly lookSpot: Spot = { x: 0, y: 0, edge: false, angle: 0 };
   private readonly moment: Moment = {
-    place: 'foot', underfoot: null, newPart: null, settled: 0, fighting: false, opening: null, sprint: false, way: null, soon: null, fell: false, over: false, holding: null, shrugged: false, stunnedAbout: false, dazed: false, steal: false, elite: false, late: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
-    soldiers: false, soldiersAhead: false, soldiersUnderfoot: false, wall: false, healthLow: false, ammoLow: false, twoGuns: false, chain: 0, landed: false,
-    hullLow: false, doomed: false, typing: false, powerReady: false, power: '', arms: null, crew: false, boss: false,
+    place: 'foot', underfoot: null, newPart: null, settled: 0, fighting: false, opening: null, sprint: false, way: null, soon: null, fell: false, over: false, holding: null, shrugged: false, stunnedAbout: false, dazed: false, steal: false, elite: false, late: false, loose: null, tossed: false, threats: {}, titan: false, stunned: false, titanAhead: false, titanAbout: false, blocked: false,
+    soldiers: false, soldiersAhead: false, soldiersUnderfoot: false, wall: false, healthLow: false, ammoLow: false, twoGuns: false, chain: 0,
+    hullLow: false, doomed: false, typing: false, powerReady: false, power: '', arms: null, crew: false, boss: false, pink: false,
     parts: false, partInReach: null, doorsOpen: false, gate: false,
   };
   private readonly labels = new Labels();
@@ -235,7 +255,7 @@ export class HudReader {
   private hand = 0; private reloading = false; private powerAt = 0;
   /** The last tick each kind of enemy hurt the player, and its name. */
   private hurtBy = new Map<ThreatId, { tick: number; who: number; name: string }>();
-  private blockedAt = -FRESH; private landedAt = -LANDED; private shruggedAt = -LANDED; private lateAt = -LANDED;
+  private blockedAt = -FRESH; private tornAt = -LANDED; private shruggedAt = -LANDED; private lateAt = -LANDED; private tossedAt = -LANDED;
   /** The titan being looked at, since when it was last in view, and every titan nothing is in the way of. */
   private faced = 0; private facedAt = -STICKY; private inView = new Set<number>();
   /** The crew is talking until this moment, in seconds of real time. */
@@ -282,6 +302,11 @@ export class HudReader {
         this.warnings.delete(ev.target);
       } else if (ev.t === 'shrugged') this.shruggedAt = tick;
       else if (ev.t === 'password') { if (ev.stage === 'late') this.lateAt = tick; else if (ev.stage === 'open') t.learned('lock'); }
+      else if (ev.t === 'tear') {
+        if (ev.stage === 'grab') this.warnings.delete(ev.boss);   // it has other things to do now
+        else if (ev.stage === 'late') this.tossedAt = tick;
+        else if (ev.stage === 'torn') { beat.torn++; this.tornAt = tick; this.data.torn = Content.parts.get(ev.part).name; t.learned('loose'); t.learned('getout'); }
+      }
       else if (ev.t === 'dazed') this.warnings.delete(ev.who);   // whatever they were about to do is off
       else if (ev.t === 'heal') { if (ev.source === 'glory') t.learned('glory'); if (ev.by === me || ev.by === body) beat.heal++; }
       else if (ev.t === 'pickup') beat.heal++;
@@ -292,7 +317,7 @@ export class HudReader {
       else if (ev.t === 'warn') { if (this.loud(view, ev.who)) this.warnings.set(ev.who, { from: tick, until: tick + ev.seconds * TICK_RATE, radius: ev.radius }); }
       else if (ev.t === 'stolen') { beat.steal++; t.learned('rip'); if (ev.chain > 1) t.learned('stayup'); }
       // Once the fight is won it is no loss, and the game itself has just asked for it.
-      else if (ev.t === 'chainLost') { if (view.fight?.stage === 'clear') continue; beat.lost++; this.data.lostChain = ev.count; this.landedAt = tick; }
+      else if (ev.t === 'chainLost') { if (view.fight?.stage === 'clear') continue; beat.lost++; this.data.lostChain = ev.count; }
       else if (ev.t === 'kneel') { if (body === me) t.learned('soften'); }
       else if (ev.t === 'blocked') { if (!ev.deflected && view.actors.some((a) => a.id === ev.who && a.team !== player.pilot.team)) this.blockedAt = tick; }
       else if (ev.t === 'code') { if (ev.result === 'done') { t.learned('code'); t.learned('type'); } }
@@ -358,7 +383,7 @@ export class HudReader {
     d.meters.length = meters;
 
     if (tick - this.looked >= LOOK_EVERY || tick < this.looked) { this.looked = tick; this.lookAround(w, look, d); }
-    d.hook = p.mode.k === 'hooked' ? 'pull' : p.hookReadyAt > tick ? 'rest' : this.moment.titanAhead ? 'reach' : 'ready';
+    d.hook = p.mode.k === 'hooked' ? 'pull' : p.hookReadyAt > tick ? 'rest' : this.moment.titanAhead || this.moment.loose === 'hook' ? 'reach' : 'ready';
     this.readBoss(w, d);
     this.readFall(w, d);
     d.entrance = w.sprint ? null : readEntrance(w, look); d.aspect = look.aspect;
@@ -415,7 +440,7 @@ export class HudReader {
     this.launchedAt = -Infinity; this.leapTo = null;
     this.data.boss = null; this.data.fall = false; this.lookAt = this.seenAt = null; this.been = false;
     this.hurtBy.clear(); this.inView.clear();
-    this.blockedAt = -FRESH; this.landedAt = -LANDED; this.shruggedAt = this.lateAt = -LANDED; this.faced = 0; this.facedAt = -STICKY; this.crewUntil = 0;
+    this.blockedAt = -FRESH; this.tornAt = -LANDED; this.shruggedAt = this.lateAt = this.tossedAt = -LANDED; this.faced = 0; this.facedAt = -STICKY; this.crewUntil = 0;
     this.next = { n: 0, dist: Infinity, at: view.tick + NAMED_FIRST, until: 0, fellAt: -1, fell: false };
     this.teacher.enter();
   }
@@ -445,8 +470,9 @@ export class HudReader {
   }
 
   private readLock(w: World, ahead: number): LockData | null {
-    const { mode } = w.player, on = mode.k === 'latched' ? mode.lock : null, l = this.lock;
+    const { mode } = w.player, on = mode.k === 'latched' || mode.k === 'ripPart' ? mode.lock : null, l = this.lock;
     if (!on) return null;
+    l.slot = mode.k === 'ripPart' ? mode.point.slot : null;
     l.code = on.code; l.typed = on.typed; l.left = timeLeft(on, w.tick, ahead); l.wrong = w.tick < on.lockedUntil; l.open = on.openAt !== null;
     return l;
   }
@@ -456,15 +482,18 @@ export class HudReader {
     const boss = w.sprint ? null : w.actors.find((a) => a.boss && a.alive);
     if (!boss || boss.boss.arrival) { d.boss = null; return; }
     const def = Content.bosses.get(boss.def), rig = boss.boss;
-    const b = (d.boss ??= { name: def.name, health: 1, marks: def.phases.map((p) => p.below).filter((x) => x < 1), parts: [], goal: null });
+    const b = (d.boss ??= { name: def.name, health: 1, marks: def.phases.map((p) => p.below).filter((x) => x < 1), parts: [], shoot: false, goal: null }), { mode } = w.player;
     b.health = Math.max(0, boss.hp / boss.maxHp);
     b.parts.length = rig.parts.length;
     rig.parts.forEach((part, i) => {
-      const chip = (b.parts[i] ??= { id: '', name: '', slot: part.slot, left: 1, broken: false }), weak = rig.weak.find((x) => x.part === part.id);
+      const chip = (b.parts[i] ??= { id: '', name: '', slot: part.slot, state: 'up', left: 1 }), weak = rig.weak.find((x) => x.part === part.id);
       chip.id = part.id; chip.name = part.up.def.name; chip.slot = part.slot;
-      chip.left = weak ? Math.max(0, weak.hp / weak.maxHp) : 1;
-      chip.broken = !!weak && weak.brokenUntil > w.tick;
+      const held = mode.k === 'ripPart' && mode.point === weak ? mode.lock : null, broken = !!weak && weak.brokenUntil > w.tick;
+      chip.state = !broken ? 'up' : held ? 'held' : isLoose(w, boss, weak) ? 'loose' : weak.brokenUntil === Infinity ? 'gone' : 'down';
+      // Its time stands still under your hands: then it is the time for the arrows that runs.
+      chip.left = held ? timeLeft(held, w.tick) : chip.state === 'loose' ? Math.min(1, (weak.brokenUntil - w.tick) / (BROKEN_SECONDS * TICK_RATE)) : broken ? 0 : weak ? Math.max(0, weak.hp / weak.maxHp) : 1;
     });
+    b.shoot = b.parts.some((p) => p.state === 'up') && !b.parts.some((p) => p.state === 'loose' || p.state === 'held');
     const still = (kind: 'leg' | 'battery'): number => rig.weak.filter((x) => x.kind === kind && x.brokenUntil <= w.tick).length;
     const legs = still('leg'), batteries = still('battery'), stage = rig.fortress?.stage;
     b.goal = !rig.fortress ? null
@@ -481,7 +510,7 @@ export class HudReader {
       : mode.k === 'latched' ? 'latched' : mode.k === 'ripPart' ? 'wreck' : !onFoot ? 'titan' : pilot.grounded ? 'foot' : 'air';
     const flat = Math.cos(look.pitch), fx = -Math.sin(look.yaw) * flat, fy = Math.sin(look.pitch), fz = -Math.cos(look.yaw) * flat;
     const eye = eyeOf(body), free = onFoot && (m.place === 'foot' || m.place === 'air');
-    m.fighting = m.stunned = m.titan = m.titanAbout = m.stunnedAbout = m.dazed = m.boss = m.soldiers = m.soldiersAhead = m.soldiersUnderfoot = false;
+    m.fighting = m.stunned = m.titan = m.titanAbout = m.stunnedAbout = m.dazed = m.boss = m.pink = m.soldiers = m.soldiersAhead = m.soldiersUnderfoot = false;
     this.inView.clear();
     let facing: Actor | null = null, nearest = Infinity;
     for (const a of w.actors) {
@@ -489,7 +518,7 @@ export class HudReader {
       if (!a.alive || a.seat || a.team === 'player') continue;
       m.fighting = true;
       // The Colossus has something else to be shot first, and says so itself.
-      if (a.boss) m.boss = a.boss.parts.length > 0 && !a.boss.fortress;
+      if (a.boss) { m.boss = a.boss.parts.length > 0 && !a.boss.fortress; m.pink = m.boss && a.boss.weak.some((p) => p.kind === 'part' && isUp(p)); }
       if (a.size === 'infantry') {
         m.soldiers = true;
         const dx = a.pos.x - body.pos.x, dy = a.pos.y - body.pos.y, dz = a.pos.z - body.pos.z, l = Math.hypot(dx, dy, dz) || 1;
@@ -517,19 +546,23 @@ export class HudReader {
     if (free && (prey || facing)) { m.stunned = canSteal(w, prey ?? facing); m.titan = !m.stunned; m.elite = m.stunned && isElite(prey ?? facing); }
     const fist = free || (mode.k === 'hooked' && !p.glory) ? findMelee(w) : null;
     d.glory = !!fist && dazed(w, fist);
-    const hold = free && m.stunnedAbout ? inReach(w) : null;
+    const loose = looseParts(w), hold = free && (m.stunnedAbout || loose.length) ? inReach(w) : null;
     d.steal = m.steal = !!hold && 'titan' in hold && canSteal(w, hold.titan);
     if (d.steal && 'titan' in hold) m.elite = isElite(hold.titan);
+    d.grab = !!hold && 'loose' in hold;
+    m.loose = this.howFar(w, loose, eye, onFoot, !!caught && isPart(caught), d.grab);
+    if (m.loose) m.pink = false;
 
     m.settled = (tick - this.settledAt) / TICK_RATE;
     m.opening = w.fight?.opening?.step ?? null;
-    m.holding = mode.k === 'latched' || mode.k === 'ripPart' ? mode.rip / Math.max(1, mode.need)
+    m.holding = mode.k === 'latched' || (mode.k === 'ripPart' && !mode.lock) ? mode.rip / Math.max(1, mode.need)
       : mode.k === 'climbout' ? Math.min(1, (tick - mode.since) / (PILOT.climbOut * TICK_RATE)) : null;
     this.findWay(w, m);
     m.shrugged = tick - this.shruggedAt < LANDED;
     m.late = tick - this.lateAt < LANDED;
+    m.tossed = tick - this.tossedAt < LANDED;
     m.blocked = tick - this.blockedAt < FRESH;
-    m.chain = holder.chain; m.landed = tick - this.landedAt < LANDED;
+    m.chain = holder.chain;
     // A face about to go is not worth pointing at, unless that is what is being read.
     m.crew = this.crewUntil - tick > (d.lesson?.id === 'crew' ? 0 : SEEN);
     m.underfoot = onFoot ? this.ground(w) : null;
@@ -542,13 +575,24 @@ export class HudReader {
     m.hullLow = !!t && t.hull < t.maxHull * 0.35;
     m.doomed = !!t && t.doom !== null; m.typing = !!t?.pad; m.powerReady = !!t && t.power >= 1; m.power = t?.does ?? '';
     m.arms = t?.arms.length ? t.arms[0].name : null;
-    this.lookForDanger(w, m.threats = {});
+    m.threats = {};
+    // On the way to a loose part nothing may tell you to dash: that would let go of it.
+    if (!(mode.k === 'hooked' && mode.loose)) this.lookForDanger(w, m.threats);
     const wreck = w.actors.find((a) => a.boss?.wreck?.length)?.boss.wreck;
     // The very one that E takes, or is taking.
     const part = wreck && free ? inReach(w) : null;
-    d.reach = mode.k === 'ripPart' ? mode.part : part && 'part' in part ? part.part : null;
+    d.reach = mode.k === 'ripPart' && !mode.lock ? mode.part : part && 'part' in part ? part.part : null;
     m.parts = !!wreck; m.partInReach = d.reach && Content.upgrades.get(d.reach).name;
     m.doorsOpen = look.doorsOpen; m.gate = look.gate;
+  }
+
+  /** What it takes to get hold of the nearest loose part from here. */
+  private howFar(w: World, loose: readonly LoosePart[], eye: Vec, onFoot: boolean, caught: boolean, beside: boolean): Moment['loose'] {
+    if (!loose.length) return null;
+    if (beside) return 'grab';
+    if (caught) return 'hook';
+    const range = PILOT.hookRange * stat(w.player.holder, 'grapple.range') + (onFoot ? 0 : WALK);
+    return loose.some((l) => dist(eye, l.at) < range && (onFoot || l.point.brokenUntil - w.tick > GET_OUT * TICK_RATE)) ? 'near' : 'far';
   }
 
   /** What an arena that has changed does to whoever stands there. */
@@ -629,20 +673,17 @@ export class HudReader {
     if (d.place === 'foot') { for (const [x, y, w, h] of CORNERS) this.labels.take(x, y, w, h); if (d.chain) this.labels.take(0.89, 0.17, 0.11, 0.17); }
     if (d.lesson && (d.place !== 'titan' || d.lesson.danger || d.lesson.rip)) this.labels.take(0.5, 0.67, 0.28, 0.045);
     if (d.place === 'foot') { if (d.boss) this.labels.take(0.5, 0.1, 0.27, d.boss.goal ? 0.165 : 0.09); else if (d.goal) this.labels.take(0.5, 0.07, 0.2, 0.06); }
+    const banner = !!d.boss && tick - this.tornAt < LANDED && d.place === 'foot';
+    if (banner) this.labels.take(0.5, (BANNER.top + BANNER.under) / 2, BANNER.w, (BANNER.under - BANNER.top) / 2 - 0.02);
     this.pointOut(w, look, d);
     if (d.fall) { d.markers = d.titans = NONE; d.hurts.length = 0; return; }
     this.tagTitans(w, look, d);
     let n = 0;
-    const add = (a: Actor, kind: Marker['kind'], icon: IconName, urgency: number): void => {
-      if (n >= MARKERS || a === body) return;
-      const s = this.spots[n++], at = lerp(a.prev, a.pos, look.alpha);
-      at.y += a.size === 'infantry' ? a.height + 0.5 : a.height * 0.75;
-      s.id = a.id; s.kind = kind; s.icon = icon; s.urgency = urgency;
-      toScreen(look.view, at, look.aspect, s, room);
-      // Over his head: he is what has to be shot, and far off the marker is bigger than he is.
-      if (!s.edge && a.size === 'infantry') s.y = Math.max(room.top, s.y - RAISED);
+    /** Off everything else that has to be read. `id`: whose name it may stand on, or 0. */
+    const clear = (s: Marker, id: number): void => {
       // Clear of the big arrow, if that is on the same side.
       if (d.look && Math.abs(s.x - d.look.x) < 0.11 && Math.abs(s.y - d.look.y) < 0.15) s.y = d.look.y + 0.16;
+      if (banner && Math.abs(s.x - 0.5) < BANNER.w && s.y > BANNER.top && s.y < BANNER.under + 0.03) s.y = BANNER.under + 0.03;
       // The bonus stands in that corner.
       if (d.chain && d.place === 'foot' && s.x > 0.76) s.y = Math.max(s.y, 0.41);
       // Room for the word under it, which hangs lower when there is an arrow round the face.
@@ -652,11 +693,36 @@ export class HudReader {
       // Under its name, however far away it is, and off that of any other. Over it if the prompt leaves no room.
       for (const t of d.titans) {
         const high = t.faced ? 0.12 : t.doom === null ? 0.035 : 0.07;
-        if (t.roof || t.star || Math.abs(t.x - s.x) > (t.faced ? 0.15 : 0.075) || s.y - 0.04 > t.y || (s.y + word < t.y - high && (t.id !== a.id || s.edge))) continue;
+        if (t.roof || t.star || Math.abs(t.x - s.x) > (t.faced ? 0.15 : 0.075) || s.y - 0.04 > t.y || (s.y + word < t.y - high && (t.id !== id || s.edge))) continue;
         s.y = under && t.y + 0.05 > over ? t.y - high - word : t.y + 0.05;
       }
       // Two in one place stand side by side.
       for (let i = 0; i < n - 1; i++) { const o = this.spots[i]; if (Math.abs(o.x - s.x) < FACES.x && Math.abs(o.y - s.y) < FACES.y) s.x = o.x + (o.x > 0.5 ? -FACES.x : FACES.x); }
+    };
+    // First, so that a warning on the boss's chest is what steps aside. Of two knees the nearer one, and none once your hands are on it, or about to be.
+    const { mode } = w.player, busy = mode.k === 'ripPart' || (mode.k === 'hooked' && !!mode.loose);
+    const loose = d.boss && !busy && d.place !== 'dead' ? looseParts(w) : NONE;
+    const far = (l: LoosePart): number => dist(l.at, from) + l.spot * 0.01;
+    for (const l of loose) {
+      if (loose.some((o) => o.point === l.point && far(o) < far(l))) continue;
+      const s = this.spots[n++], move = sub(lerp(l.boss.prev, l.boss.pos, look.alpha), l.boss.pos);
+      s.id = l.boss.id; s.kind = 'rip'; s.icon = SLOT[l.slot].icon; s.urgency = 1 - Math.min(1, (l.point.brokenUntil - tick) / (BROKEN_SECONDS * TICK_RATE));
+      // Over it, not on it: it is what has to be seen and aimed at.
+      toScreen(look.view, vec(l.at.x + move.x, l.at.y + move.y + l.point.at[l.spot].r, l.at.z + move.z), look.aspect, s, room);
+      if (!s.edge) { s.y = Math.max(room.top, s.y - RAISED); if (Math.abs(s.x - 0.5) < AIM.x && Math.abs(s.y - 0.5) < AIM.y) s.y = 0.5 - AIM.y; }
+      clear(s, 0);
+      s.name = 'Rip it off'; s.reach = d.place === 'foot' && !s.edge && d.hook !== 'rest' && dist(from, l.at) < PILOT.hookRange * stat(w.player.holder, 'grapple.range');
+      this.labels.take(s.x, s.y + (s.edge ? 0.07 : -0.045), halfWidth(s.name) + (s.reach ? 0.012 : 0), 0.018);
+    }
+    const add = (a: Actor, kind: Marker['kind'], icon: IconName, urgency: number): void => {
+      if (n >= MARKERS || a === body) return;
+      const s = this.spots[n++], at = lerp(a.prev, a.pos, look.alpha);
+      at.y += a.size === 'infantry' ? a.height + 0.5 : a.height * 0.75;
+      s.id = a.id; s.kind = kind; s.icon = icon; s.urgency = urgency; s.reach = false;
+      toScreen(look.view, at, look.aspect, s, room);
+      // Over his head: he is what has to be shot, and far off the marker is bigger than he is.
+      if (!s.edge && a.size === 'infantry') s.y = Math.max(room.top, s.y - RAISED);
+      clear(s, a.id);
       // Its word is always there, so names keep off it.
       if (kind === 'steal') this.labels.take(s.x, s.y + (s.edge ? 0.07 : 0.045), 0.022, 0.018);
       const name = (s.edge && kind !== 'steal') || kind === 'find' ? (kind === 'blast' ? 'Exploding' : nameOf(a)) : '';
@@ -677,7 +743,7 @@ export class HudReader {
     const { sprint } = w, lead = (at: Vec, name: string): void => {
       if (n >= MARKERS || d.place !== 'foot') return;
       const s = this.spots[n++];
-      s.id = 0; s.kind = 'way'; s.icon = 'arrow'; s.urgency = 0;
+      s.id = 0; s.kind = 'way'; s.icon = 'arrow'; s.urgency = 0; s.reach = false;
       toScreen(look.view, vec(at.x, at.y + 1.5, at.z), look.aspect, s, room);
       // Over the place and pointing down at it, so that the crosshair stays free.
       if (!s.edge) s.y -= 0.085;

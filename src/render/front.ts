@@ -7,15 +7,18 @@ import type { Actor, Holder } from '../game/core/types';
 import { TITANS, type Element } from '../game/core/vocab';
 import type { WorldView } from '../game/core/world';
 import { harpoonedBy } from '../game/enemies/cable';
+import type { PlayerMode } from '../game/player/state';
 import { PILOT } from '../game/player/tuning';
 import { codeOf } from '../game/titan';
 import { BLAZE, FirstPerson, GUN_IDS, inTurn, wornOn, type CockpitId, type CockpitInput, type GunId, type HandsInput } from './firstperson';
 import { ELEMENT_COLORS } from './ink';
+import type { PartAt } from './camera';
 import { PartModel } from './models';
 import type { Theft } from './theft';
 import { between, clamp01, inside, playerBody, shotReach, type Body, type Frame } from './part';
 
 const TICKS = 60;
+type Tear = Extract<PlayerMode, { k: 'ripPart' }>;
 /** Upward speeds, m/s, at which the launch of an eject turns into floating, and floating into falling. */
 const FLOATS = 9, FALLS = -7;
 
@@ -24,6 +27,8 @@ const LOUD: Partial<Record<string, number>> = { artillery: 1.5, bomber: 1.4, bul
 /** Ticks the furnace's nozzles roar when it lays its wall, the railgun takes to brace, and the shield stays up. */
 export const ROAR = 16;
 const BRACE = 42, GUARD = 0.75;
+/** Tearing at a loose part: how far an arm reaches in metres, ticks one haul takes and how far it goes, ticks a hand is off it after a wrong key, and ticks both arms fly up once it is off. */
+const REACHES = 0.95, HAUL = 10, HAULS = 0.14, SLIP = 14, FLUNG = 22;
 /** The colour of a flash at the muzzle. Lightning has its own. */
 const SPARK: number = 0xff8a3a;
 
@@ -41,8 +46,12 @@ export class FrontView {
   private readonly show = { hands: { hands: this.hands }, cockpit: { cockpit: this.cockpit } };
   private bolted = '';
   private arms: PartModel[] = [];
-  /** The boss part in both hands while it is being torn off. */
+  /** The boss part in both hands while it is being torn off a wreck. */
   private torn: PartModel | null = null;
+  /** Thrown clear after tearing a part off a boss: in the air as after an eject, but there is no cockpit left behind. */
+  private flung = false;
+  /** See `CameraRig.partAt`. */
+  partAt: PartAt = () => false;
   /** What is on the gun and on the titans' arms now: two elements and the level of the first. And the element that has the flash. */
   private readonly wearing = { gun: { a: null as Element | null, b: null as Element | null, level: 0 }, titan: { a: null as Element | null, b: null as Element | null, level: 0 } };
   private flashes: Element | null = null;
@@ -71,7 +80,11 @@ export class FrontView {
         if (ev.target === me.id && seated && !ev.dot) cockpit.knock(Math.min(1.4, 0.2 + ev.amount / 90), ev.amount % 2 > 1 ? 1 : -1);
         break;
       case 'stomp': if (ev.who === me.id) { cockpit.drop(5.5 * this.heft); this.tip(-14 * this.foot); } break;
-      case 'mode': if (ev.to === 'latched') hands.land(1); break;
+      case 'mode': if (ev.to === 'latched') hands.land(1); if (ev.to !== 'foot') this.flung = false; break;
+      case 'tear':
+        if (ev.stage === 'grab') hands.land(1);
+        this.flung = ev.stage === 'torn';
+        break;
       case 'move':
         if (ev.who === me.id && ev.what === 'dash' && seated) this.lean(me);
         if (ev.who === me.id && ev.what === 'land') { if (seated) cockpit.drop(1.4); else hands.land(clamp01(Math.abs(ev.speed) / 20)); } break;
@@ -153,7 +166,7 @@ export class FrontView {
     i.gun = mode.k !== 'dead' && gun && (GUN_IDS as readonly string[]).includes(gun.id) ? (gun.id as GunId) : null;
     const wall = player.wall?.normal, ahead = -pilot.vel.x * Math.sin(look.yaw) - pilot.vel.z * Math.cos(look.yaw);
     i.move = wall ? (wall.x * Math.cos(look.yaw) - wall.z * Math.sin(look.yaw) > 0 ? 'wallLeft' : 'wallRight')
-      : player.sliding > 0 ? 'slide' : flying(w) ? (pilot.vel.y > FLOATS ? 'launch' : pilot.vel.y > FALLS ? 'apex' : 'dive')
+      : player.sliding > 0 ? 'slide' : flying(w) && !this.flung ? (pilot.vel.y > FLOATS ? 'launch' : pilot.vel.y > FALLS ? 'apex' : 'dive')
       : !pilot.grounded && pilot.airTicks > 4 ? 'air' : ahead > 7 ? 'sprint' : 'stand';
     // The gun stays up for a while after a shot, however fast you run.
     if (i.move === 'sprint' && gun && (gun.charge > 0 || gun.readyAt > w.tick - 60 || gun.reloadUntil)) i.move = 'stand';
@@ -164,11 +177,11 @@ export class FrontView {
     }
     i.charge = gun?.charge ?? 0;
     const { act } = pilot, swing = act.id === 'punch' || act.id === 'glory' ? (now - act.at) / act.ticks : 1;
-    const fling = act.id === 'tossed' && mode.k === 'foot' ? (now - act.at) / act.ticks : 1;
+    const fling = (act.id === 'tossed' || act.id === 'torn') && mode.k === 'foot' ? (now - act.at) / (act.id === 'torn' ? FLUNG : act.ticks) : 1;
     i.toss = fling < 1 ? clamp01(fling) : null;
     i.punch = swing < 1 ? { at: clamp01(swing), move: act.id === 'glory' ? player.glory?.move ?? 'punch' : 'jab' } : null;
-    i.rip = mode.k === 'ripPart' ? clamp01(mode.rip / Math.max(1, mode.need)) : null;
-    i.grips = null;
+    i.rip = mode.k === 'ripPart' && !mode.point ? clamp01(mode.rip / Math.max(1, mode.need)) : null;
+    i.grips = mode.k === 'ripPart' && mode.point ? this.clutch(f, mode as Tear) : null;
     if (this.theft?.active) {
       const { holds, hands, collar } = this.theft;
       i.grips = { R: holds.R ? f.camera.worldToLocal(this.grips.R.copy(hands.R)) : null, L: holds.L ? f.camera.worldToLocal(this.grips.L.copy(hands.L)) : null, collar };
@@ -176,14 +189,37 @@ export class FrontView {
     if (mode.k === 'hooked') {
       i.grapple = clamp01((now - mode.since) / PILOT.hookTravel);
       const to = mode.to;
-      if ('alive' in to) { between(to as Body, alpha, this.hook); this.hook.y += (to as Body).eye * 0.9; } else this.hook.set(to.x, to.y, to.z);
+      if ('alive' in to) { between(to as Body, alpha, this.hook); this.hook.y += (to as Body).eye * 0.9; }
+      // A loose part is carried along by its boss, between two ticks as well.
+      else if (mode.loose) this.carried(mode.loose.boss as Body, to, alpha);
+      else this.hook.set(to.x, to.y, to.z);
       i.hook = f.camera.worldToLocal(this.hook);
     } else { i.grapple = null; i.hook = null; }
   }
 
+  /** Points `hook` at a place that moves with a boss. */
+  private carried(boss: Body, at: { x: number; y: number; z: number }, alpha: number): void {
+    const { x, y, z } = boss.pos, { hook } = this;
+    between(boss, alpha, hook);
+    hook.x += at.x - x; hook.y += at.y - y; hook.z += at.z - z;
+  }
+
+  /** Both hands on a loose part of a living boss, on the side of it that faces you. They go where it goes. */
+  private clutch(f: Frame, m: Tear): HandsInput['grips'] {
+    const { w, alpha, camera } = f, { grips, hook } = this, { lock } = m, boss = m.boss as Body, now = w.tick + alpha, { r } = m.point.at[m.spot];
+    if (!this.partAt(boss.id, m.part, m.spot, hook)) this.carried(boss, m.at, alpha);
+    camera.worldToLocal(hook);
+    const far = hook.length() || 1, since = (now - lock.hitAt) / HAUL, haul = since < 1 ? Math.sin(Math.PI * Math.sqrt(clamp01(since))) * HAULS : 0;
+    hook.multiplyScalar(Math.max(0.7, Math.min(REACHES, far - r * 0.8) - haul) / far);
+    hook.y += 0.08;
+    const apart = Math.min(0.38, r * 0.38);
+    grips.R.set(hook.x + apart, hook.y, hook.z); grips.L.set(hook.x - apart, hook.y, hook.z);
+    return { R: now - lock.missedAt < SLIP ? null : grips.R, L: grips.L, collar: false };
+  }
+
   /** Tearing a part off a wreck: the hands hold that very part. */
   private tear(w: WorldView, dt: number): void {
-    const { mode } = w.player, part = mode.k === 'ripPart' ? mode.part : null;
+    const { mode } = w.player, part = mode.k === 'ripPart' && !mode.point ? mode.part : null;
     if (part !== (this.torn?.id ?? null)) {
       this.torn?.dispose();
       this.torn = part && new PartModel(part, 'loose', 'hero').inHands();

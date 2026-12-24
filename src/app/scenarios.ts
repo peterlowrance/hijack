@@ -1,5 +1,7 @@
 // Ready-made situations, opened with ?scenario=<name>. They use the same doors
 // into the game as a player does, plus the simulation's own spawn functions.
+import { looseParts } from '../game/boss/loose';
+import { teleport } from '../game/collision/capsule';
 import { destroy } from '../game/core/damage';
 import { applyStatus } from '../game/core/status';
 import { takeTitan } from '../game/core/holder';
@@ -7,19 +9,20 @@ import { Content } from '../game/core/registry';
 import { own } from '../game/core/triggers';
 import { CAPS } from '../game/core/tuning';
 import type { Actor } from '../game/core/types';
-import { add, forward, scale, vec, yawOf, type Vec } from '../game/core/vec';
+import { add, forward, scale, sub, vec, yawOf, type Vec } from '../game/core/vec';
 import { Verbs } from '../game/core/verbs';
 import { BOTS, type BotKind } from '../game/bot';
 import { BIOMES, BOSSES, ELEMENTS, type BiomeId, type BossId, type EnemyId, type TitanId } from '../game/core/vocab';
 import { hasRoom, spawn, type World } from '../game/core/world';
 import { changeNow } from '../game/director';
 import { specialsOf } from '../game/director/arrivals';
+import { standing } from '../game/director/places';
 import { setMode } from '../game/player/mode';
 import { PER_BIOME } from '../game/run/rooms';
 import type { Session, Start } from '../game/run/session';
 import type { RunState } from '../game/run/state';
 
-export const SCENARIOS = ['title', 'first', 'leap', 'arena', 'titan', 'cockpit', 'sprint', 'boss', 'clear', 'stress'] as const;
+export const SCENARIOS = ['title', 'first', 'leap', 'arena', 'titan', 'cockpit', 'sprint', 'boss', 'loose', 'clear', 'stress'] as const;
 export type ScenarioId = (typeof SCENARIOS)[number];
 export const isScenario = (id: string | null): id is ScenarioId => (SCENARIOS as readonly string[]).includes(id);
 
@@ -27,7 +30,8 @@ export const isScenario = (id: string | null): id is ScenarioId => (SCENARIOS as
  * What the address asks for. `clear` wins every fight by itself a moment after it starts,
  * to get at what comes after: cards, doors, a boss's wreck (room=3) or the end of a run (room=15).
  *   scenario  one of SCENARIOS. `first` is the start of a player's very first run. `leap`: in a titan with
- *             another in front of you; eject, and the picture stops to explain the jump
+ *             another in front of you; eject, and the picture stops to explain the jump. `loose`: on foot in
+ *             front of a boss with a part hanging loose, and the next one breaks as soon as none is. You cannot die
  *   seed      number
  *   arena     arena id, e.g. shipyard.drydock
  *   room      0 to 15. 3, 7, 11 and 15 are the bosses
@@ -36,7 +40,7 @@ export const isScenario = (id: string | null): id is ScenarioId => (SCENARIOS as
  *   sprint    sprint id, for scenario=sprint. Leave out for the first there is
  *   titan     titan id, for titan and cockpit
  *   elite     1: that titan is an elite, with a password on its hatch: ?scenario=titan&titan=furnace&elite=1
- *   boss      boss id, optionally with its parts: icebreaker:icebreaker.harpoon,icebreaker.encore
+ *   boss      boss id, optionally with its parts: icebreaker:icebreaker.harpoon,icebreaker.encore. They break in this order
  *   gun       up to two weapon ids, with commas
  *   give      upgrades and levels: gun.shock:3,steal.fire
  *   bot       novice, average, expert, foot, titan or idle plays by itself, run after run
@@ -65,7 +69,7 @@ export const isShow = (ask: Ask): boolean => ask.scenario !== null || ask.bot !=
 /** How a run has to begin for this situation. Ids that do not exist throw an error that says so. */
 export function startOf(ask: Ask, seed: number): Start {
   const from: Partial<RunState> = {}, order = ask.order ?? [...BIOMES], roomIn = (b: BiomeId, n: number): number => order.indexOf(b) * PER_BIOME + n;
-  if (ask.order || ask.arena || ask.scenario === 'sprint' || ask.scenario === 'boss') from.order = order;
+  if (ask.order || ask.arena || ask.scenario === 'sprint' || ask.scenario === 'boss' || ask.scenario === 'loose') from.order = order;
   if (ask.room !== null) from.room = Math.max(0, Math.min(15, ask.room));
   if (ask.arena) {
     const def = Content.arenas.get(ask.arena);
@@ -77,7 +81,7 @@ export function startOf(ask: Ask, seed: number): Start {
     from.sprint = def.id;
     from.room = roomIn(def.biome, PER_BIOME - 1);
   }
-  if (ask.scenario === 'boss') {
+  if (ask.scenario === 'boss' || ask.scenario === 'loose') {
     const [id, parts] = (ask.boss ?? 'icebreaker').split(':'), at = Math.max(0, BOSSES.indexOf(id as BossId));
     from.room = roomIn(BIOMES[at], PER_BIOME - 1);
     if (parts) from.reward = { kind: 'part', boss: BOSSES[at], parts: parts.split(',').map((p) => Content.parts.get(p).id) };
@@ -104,9 +108,35 @@ export function stage(ask: Ask, game: Session): ((w: World) => void) | null {
     const t = titanAt(w, ask.titan, pilot.pos, pilot.yaw), next = titanAt(w, 'bulwark', ahead(w, 24), pilot.yaw + Math.PI);
     if (t) { takeTitan(w, t); setMode(w, { k: 'titan', titan: t, code: null }); }
     if (next) next.kneelUntil = Infinity;
-  } else if (ask.scenario === 'stress') return stress(w);
+  } else if (ask.scenario === 'loose') return loosen(w);
+  else if (ask.scenario === 'stress') return stress(w);
   else if (ask.scenario === 'clear') return (now) => { if (now.tick > 60 && game.phase === 'fight') win(now); };
   return ask.change === 'now' ? (now) => { if (now.tick === SOON) changeNow(now); } : null;
+}
+
+/** Past its entrance, face to face with it, and always something hanging off it until it has nothing left to lose. */
+function loosen(w: World): ((w: World) => void) | null {
+  const { pilot } = w.player, boss = w.actors.find((a) => a.boss);
+  if (!boss) return null;
+  const { home } = boss.boss.arrival, way = yawOf(sub(pilot.pos, home));
+  boss.boss.arrival = null;
+  teleport(boss, home);
+  boss.safeUntil = 0;
+  // Towards where the player came in, or the nearest way round from there with a floor and a clear view.
+  for (let n = 0; n < 24; n++) {
+    const at = add(home, forward(way + Math.ceil(n / 2) * (n % 2 ? 0.26 : -0.26)), 18), spot = standing(w.solids, at, 0.5, 2, 3);
+    if (!spot || !w.solids.clear(add(spot, vec(0, 1.6)), add(home, vec(0, 7)))) continue;
+    teleport(pilot, spot);
+    break;
+  }
+  pilot.yaw = pilot.intent.yaw = yawOf(sub(home, pilot.pos));
+  boss.yaw = boss.intent.yaw = yawOf(sub(pilot.pos, home));
+  return (now) => {
+    pilot.hp = pilot.maxHp;
+    if (!boss.alive || !boss.boss.awake || looseParts(now).length) return;
+    const { weak, parts } = boss.boss, next = parts.map((p) => weak.find((x) => x.part === p.id)).find((x) => x && !x.brokenUntil);
+    if (next) next.hp = 0;
+  };
 }
 
 /** Everyone falls over, and nobody else is coming. */

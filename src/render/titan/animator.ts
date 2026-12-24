@@ -21,7 +21,7 @@ export type TitanEvent =
   | { type: 'pilotGone'; position: THREE.Vector3; strength: number };
 
 /** Damped spring, stepped semi-implicitly. */
-class Spring {
+export class Spring {
   x = 0;
   v = 0;
   constructor(private readonly hz: number, private readonly damping: number) {}
@@ -148,6 +148,12 @@ export class TitanAnimator {
   kneeling = false;
   /** Somebody hangs on its hatch: null, or how desperate it is to be rid of them, 0..1. It shudders, then swings, then stands up and claws at them, then coils to throw. */
   struggle: number | null = null;
+  /**
+   * They hang somewhere else than on the hatch, so its arms leave them alone and never cross their view: on one shoulder it
+   * keeps that arm down behind it, on its chest or knees it throws both up, and over a knee it rears back, or its belly would
+   * hang between them and the part. 'top' reaches ahead, away from its back. It does not coil: that would drive the part into them.
+   */
+  heldAt: 'L' | 'R' | 'core' | 'legs' | 'top' | null = null;
   /** 1 fights with its whole body, less only moves less. */
   vigour = 1;
   /** Ground height at a world position. */
@@ -734,11 +740,11 @@ export class TitanAnimator {
     this.fight = lerp(this.fight, on ? might : 0, damp(on ? 14 : 5, dt));
     this.up = lerp(this.up, on ? ramp(hard, 0.52, 0.72) * (0.35 + 0.65 * might) * 0.8 : 0, damp(on ? 9 : 5, dt));
     h.yaw = h.pitch = h.roll = h.x = h.drop = 0;
-    h.claw = lerp(h.claw, on ? ramp(hard, 0.5, 0.64) * (0.4 + 0.6 * might) : 0, damp(8, dt));
+    h.claw = lerp(h.claw, on && !this.heldAt ? ramp(hard, 0.5, 0.64) * (0.4 + 0.6 * might) : 0, damp(8, dt));
     if (this.fight > 0.002) {
       // Faster and wider the less time is left. A slow swing carries the weight, a quick one the anger.
       this.wrestle += dt * (4.4 + 4.2 * hard);
-      const f = this.fight, beat = this.wrestle, swing = ramp(hard, 0.12, 0.42) * f, coil = ramp(hard, 0.9, 1) * f, tremble = (0.35 + 0.65 * ramp(hard, 0, 0.3)) * f;
+      const f = this.fight, beat = this.wrestle, swing = ramp(hard, 0.12, 0.42) * f, coil = this.heldAt ? 0 : ramp(hard, 0.9, 1) * f, tremble = (0.35 + 0.65 * ramp(hard, 0, 0.3)) * f;
       h.yaw = Math.sin(beat) * 0.5 * swing;
       h.roll = Math.sin(beat - 0.5) * 0.24 * swing + Math.sin(this.time * 57) * 0.022 * tremble;
       h.pitch = Math.sin(beat * 2 + 0.6) * 0.1 * swing + Math.sin(this.time * 71) * 0.02 * tremble;
@@ -747,6 +753,7 @@ export class TitanAnimator {
       h.yaw = lerp(h.yaw, -0.6, coil);
       h.pitch = lerp(h.pitch, 0.34, coil);
       h.drop = 0.4 * coil;
+      if (this.heldAt === 'legs') { h.pitch -= 0.42 * f; h.drop -= 0.12 * f; }
     }
     if (this.buckTime >= 0) {
       const t = (this.buckTime += dt), v = this.vigour, whip = ramp(t, 0, 0.17), back = 1 - ramp(t, 0.42, 1.05);
@@ -754,7 +761,7 @@ export class TitanAnimator {
       h.pitch += lerp(0.34, -0.5, whip) * back * v;
       h.roll += lerp(0, -0.24, whip) * back * v;
       h.drop += lerp(0.4, -0.12, whip) * back * v;
-      h.claw = Math.max(h.claw, back);
+      if (!this.heldAt) h.claw = Math.max(h.claw, back);
       this.up = Math.max(this.up, 0.8 * back);
       if (t > 1.05) this.buckTime = -1;
     }
@@ -853,7 +860,7 @@ export class TitanAnimator {
     const twist = n && lifted && !quad ? Math.sign(sx) * 0.045 * Math.min(1, speed) : 0;
     const side = this.working?.s ?? 1;
     const actYaw = act.yaw * act.w * (this.current === 'sweep' || this.current === 'shake' ? 1 : side);
-    chest.rotation.set(cPitch + this.aimPitch * 0.7 + breathe + heave.pitch, this.aimYaw + twist + actYaw + heave.yaw * 0.75 - this.guard * 0.4, cRoll + heave.roll, 'YXZ');
+    chest.rotation.set(cPitch + this.aimPitch * (this.heldAt ? 0.7 * (1 - Math.min(1, this.fight)) : 0.7) + breathe + heave.pitch, this.aimYaw + twist + actYaw + heave.yaw * 0.75 - this.guard * 0.4, cRoll + heave.roll, 'YXZ');
 
     if (this.collapseTime >= 0) this.poseCollapse(dt);
   }
@@ -1034,6 +1041,15 @@ export class TitanAnimator {
         aimLimb(v0.set(s * 0.6, -0.1 - flail, 0.6).normalize(), 0, shinQ);
         q0.slerp(thighQ, act.w);
         q1.slerp(shinQ, act.w);
+      }
+      if (this.heldAt && this.fight > 0.001) {
+        const wave = Math.sin(this.wrestle * 2 + s * 1.3) * 0.3, near = (this.heldAt === 'L' && s > 0) || (this.heldAt === 'R' && s < 0);
+        const [ux, uy, uz, fx, fy, fz] = near ? [0.3, -0.85, -0.6, 0.15, -0.8, -0.5] : this.heldAt === 'top' ? [0.55, 0.1, 0.9, 0.1, 0.5, 0.8] : [0.85, 0.55, -0.3, 0.45, 0.95, -0.1];
+        aimLimb(v0.set(s * ux, uy + wave * (near ? 0.2 : 0.7), uz).normalize(), 0, thighQ);
+        aimLimb(v0.set(s * fx + wave * (near ? 0.2 : 1), fy, fz).normalize(), 0, shinQ);
+        const much = Math.min(1, this.fight * 1.6);
+        q0.slerp(thighQ, much);
+        q1.slerp(shinQ, much);
       }
       if (claw > 0.001) {
         // One arm reaches for the hatch while the other draws back. Once it throws, both fly out.

@@ -27,7 +27,7 @@
  *  3. The outline has to say what the part does. Moving pieces get a node and a `move`.
  *
  * SHOW THEM: `prepareModels` while loading, then
- *   on a boss      createBoss(id, partIds); a part's `state` is 'dead' while it is knocked out
+ *   on a boss      createBoss(id, partIds); a part's `state` is 'gone' once it is torn off; `hang` while it is loose
  *   on a titan     bolt(titan, partIds)
  *   on the wreck   new PartModel(id, 'loose'), with `root` placed there at a scale of 1.3
  *   being torn off new PartModel(id, 'loose', 'hero').inHands(), in place of the hatch

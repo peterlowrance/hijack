@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readAsk, SCENARIOS, stage, startOf } from '../../src/app/scenarios';
+import { looseParts } from '../../src/game/boss/loose';
+import { tearOff } from '../../src/game/boss/weak';
 import { CAPS } from '../../src/game/core/tuning';
 import type { Kind } from '../../src/game/core/types';
 import { NO_INPUT } from '../../src/game/input';
@@ -11,8 +13,9 @@ function open(query: string, ticks = 0) {
   game.begin(startOf(ask, ask.seed ?? 1));
   const every = stage(ask, game);
   const input = { ...NO_INPUT, yaw: game.world.player.pilot.yaw };
-  for (let i = 0; i < ticks; i++) { game.step(input); every?.(game.world); }
-  return { game, w: game.world, count: (kind: Kind) => game.world.actors.filter((a) => a.alive && a.kind === kind).length };
+  const go = (n: number): void => { for (let i = 0; i < n; i++) { game.step(input); every?.(game.world); } };
+  go(ticks);
+  return { go, game, w: game.world, count: (kind: Kind) => game.world.actors.filter((a) => a.alive && a.kind === kind).length };
 }
 
 describe('scenarios', () => {
@@ -44,6 +47,20 @@ describe('scenarios', () => {
     const { w } = open('?scenario=cockpit&titan=minigun', 5);
     expect(w.player.mode.k).toBe('titan');
     expect(w.player.pilot.seat.def).toBe('minigun');
+  });
+
+  it('loose: in front of a boss with its first part hanging loose, and the next one once that is off', () => {
+    for (const boss of ['icebreaker', 'distiller', 'stormcaller:stormcaller.skyfall,icebreaker.harpoon,icebreaker.encore']) {
+      const { w, game, go } = open(`?scenario=loose&boss=${boss}`, 3), body = w.actors.find((a) => a.boss), { parts, weak } = body.boss;
+      expect(game.phase).toBe('fight');
+      expect(new Set(looseParts(w).map((l) => l.part)), boss).toEqual(new Set([parts[0].id]));
+      const apart = Math.hypot(body.pos.x - w.player.pilot.pos.x, body.pos.z - w.player.pilot.pos.z);
+      expect(apart, boss).toBeGreaterThan(14);
+      expect(apart, boss).toBeLessThan(22);
+      tearOff(body, weak.find((p) => p.part === parts[0].id));
+      go(3);
+      expect(looseParts(w)[0].part, boss).toBe(parts[1].id);
+    }
   });
 
   it('fills every cap in the stress scene, and keeps it full', () => {

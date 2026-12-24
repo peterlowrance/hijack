@@ -80,6 +80,12 @@ describe('call-outs', () => {
   });
 });
 
+it('stops the picture for a beat when a part comes off a living boss, and not for every arrow', () => {
+  const { w } = scene(), tear = (stage: 'key' | 'torn'): SimEvent => ({ t: 'tear', boss: 9, part: 'icebreaker.harpoon', slot: 'arm', stage, typed: 4, key: 'W', at: vec() });
+  expect(freezeFor([tear('torn')], w)).toBeGreaterThan(0.1);
+  expect(freezeFor([tear('key')], w)).toBe(0);
+});
+
 describe('where the dead fly', () => {
   it('throws whoever is stomped up past the pilot\'s eyes, out in front, and never through the aim point', () => {
     const { w } = scene(), t = drive(w), out = { from: new THREE.Vector3(), vel: new THREE.Vector3(), spin: 0 };
@@ -103,7 +109,7 @@ describe('where the dead fly', () => {
 describe('how it sounds', () => {
   it('climbs with every kill in a streak, stamps louder for bigger words, and crunches under a stomp', () => {
     const played: ({ id: string } & PlayOptions)[] = [], ctx = { currentTime: 0 };
-    const engine = { ctx, play: (id: string, o: PlayOptions = {}) => { played.push({ id, ...o }); return true; }, duck: () => {} };
+    const engine = { ctx, play: (id: string, o: PlayOptions = {}) => { played.push({ id, ...o }); return true; }, duck: () => {}, codeKey: () => { played.push({ id: 'key' }); } };
     const cues = new AudioCues(engine as unknown as AudioEngine, { isPlayer: (id) => id === 1, defOf: () => 'grunt', posOf: () => undefined });
     const kill = (at: number, more = {}) => { ctx.currentTime = at; played.length = 0; cues.event({ t: 'died', target: 9, by: 1, kind: 'trooper', at: vec(), ...more }); return played.find((p) => p.id === 'kill').pitch; };
     const pitches = [kill(0), kill(0.5), kill(1)];
@@ -113,6 +119,14 @@ describe('how it sounds', () => {
     expect(played.some((p) => p.id === 'crunch')).toBe(false);
     kill(20, { action: 'stomp', source: 'stomp' });
     expect(played.some((p) => p.id === 'crunch')).toBe(true);
+    played.length = 0;
+    for (const typed of [1, 2]) cues.event({ t: 'tear', stage: 'key', key: 'A', typed });
+    // The metal gives a little more at every arrow of a loose part.
+    const strain = played.filter((p) => p.id === 'groan').map((p) => p.pitch);
+    expect(strain[1]).toBeGreaterThan(strain[0]);
+    played.length = 0;
+    cues.event({ t: 'tear', stage: 'torn', key: 'A', typed: 4 });
+    expect(played.map((p) => p.id)).toEqual(expect.arrayContaining(['key', 'part_rip', 'big_explosion']));
     played.length = 0;
     cues.cheer(1, 1); cues.cheer(4, 10);
     expect(played.map((p) => p.id)).toEqual(['callout', 'callout']);

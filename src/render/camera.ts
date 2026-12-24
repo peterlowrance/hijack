@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SimEvent } from '../game/core/events';
 import type { Finisher } from '../game/core/vocab';
 import type { WorldView } from '../game/core/world';
-import type { Climb } from '../game/player/state';
+import type { Climb, PlayerMode } from '../game/player/state';
 import { timeLeft } from '../game/player/lock';
 import { PILOT } from '../game/player/tuning';
 import { Spring } from './firstperson/rig';
@@ -29,8 +29,17 @@ const TELEPORT = 14;
 
 /** Metres under the middle of the hatch at which the eye looks while a password is typed. */
 const LOW = 0.3;
+/** Metres you hang further from a loose part of a boss than your body does, to see what you hold; how far under it you look, as a share of how far away it is; how far the mouse still turns the head there, in radians; and the most the eye goes along as the part is thrown about, in metres. */
+const ROOMY = 0.45, UNDER = 0.22, GLANCE = { yaw: 0.45, pitch: 0.3 }, ALONG = 2.4;
+/** The eye stays this far from a wall. Seconds after the grab before the mouse counts, while you are hauled round to face the part, and how fast the head turns back to it, per second. */
+const SKIN = 0.3, HAULED = 0.35, BACK = 1.5;
+/** Nothing nearer to the eye than this is drawn, in metres. Between you and a loose part the boss's own arms and plates would be in the way: there it goes up to this far short of the part, and on the last metres of the flight to it up to `PASSING`. */
+const NEAR = 0.08, SHORT = 0.5, PASSING = { from: 10, near: 1.2 };
 
 const feet = new THREE.Vector3();
+type Tear = Extract<PlayerMode, { k: 'ripPart' }>;
+/** Of a legs part, `spot` says which knee. */
+export type PartAt = (boss: number, part: string, spot: number, out: THREE.Vector3) => boolean;
 
 /**
  * The only code that moves the camera. The place comes from the simulation, the
@@ -38,7 +47,7 @@ const feet = new THREE.Vector3();
  * change where a shot goes.
  */
 export class CameraRig {
-  readonly camera = new THREE.PerspectiveCamera(74, 16 / 9, 0.08, 420);
+  readonly camera = new THREE.PerspectiveCamera(74, 16 / 9, NEAR, 420);
   /** Settings. `fov` is horizontal degrees on a 16:9 screen; `shake` 0 to 1 also covers sway and tilt. */
   fov = 106;
   shake = 1;
@@ -49,6 +58,9 @@ export class CameraRig {
 
   /** Where to stand to rob a titan and what to look at, both from its feet. The view fills it in; false if there is nothing to see. */
   stand: (titan: number, deep: number, from: THREE.Vector3, to: THREE.Vector3) => boolean = () => false;
+
+  /** The middle of a boss part as it is drawn right now, in the world. The view fills it in; false if it is not drawn. */
+  partAt: PartAt = () => false;
 
   private readonly target = new THREE.Vector3();
   private readonly sight = new THREE.Vector3();
@@ -62,6 +74,19 @@ export class CameraRig {
   private readonly hang = new THREE.Vector3();
   private hanging = false;
   private lower = 0;
+  /** How far a loose part has been thrown from where the simulation has it, as far as the eye goes along. */
+  private readonly along = new THREE.Vector3();
+  private readonly way = new THREE.Vector3();
+  /** Seconds since you got hold of it, where the mouse pointed in the last frame, and how far that has turned the head away from it. */
+  private clung = 0;
+  /** Nothing is drawn nearer than this. */
+  private clear = NEAR;
+  private readonly was = { yaw: 0, pitch: 0 };
+  private readonly glance = { yaw: 0, pitch: 0 };
+  /** Hauling at it: metres the eye goes back from it. */
+  private readonly haul = new Spring(13, 0.45);
+  /** Where the head points while you hang on a loose part, null otherwise: the mouse only turns it a little there. */
+  held: LiveLook | null = null;
   /** How far that titan leans to the side, set by the view. */
   tilt = 0;
   /** Where the mouse pointed before the climb in: by then it points out of the window already. */
@@ -93,7 +118,7 @@ export class CameraRig {
     this.fresh = true;
     this.trauma = this.fall = this.glideLeft = this.fixed = 0;
     this.ledge.cut();
-    for (const s of [this.dip, this.pitchKick, this.yawKick, this.roll, this.wide]) s.x = s.v = 0;
+    for (const s of [this.dip, this.pitchKick, this.yawKick, this.roll, this.wide, this.haul]) s.x = s.v = 0;
   }
 
   /** 0..1. A heavy hit is about 0.5; it falls away within a second. */
@@ -189,6 +214,15 @@ export class CameraRig {
         else if (ev.stage === 'open') { this.pitchKick.v += 2; this.wide.v += 90; this.addTrauma(0.5); }
         else if (ev.stage === 'late') { this.yawKick.v += 4; this.wide.v += 120; }
         break;
+      // Both hands on a part of a living boss: every right key hauls it out a bit further, a wrong one slips.
+      case 'tear':
+        if (ev.stage === 'grab') { this.haul.x = this.haul.v = 0; this.dip.v -= 8; this.roll.v += 0.7; this.addTrauma(0.4); }
+        else if (ev.stage === 'key') { this.haul.v += 5 + ev.typed; this.pitchKick.v += 1.5 + ev.typed * 0.4; this.roll.v += (ev.typed % 2 ? 1 : -1) * 0.5; this.addTrauma(0.3 + ev.typed * 0.05); }
+        else if (ev.stage === 'wrong') { this.haul.v -= 2.5; this.dip.v -= 5; this.yawKick.v += 1.4; }
+        else if (ev.stage === 'late') { this.pitchKick.v += 3.5; this.yawKick.v -= 2; this.roll.v += 2.5; this.wide.v += 150; this.addTrauma(0.8); }
+        // It gives, and you fly. The horizon has to be level at once.
+        else { this.roll.x = this.roll.v = 0; this.pitchKick.v += 2.6; this.wide.v += 230; this.addTrauma(1); }
+        break;
       case 'partRipped': this.pitchKick.v += 2.8; this.addTrauma(0.7); break;
       case 'eject':
         this.pitchKick.v -= 3.4;
@@ -229,6 +263,29 @@ export class CameraRig {
     target.copy(sight).add(hang);
   }
 
+  /** Level with a loose part and an arm's length away, wherever the boss throws it. Never in a wall. */
+  private cling(m: Tear, w: WorldView, alpha: number, dt: number): void {
+    const { along, sight, target, scrap } = this, boss = m.boss as Body;
+    between(boss, alpha, sight);
+    sight.x += m.at.x - boss.pos.x; sight.y += m.at.y - boss.pos.y; sight.z += m.at.z - boss.pos.z;
+    if (this.partAt(boss.id, m.part, m.spot, scrap)) scrap.sub(sight).clampLength(0, ALONG); else scrap.set(0, 0, 0);
+    along.lerp(scrap, 1 - Math.exp(-(2 + 12 * this.shake) * dt));
+    const back = this.haul.step(0, dt) * this.shake, out = scrap.subVectors(target, sight), far = out.length() || 1;
+    out.multiplyScalar((ROOMY + back) / far).add(along);
+    sight.add(along);
+    // Up to a wall, and then along it.
+    for (let turns = 0; turns < 2 && out.lengthSq() > 1e-4; turns++) {
+      const go = out.length(), wall = w.solids.ray(target, this.way.copy(out).divideScalar(go), go + SKIN);
+      const free = wall ? Math.max(0, wall.dist - SKIN) : go;
+      target.addScaledVector(this.way, free);
+      if (!wall) break;
+      out.addScaledVector(this.way, -free).addScaledVector(wall.normal as THREE.Vector3, -(out.x * wall.normal.x + out.y * wall.normal.y + out.z * wall.normal.z));
+    }
+    this.clear = Math.max(NEAR, target.distanceTo(sight) - m.point.at[m.spot].r - SHORT);
+    // The part stands above the arrows, not behind them.
+    sight.y -= UNDER * far;
+  }
+
   /** The view goes with the blow. */
   private finish(move: Finisher | undefined): void {
     this.addTrauma(0.45);
@@ -256,6 +313,7 @@ export class CameraRig {
     const robbed = !within && !climbs && (mode.k === 'latched' || mode.k === 'boarding') ? (mode.titan as Body) : null;
     // In front of the hatch as it is drawn, on its knees or not, and then in through it.
     const watching = robbed !== null && this.stand(robbed.id, 0.35 * smooth(clamp01((age - LEAN_IN) / (PILOT.seatAt - LEAN_IN))), this.target, this.sight);
+    const torn = mode.k === 'ripPart' && mode.point ? (mode as Tear) : null;
     const fought = watching && mode.k === 'latched' && !!mode.lock;
     if (fought) this.trail(dt); else this.hanging = false;
     if (watching) {
@@ -275,6 +333,7 @@ export class CameraRig {
         this.target.y = this.ledge.at(this.target.y, pilot as Body, dt);
       }
       this.target.y += this.eye;
+      if (torn) this.cling(torn, w, alpha, dt); else this.along.set(0, 0, 0);
       if (climbs && this.stand(held.id, 0, this.scrap, this.sight)) {
         between(held, alpha, feet);
         this.sight.add(feet);
@@ -282,6 +341,8 @@ export class CameraRig {
         this.target.add(feet);
       }
     }
+
+    if (!torn) this.clear = mode.k === 'hooked' && mode.loose && this.target.distanceTo(mode.to as THREE.Vector3) < PASSING.from ? PASSING.near : NEAR;
 
     // The simulation changes over at once; the eye takes a moment to follow.
     const doing = climbs ? 'climb' : mode.k === 'boarding' && within ? 'titan' : mode.k;
@@ -301,14 +362,24 @@ export class CameraRig {
       pos.addScaledVector(this.glide, left);
     }
     this.last.copy(pos);
-    this.fixed = within ? 0 : ease(this.fixed, climbs || watching && (mode.k !== 'latched' || mode.rip > 0 || !!mode.lock || player.buckUntil > 0) ? 1 : 0, 18, dt);
+    this.fixed = within ? 0 : ease(this.fixed, climbs || torn || watching && (mode.k !== 'latched' || mode.rip > 0 || !!mode.lock || player.buckUntil > 0) ? 1 : 0, 18, dt);
     if (mode.k !== 'boarding' || within) { this.before.yaw = look.yaw; this.before.pitch = look.pitch; }
     let { yaw, pitch } = this.before;
-    if (this.fixed > 0.001 && (watching || climbs)) {
+    if (this.fixed > 0.001 && torn) {
+      // The mouse only turns the head a little: the hands are busy.
+      const { x, y, z } = this.sight.sub(pos), { glance, was } = this, { clamp } = THREE.MathUtils, back = Math.exp(-BACK * dt), counts = (this.clung += dt) > HAULED ? 1 : 0;
+      glance.yaw = clamp(glance.yaw * back + wrap(look.yaw - was.yaw) * counts, -GLANCE.yaw, GLANCE.yaw);
+      glance.pitch = clamp(glance.pitch * back + (look.pitch - was.pitch) * counts, -GLANCE.pitch, GLANCE.pitch);
+      yaw += wrap(Math.atan2(-x, -z) + glance.yaw - yaw) * this.fixed;
+      pitch += (Math.atan2(y, Math.hypot(x, z)) + glance.pitch - pitch) * this.fixed;
+    } else if (this.fixed > 0.001 && (watching || climbs)) {
       const { x, y, z } = this.sight.sub(pos);
       yaw += wrap(Math.atan2(-x, -z) - yaw) * this.fixed;
       pitch += (Math.atan2(y, Math.hypot(x, z)) - pitch) * this.fixed;
     }
+    this.held = torn && { yaw, pitch };
+    if (!torn) this.clung = this.glance.yaw = this.glance.pitch = 0;
+    this.was.yaw = look.yaw; this.was.pitch = look.pitch;
     // A glory kill turns you to face whoever it is, and gives your aim back afterwards.
     const { glory } = player;
     if (glory) between(glory.target as Body, alpha, this.prey);
@@ -325,7 +396,7 @@ export class CameraRig {
 
     // Hands straining at a hatch, or an ult building up, shake for as long as they last.
     const pull = mode.k === 'latched' || mode.k === 'ripPart' ? clamp01(mode.rip / Math.max(1, mode.need)) : 0;
-    const lock = mode.k === 'latched' && mode.lock && mode.lock.openAt === null ? 0.12 + 0.3 * (1 - timeLeft(mode.lock, w.tick, alpha)) ** 2 : 0;
+    const typing = mode.k === 'latched' || mode.k === 'ripPart' ? mode.lock : null, lock = typing && typing.openAt === null ? 0.12 + 0.3 * (1 - timeLeft(typing, w.tick, alpha)) ** 2 : 0;
     const strain = Math.max(pull * 0.45, lock, mode.k === 'ult' ? clamp01((w.tick - mode.since) / 40) * 0.7 : 0, w.tick < player.buckUntil ? 0.35 + 0.6 * clamp01(1 - (player.buckUntil - w.tick) / PILOT.buckTicks) : 0);
     const shaking = Math.max(this.trauma, strain, this.rumble) ** 2 * this.shake;
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
@@ -362,8 +433,8 @@ export class CameraRig {
     const extra = this.wide.step(fast * 12 - (w.timeScale < 0.7 ? 9 : 0) - (mode.k === 'ult' ? 8 : 0), dt) * (0.4 + 0.6 * this.shake);
     const wide = THREE.MathUtils.clamp(this.fov + extra, 60, 140);
     const fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(wide / 2)) / (16 / 9)));
-    if (Math.abs(fov - this.camera.fov) > 0.01) {
-      this.camera.fov = fov;
+    if (Math.abs(fov - this.camera.fov) > 0.01 || this.clear !== this.camera.near) {
+      this.camera.fov = fov; this.camera.near = this.clear;
       this.camera.updateProjectionMatrix();
     }
     this.camera.updateMatrixWorld();

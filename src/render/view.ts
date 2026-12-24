@@ -89,6 +89,7 @@ export class View {
     this.frame = { w: null, alpha: 0, dt: 0, gameDt: 0, time: 0, camera: this.rig.camera };
     this.rig.stand = (id, deep, from, to) => this.titans.stand(id, deep, from, to);
     this.front.theft = this.titans.theft;
+    this.rig.partAt = this.front.partAt = (boss, part, spot, out) => this.titans.partAt(boss, part, spot, out);
     shots.onSalvo = this.front.salvo;
     this.bosses.quake = (at, amount, reach) => this.rig.shakeFrom(at, amount, reach);
     this.sprint.quake = this.bosses.quake;
@@ -138,8 +139,12 @@ export class View {
     camera.position.set(0, 3, 30);
     camera.updateMatrixWorld();
     this.rehearse();
-    const shown = new Map<THREE.Object3D, boolean>();
-    this.scene.traverse((o) => { if (!o.visible) { shown.set(o, false); o.visible = true; } });
+    const shown = new Map<THREE.Object3D, boolean>(), empty: THREE.InstancedMesh[] = [];
+    this.scene.traverse((o) => {
+      if (!o.visible) { shown.set(o, false); o.visible = true; }
+      // A crowd of nobody is not drawn at all, and the driver would stop the game to get ready for the first soldier.
+      if (o instanceof THREE.InstancedMesh && !o.count) { empty.push(o); o.count = 1; }
+    });
     // Crowds, effects and warnings have shaders of their own. The bound target is part of a shader's identity.
     const stage = new THREE.WebGLRenderTarget(4, 4, { count: 2 });
     this.renderer.setRenderTarget(stage);
@@ -150,6 +155,7 @@ export class View {
     await this.ink.warmUp(this.scene, camera, this.front.first.front, (p) => progress(0.5 + p * 0.5));
     stage.dispose();
     shown.forEach((_, o) => (o.visible = false));
+    for (const o of empty) o.count = 0;
     this.scene.remove(parade, ...airs);
     for (const a of airs) { a.geometry.dispose(); this.warm.push(a.material as THREE.Material); }
     parade.traverse((o) => (o as THREE.SkinnedMesh).skeleton?.dispose());

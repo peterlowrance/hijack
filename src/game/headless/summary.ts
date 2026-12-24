@@ -35,7 +35,7 @@ export function summary(all: readonly Report[]): string {
       lines.push(`   still alive after: ${BIOMES.map((_, i) => `place ${i + 1} ${percent(reached[(i + 1) * 4])}`).join(', ')}`);
       lines.push(`   fight seconds by room: ${Array.from({ length: ROOMS }, (_, n) => { const s = fights.filter((f) => f.room === n).map((f) => f.fight); return s.length ? Math.round(mean(s)) : '-'; }).join(' ')}`);
     }
-    lines.push(...sprints(rs));
+    lines.push(...sprints(rs), ...bosses(rs));
     if (rs[0].job.kind === 'sprint') continue;
     lines.push(`   per run: ${mean(rs.map((r) => r.stolen)).toFixed(1)} titans, ${mean(rs.map((r) => r.ults)).toFixed(1)} ults, ${mean(rs.map((r) => r.kills)).toFixed(0)} kills, best chain ${mean(rs.map((r) => r.chain)).toFixed(1)}, ${percent(mean(rs.map((r) => r.seated)))} of the time in a titan`);
     lines.push(`   damage by: ${shares(rs.map((r) => r.dealt), 12)}`);
@@ -67,6 +67,15 @@ function sprints(rs: readonly Report[]): string[] {
   return [...by].map(([id, all]) => {
     const done = all.filter((s) => s.done), secs = done.map((s) => s.seconds), falls = all.map((s) => s.falls);
     return `   ${id}: ${done.length} of ${all.length} got through in ${mean(secs).toFixed(1)} s (${at(secs, 0.05).toFixed(1)} to ${at(secs, 0.95).toFixed(1)}), ${mean(falls).toFixed(2)} falls (most ${Math.max(...falls)}), ${mean(done.map((s) => s.hp)).toFixed(0)} health left`;
+  });
+}
+
+/** How long each boss takes to beat, and what became of its parts. */
+function bosses(rs: readonly Report[]): string[] {
+  const all = rs.flatMap((r) => r.rows).filter((f) => f.boss), ids = Content.bosses.all.map((b) => b.id);
+  return ids.filter((id) => all.some((f) => f.boss.id === id)).map((id) => {
+    const met = all.filter((f) => f.boss.id === id), secs = met.filter((f) => f.boss.dead).map((f) => f.fight), each = (k: 'broken' | 'torn' | 'failed'): string => mean(met.map((f) => f.boss[k])).toFixed(2);
+    return `   ${name(id)}: beaten ${secs.length} of ${met.length}, half of them within ${at(secs, 0.5).toFixed(0)} s (${at(secs, 0.05).toFixed(0)} to ${at(secs, 0.95).toFixed(0)}); parts a fight: ${each('broken')} broken, ${each('torn')} torn off, ${each('failed')} tries failed`;
   });
 }
 

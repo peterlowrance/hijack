@@ -93,8 +93,8 @@ export interface Start {
   from?: Partial<RunState>;
 }
 
-/** You go through a door by walking into it: this far to each side of its middle, and from this far in front. A titan breaks through a gate from further off. */
-const DOOR = { side: 2, front: 1.1, up: 3 }, GATE_REACH = 5;
+/** You go through a door by walking into it: this far to each side of its middle, and from this far in front. A titan breaks through a gate from further off. A boss may have died right on it: then from on top of its wreck. */
+const DOOR = { side: 2, front: 1.1, up: 3, upWreck: 9 }, GATE_REACH = 5;
 /** A boss's health, by how many places came before: whichever one you meet first has the least. Set so that it outlasts the build that meets it: a little over a minute for a bot, longer for a person. The Colossus has its hull on top. */
 const BOSS_HEALTH = [15700, 21400, 25900, 14500] as const;
 /** The Stormcaller is in the air and hard to reach for much of its fight, so it has less to get through and lasts as long as the others. */
@@ -371,10 +371,11 @@ export class Session {
 
   /** The door the player is walking through right now, or -1. A titan only fits through a gate. */
   private get inDoor(): number {
-    const { arena, player } = this.world, body = player.holder.body, onFoot = body.kind === 'pilot';
+    const { arena, player, actors } = this.world, body = player.holder.body, onFoot = body.kind === 'pilot';
     if (!onFoot && !this.gate) return -1;
+    const up = actors.some((a) => a.boss?.wreck) ? DOOR.upWreck : DOOR.up;
     return arena.doors.findIndex(({ at, yaw }, i) => {
-      if (i >= this.doors.length || Math.abs(at.y - body.pos.y) > DOOR.up) return false;
+      if (i >= this.doors.length || Math.abs(at.y - body.pos.y) > up) return false;
       const x = body.pos.x - at.x, z = body.pos.z - at.z, s = Math.sin(yaw), c = Math.cos(yaw);
       return onFoot ? Math.abs(x * c - z * s) < DOOR.side && Math.abs(x * s + z * c) < DOOR.front : Math.hypot(x, z) < GATE_REACH;
     });

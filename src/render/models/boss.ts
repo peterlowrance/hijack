@@ -10,7 +10,7 @@ export function prepareModels(): void {
 
 export interface BossModel {
   titan: Titan;
-  /** By part id. Set `state` to 'dead' while one is knocked out. */
+  /** By part id. Call `hang` while one is loose, and set `state` to 'live' or 'gone' afterwards. */
   parts: ReadonlyMap<string, PartModel>;
   /** Once a frame, after moving `titan.root`. */
   update(dt: number): void;

@@ -106,6 +106,16 @@ describe('a run', () => {
     expect(next.run.upgrades).toEqual([]);
   }, 120_000);
 
+  it('a boss that died right on the gate does not shut you in: from on top of its wreck counts', () => {
+    const g = open({ from: { room: 3 } });
+    beat(g); rip(g);
+    for (let i = 0; i < 600 && g.phase !== 'doors'; i++) { if (g.phase === 'cards') g.choose(0); step(g, 1); }
+    expect(g.phase).toBe('doors');
+    step(g, 1);
+    const { at } = g.world.arena.doors[0], { room } = g.run;
+    for (let i = 0; i < 5 && g.run.room === room; i++) { Object.assign(g.world.player.pilot.pos, { x: at.x, y: at.y + 5, z: at.z }); step(g, 1); }
+    expect(g.run.room).toBe(room + 1);
+  });
   it('a card works at once and is still there in the next room', () => {
     const g = open();
     beat(g);

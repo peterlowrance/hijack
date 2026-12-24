@@ -64,7 +64,7 @@ function mount(def: BossDef, parts: Actor['boss']['parts'], hp: number): WeakPoi
     const places = def.volumes.filter((v) => v.weak && v.part === slot), mine = parts.filter((p) => p.slot === slot);
     mine.forEach((p, i) => {
       const at: HitVolume[] = slot === 'legs' ? places.filter((_, n) => n % mine.length === i) : places.slice(i, i + 1);
-      if (at.length) points.push({ kind: 'part', part: p.id, slot, at, hp: hp * SHARE[slot], maxHp: hp * SHARE[slot], brokenUntil: 0, open: true });
+      if (at.length) points.push({ kind: 'part', part: p.id, slot, at, hp: hp * SHARE[slot], maxHp: hp * SHARE[slot], brokenUntil: 0, code: null, open: true });
     });
   }
   return points;

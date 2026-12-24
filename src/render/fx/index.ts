@@ -147,6 +147,11 @@ export class Fx {
     }
   }
 
+  /** A ring that opens around something to grab, once. `size` in metres. */
+  ping(at: Vec, size: number, color: number): void {
+    this.sprite(BRIEF, Sprite.ring, at, STILL, 0.5, size * 0.45, 2.3, color);
+  }
+
   // ---------------------------------------------------------------- gunfire
 
   /** Star at a barrel. `size` in metres: 0.35 for a pistol, 2 for a titan cannon. */

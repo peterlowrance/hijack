@@ -247,7 +247,7 @@ export class Verbs {
     target.grounded = false;
   }
   after(seconds: number, run: () => void): void {
-    this.w.timers.push({ at: this.w.tick + ticks(seconds), owner: this.h, run });
+    this.w.timers.push({ at: this.w.tick + ticks(seconds), owner: this.h, source: this.made.source ?? null, run });
   }
 }
 

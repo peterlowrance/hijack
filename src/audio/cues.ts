@@ -17,6 +17,8 @@ export interface AudioEvent {
   /** For 'code' keys: which way was typed. */
   dir?: 'up' | 'down' | 'left' | 'right';
   def?: string; source?: string | null; action?: string | null; aim?: Point; seconds?: number;
+  /** For 'tear': the key that was typed, and how many are right so far. */
+  key?: string | null; typed?: number;
   /** For 'hatch' being ripped: how long the pull is. */
   ticks?: number;
   lastInMag?: boolean; nth?: number; speed?: number; glory?: string | null; deflected?: boolean; strike?: number;
@@ -66,6 +68,7 @@ export interface AudioFrame {
   steam?: Point | null;
 }
 
+const WAY = { W: 'up', A: 'left', S: 'down', D: 'right' } as const;
 const TITAN_SHOT: Record<string, SfxId> = {
   railgun: 't_railgun', artillery: 't_missile', duelist: 't_blade', bulwark: 't_shotgun', tesla: 't_tesla', bomber: 't_bomb',
 };
@@ -246,6 +249,7 @@ export class AudioCues {
         if (e.stage === 'open') { if (e.dir) a.codeKey(e.dir); a.play('code_done', { delay: 0.08 }); a.play('hit_weak', { pitch: 0.7, gain: 1.2 }); }
         if (e.stage === 'late') { a.play('dash', { pitch: 0.5, gain: 1.4 }); a.play('big_explosion', { pitch: 1.5, gain: 0.35 }); a.play('groan', { from: GIVES, pitch: 0.6 }); }
         break;
+      case 'tear': this.tear(e); break;
       case 'ult':
         a.play('ult', { at: where(e.titan) });
         if (!e.strike && (e.def === 'furnace' || e.def === 'bomber')) this.burn(`fire:${e.titan}`, 'fire_ground', ULT_BURNS, e.at);
@@ -360,6 +364,24 @@ export class AudioCues {
         a.play('door_close');
         a.play('arena_start', { delay: 0.45 });
         break;
+    }
+  }
+
+  /** A part of a living boss under your hands: you catch hold, the metal gives a bit more at every right key, and then all of it. */
+  private tear(e: AudioEvent): void {
+    const a = this.engine, n = e.typed ?? 0;
+    if (e.stage === 'key' || e.stage === 'torn') a.codeKey(WAY[e.key as keyof typeof WAY]);
+    if (e.stage === 'grab') { a.play('grapple_attach'); a.play('land_titan', { gain: 0.8, pitch: 1.1 }); a.play('groan', { from: GIVES, pitch: 0.8, gain: 0.6 }); }
+    else if (e.stage === 'key') { a.play('groan', { from: GIVES, pitch: 0.75 + n * 0.12, gain: 0.7 + n * 0.12 }); a.play('hit_armour', { pitch: 0.75 - n * 0.06, gain: 1 }); }
+    else if (e.stage === 'wrong') { a.play('wrong_key'); a.play('servo', { pitch: 1.4 }); }
+    else if (e.stage === 'late') { a.play('dash', { pitch: 0.5, gain: 1.4 }); a.play('land_titan', { pitch: 0.8 }); a.play('groan', { from: GIVES, pitch: 0.55 }); }
+    else {
+      a.play('part_rip', { gain: 1.3 });
+      a.play('hatch_rip', { from: GIVES, pitch: 0.7, gain: 1.3 });
+      a.play('big_explosion', { pitch: 0.8 }); a.play('stomp', { pitch: 0.6, gain: 1.2 });
+      a.play('prop_break', { pitch: 0.6, delay: 0.12 });
+      a.play('kneel', { pitch: 0.7, delay: 0.3 });
+      a.duck('music', -12, 1.6);
     }
   }
 

@@ -62,6 +62,8 @@ export interface Moment {
   steal: boolean;
   /** The stunned titan ahead or in reach is an elite, with a password. `late`: you were just too slow to type one. */
   elite: boolean; late: boolean;
+  /** A part hangs loose on a living boss: E grabs it, the grapple would catch it right now, or it is near enough to aim at or not. `tossed`: you were just too slow to rip one off. */
+  loose: 'grab' | 'hook' | 'near' | 'far' | null; tossed: boolean;
   /** Your shots just bounced off a shield. */
   blocked: boolean;
   soldiers: boolean; soldiersAhead: boolean; soldiersUnderfoot: boolean;
@@ -71,12 +73,12 @@ export interface Moment {
   /** The new part of an arena that has changed, in two or three words, until the player has been there. */
   newPart: string | null;
   healthLow: boolean; ammoLow: boolean; twoGuns: boolean;
-  /** Titans stolen without landing. `landed`: that just ended. */
-  chain: number; landed: boolean;
+  /** Titans stolen without landing. */
+  chain: number;
   /** In a titan. `crew`: a face is on its screen, and stays long enough to be looked at. */
   hullLow: boolean; doomed: boolean; typing: boolean; powerReady: boolean; /** What its power does, in two or three words. */ power: string; arms: string | null; crew: boolean;
-  /** A boss is alive, with parts to shoot at. */
-  boss: boolean;
+  /** A boss is alive. `pink`: and a glowing part is the thing to shoot at. */
+  boss: boolean; pink: boolean;
   /** The boss is dead and its parts are waiting. */
   parts: boolean; partInReach: string | null;
   doorsOpen: boolean;
@@ -88,9 +90,9 @@ export type LessonId =
   | 'move' | 'shoot' | 'jump' | 'wallrun' | 'slide' | 'glory' | 'reload' | 'swap' | 'blocked'
   | 'hook' | 'find' | 'soften' | 'weakspot' | 'shrugged' | 'late' | 'lock' | 'stunned' | 'rip'
   | 'drive' | 'crew' | 'stomp' | 'power' | 'arms' | 'code' | 'type' | 'climbout'
-  | 'stayup' | 'launch' | 'leap' | 'landed'
+  | 'stayup' | 'launch' | 'leap'
   | 'water' | 'vent' | 'light' | 'newPart'
-  | 'bossparts' | 'wreck' | 'part' | 'doors' | 'gate'
+  | 'bossparts' | 'loose' | 'getout' | 'tossed' | 'wreck' | 'part' | 'doors' | 'gate'
   | `way.${Way}`
   | ThreatId;
 
@@ -136,9 +138,11 @@ const threat = (id: ThreatId): Rule => {
   return { id, keys, danger: true, shows: 4, text: (m) => text(m.threats[id] ?? ''), when: (m) => m.threats[id] !== undefined, gone: by && GONE[by] };
 };
 const LESSER: readonly ThreatId[] = ['engineer', 'shield', 'guns'];
+/** Get out of the way of these first, whatever there is to be had. */
+const FIRST: readonly ThreatId[] = ['circle', 'acid', 'slam'];
 /** They never stagger, so there is no health to be had from them: said before anything about health. */
 const CLIMBERS: readonly ThreatId[] = ['bite', 'swarm'];
-const GRAVE = (Object.keys(THREATS) as ThreatId[]).filter((id) => !LESSER.includes(id) && !CLIMBERS.includes(id));
+const GRAVE = (Object.keys(THREATS) as ThreatId[]).filter((id) => ![...FIRST, ...LESSER, ...CLIMBERS].includes(id));
 
 /** What to do on the run up to a boss, for whoever does not see it at once. */
 const WAYS: Record<Way, Pick<Rule, 'keys' | 'text' | 'hold'>> = {
@@ -165,7 +169,18 @@ const EJECT = { id: 'code', keys: ['code'], hold: true, where: 'titan', lead: 'T
 const STEAL_NEXT = {
   id: 'stayup', keys: ['alt'], rip: true, strict: true, where: 'foot', lead: (m) => (m.titanAhead ? 'In reach!' : ''),
   text: (m) => `${m.titanAhead ? 'Grapple to it' : m.stunnedAbout ? 'Look down and hack the stunned titan' : 'Stun the next titan and hack it'} before you land: ${worth(m)}`,
-  when: (m, done) => m.place === 'air' && m.chain > 0 && m.titanAbout && !!(done.leap || done.stayup),
+  // A loose part in the same flight is over sooner, unless a stunned titan is right there.
+  when: (m, done) => m.place === 'air' && m.chain > 0 && m.titanAbout && !!(done.leap || done.stayup) && (!m.loose || m.titanAhead),
+} satisfies Rule;
+/** A loose part of a boss. There are ten seconds for it, so like the two above it goes before most dangers until it has been done once. Right beside it the crosshair says what to press. */
+const LOOSE = {
+  id: 'loose', keys: ['alt'], rip: true, strict: true, where: 'foot', lead: 'Loose part!',
+  text: (m) => (m.loose === 'hook' ? 'Grapple to it and rip it off' : m.loose === 'near' ? 'Aim at it, grapple to it and rip it off' : 'Get closer, then grapple to it'),
+  when: (m) => !!m.loose && m.loose !== 'grab' && !m.titanAhead && !m.steal,
+} satisfies Rule;
+const GET_OUT = {
+  id: 'getout', keys: ['use'], hold: true, rip: true, strict: true, where: 'titan', lead: 'Loose part!', text: 'Climb out (your titan explodes) and rip it off', shows: 6,
+  when: (m) => m.loose === 'near' && !m.hullLow && !m.doomed && !m.typing,
 } satisfies Rule;
 
 /** Most urgent first. */
@@ -174,11 +189,16 @@ const RULES: readonly Rule[] = [
   { id: 'rip', keys: ['use'], rip: true, where: 'latched', text: 'Rip the hatch off and the titan is yours', until: 8, when: (m) => m.stunned && !m.elite },
   { id: 'shrugged', keys: ['fire'], where: 'foot', text: 'It threw you off! Fill its STUN bar first', shows: 4, when: (m) => m.shrugged && !m.late && !m.stunned },
   { id: 'late', keys: [], where: 'foot', lead: 'Too slow!', text: (m) => (m.stunnedAbout ? 'Grapple back on. Its password stays the same' : 'Stun it again. Its password stays the same'), shows: 5, when: (m) => m.late },
+  { id: 'tossed', keys: [], where: 'foot', lead: 'Too slow!', text: (m) => (m.loose ? 'Grapple back on before it recovers' : 'Shoot that part loose again, then retry'), shows: 5, when: (m) => m.tossed },
   { id: 'part', keys: ['use'], hold: true, rip: true, text: (m) => `Tear off ${m.partInReach}`, when: (m) => !!m.partInReach },
   { id: 'type', keys: ['code'], hold: true, strict: true, where: 'titan', text: 'and type from left to right', until: 3, when: (m) => m.typing },
   { id: 'code', keys: ['code'], hold: true, where: 'titan', danger: true, text: 'and type the arrows to eject before it blows up', until: 6, when: (m) => m.doomed && !m.typing },
+  { id: 'getout', keys: ['code'], hold: true, rip: true, strict: true, where: 'titan', lead: 'Titan nearly dead!', text: 'and type the arrows to eject, then grab the loose part', until: 3, when: (m) => m.loose === 'near' && (m.hullLow || m.doomed) && !m.typing },
   { ...EJECT, danger: true, until: 1 },
   { ...STEAL_NEXT, until: 1 },
+  ...FIRST.map(threat),
+  { ...LOOSE, until: 1 },
+  { ...GET_OUT, until: 1 },
   ...GRAVE.map(threat),
   ...(Object.keys(WAYS) as Way[]).map(onTheWay),
   // Before anything about health: nobody shoots at you on a hatch, and inside you are safer still.
@@ -187,6 +207,8 @@ const RULES: readonly Rule[] = [
   { id: 'lock', keys: ['alt'], where: 'foot', text: (m) => (m.titanAhead ? 'Grapple on, then type its password' : 'Get closer, grapple on, type its password'), until: 5, when: (m) => m.elite && m.stunned && !m.steal },
   { id: 'stunned', keys: ['alt'], rip: true, where: 'foot', text: (m) => (m.titanAhead ? 'It is stunned! Grapple to it now' : 'It is stunned! Get closer and grapple to it'), until: 4, when: (m) => m.stunned && !m.steal },
   { id: 'glory', keys: ['melee'], where: 'foot', lead: 'It is flashing!', text: 'Get close and finish it to heal', until: 4, when: (m) => m.dazed },
+  { ...LOOSE, until: 3 },
+  { ...GET_OUT, until: 3 },
   ...CLIMBERS.map((id): Rule => ({ ...threat(id), where: 'foot' })),
   { id: 'glory', keys: [], danger: true, where: 'foot', text: (m) => (m.soldiers ? 'Health low! Finish a flashing soldier to heal' : 'Health low! Take cover until soldiers come'), until: 6, when: (m) => m.healthLow && m.fighting && CLIMBERS.every((id) => m.threats[id] === undefined) },
   ...LESSER.map(threat),
@@ -203,25 +225,24 @@ const RULES: readonly Rule[] = [
   { id: 'doors', keys: [], text: 'Go through a door', shows: 3, when: (m) => m.doorsOpen && !m.gate },
 
   // Titans, from outside.
-  { id: 'crew', keys: [], strict: true, where: 'titan', text: 'That face on the left is your crew', shows: 1, when: (m) => m.crew },
+  { id: 'crew', keys: [], strict: true, where: 'titan', text: 'That face on the left is your crew', shows: 1, when: (m) => m.crew && !m.loose },
   { ...STEAL_NEXT, until: 4 },
-  { id: 'landed', keys: [], where: 'foot', text: 'You landed: bonus damage gone', shows: 2, when: (m) => m.landed && m.fighting },
   { id: 'hook', keys: ['alt'], where: 'foot', text: 'Aim at a wall or a soldier to fly there', until: 1, when: (m) => m.opening === 'grapple' },
   { id: 'find', keys: [], rip: true, where: 'foot', text: 'There is a titan to hack. Follow the pink arrow', shows: 4, when: (m, done) => !done.rip && m.titanAbout && !m.titan && !m.stunned },
   { id: 'blocked', keys: [], text: 'Keep shooting to knock the shield aside', shows: 2, when: (m) => m.blocked },
-  { id: 'bossparts', keys: ['fire'], text: 'Shoot its pink parts to break them', shows: 2, when: (m) => m.boss },
+  { id: 'bossparts', keys: ['fire'], text: 'Shoot its pink parts to break them', shows: 2, when: (m) => m.pink },
   { id: 'soften', keys: ['fire'], where: 'foot', text: 'Shoot it to fill its STUN bar', until: 2, when: (m) => m.titan },
   { id: 'weakspot', keys: ['fire'], where: 'foot', text: 'Shoot its back for double damage', until: 2, shows: 3, when: (m, done) => m.titan && done.soften > 0 },
 
   // Titans, from inside.
-  { id: 'drive', keys: ['fire'], where: 'titan', text: 'This titan is yours now. Shoot everything', shows: 2, when: (m) => m.settled < DRIVE },
+  { id: 'drive', keys: ['fire'], where: 'titan', text: 'This titan is yours now. Shoot everything', shows: 2, when: (m) => m.settled < DRIVE && !m.loose },
   { ...EJECT, until: 4 },
   { id: 'stomp', keys: ['jump'], where: 'titan', text: 'Stomp the soldiers around your feet', until: 3, shows: 4, when: (m) => m.soldiersUnderfoot },
   { id: 'arms', keys: ['melee'], where: 'titan', text: (m) => `Fire your boss arm: ${m.arms}`, until: 4, when: (m) => !!m.arms && m.fighting },
   { id: 'power', keys: ['alt'], where: 'titan', text: (m) => `This titan's power: ${m.power.toLowerCase()}`, until: 3, shows: 4, when: (m) => m.powerReady && m.fighting && m.settled > 5 },
 
   // Your own two feet.
-  { id: 'move', keys: WASD, where: 'foot', text: 'Run around', until: 1, when: (m) => m.settled < 30 },
+  { id: 'move', keys: WASD, where: 'foot', text: 'Run around', until: 1, when: (m) => m.settled < 30 && !m.boss },
   { id: 'shoot', keys: ['fire'], where: 'foot', text: 'Shoot the soldiers', until: 2, when: (m) => m.soldiersAhead },
   { id: 'reload', keys: ['reload'], where: 'foot', text: 'Reload', until: 3, when: (m) => m.ammoLow && !m.soldiersAhead },
   { id: 'swap', keys: ['gun1', 'gun2'], where: 'foot', text: 'Switch to your other weapon', until: 2, when: (m) => m.twoGuns && m.ammoLow },

@@ -49,7 +49,7 @@ export function readEntrance(w: World, look: Look): Entrance | null {
   } else { toScreen(look.view, body, look.aspect, spot); spot.x = clamp(spot.x, 0.11, 0.89); }
   return {
     name: Content.bosses.get(def).name, named: w.tick >= go.name, spot, parts: spot.edge ? [] : tags(boss, go.parts.filter((t) => w.tick >= t).length, look),
-    line: def === 'colossus' ? 'The last boss. It fights with these three' : 'Kill it, then tear off one of these parts to keep',
+    line: def === 'colossus' ? 'The last boss. It fights with these three' : 'Kill it to win one of these parts',
   };
 }
 

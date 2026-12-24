@@ -7,3 +7,9 @@
 .lock.eject .lock-time { display: none; }
 .lock.eject.wrong { --plate: var(--coral); } .lock.eject.wrong .lock-head { color: var(--coral); } .lock.eject.wrong .lock-arrow { background: var(--coral); }
 .lock.eject.open .lock-arrow { background: var(--paper); }
+/* On a loose part of a boss nothing starts over: only the arrow that is due turns red. */
+.lock.part:not(.wrong) { --plate: var(--rip); } .lock.part:not(.wrong) .lock-head { color: var(--rip); }
+.lock.part .lock-cell.done .lock-arrow { background: var(--rip); color: var(--ink); } .lock.part .lock-time { --bar: var(--rip); } .lock.part .lock-time.late { --bar: var(--coral); }
+.lock.part.wrong .lock-cell:not(.done, .next) .lock-arrow { background: var(--night); color: #9d92c8; } .lock.part.wrong .lock-cell.next .lock-arrow { outline-color: var(--coral); }
+/* A little higher than a password, clear of two lines from the crew. */
+.lock.part { top: 57%; }

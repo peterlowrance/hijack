@@ -34,6 +34,7 @@ function freezeOf(ev: SimEvent, w: WorldView): number {
     case 'stomp': return ev.who === me ? 0.05 : 0;
     case 'hatch': return ev.stage === 'open' ? 0.08 : 0;
     case 'partRipped': return 0.12;
+    case 'tear': return ev.stage === 'torn' ? 0.15 : 0;
     case 'ult': return ev.strike === 0 && (ev.titan === me || w.player.mode.k === 'ult') ? 0.12 : 0;
     case 'eject': return 0.06;
     case 'died': return ev.source === 'glory' ? 0.09 : ev.kind === 'boss' ? 0.16 : ev.kind === 'titan' && ev.by === me ? 0.08 : 0;

@@ -174,7 +174,7 @@ function slide(w: World): void {
   vel.z = vel.z * slower + P.slopePull * w.gravity * n.y * n.z * DT;
 }
 
-function shape(w: World): void {
+export function shape(w: World): void {
   const { sliding, pilot: b } = w.player, eye = sliding ? P.eyeLow : P.eyeTall;
   b.height = sliding ? P.low : P.tall;
   b.volumes = sliding ? SLIDING : STANDING;
